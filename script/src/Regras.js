@@ -10,8 +10,7 @@ var FORMATO_ENVIO = 1;
 var FORMATO_EMAIL = 1;
 var LOTE_MAXIMO = 50;
 var DIAS_GUARDAR_IDS = 60;
-var FUSO = 'America/Sao_Paulo'; // o deslocamento vem da tabela de fusos, caso o horário de verão volte
-var TAM_MAX = { origem: 200, titulo: 2000, texto: 10000 };
+var OFFSET_BRASIL_MIN = -180; // America/Sao_Paulo, sem horário de verão desde 2019
 
 var PADRAO_ID = /^[0-9a-f]{64}$/;
 var PADRAO_HORA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?([+-]\d{2}:\d{2}|Z)$/;
@@ -28,7 +27,7 @@ function validarEnvio(corpo, chaveEsperada) {
   if (corpo.formato_envio !== FORMATO_ENVIO) return { ok: false, erro: 'formato_invalido' };
   if (!Array.isArray(corpo.avisos)) return { ok: false, erro: 'formato_invalido' };
   if (corpo.avisos.length > LOTE_MAXIMO) return { ok: false, erro: 'lote_grande' };
-  if (!numeroInteiro(corpo.pendentes_no_celular, 0)) return { ok: false, erro: 'formato_invalido' };
+  if (typeof corpo.pendentes_no_celular !== 'number') return { ok: false, erro: 'formato_invalido' };
   for (var i = 0; i < corpo.avisos.length; i++) {
     if (!avisoValido(corpo.avisos[i])) return { ok: false, erro: 'formato_invalido' };
   }
@@ -38,19 +37,14 @@ function validarEnvio(corpo, chaveEsperada) {
 function avisoValido(a) {
   return !!a && typeof a === 'object' &&
     typeof a.id === 'string' && PADRAO_ID.test(a.id) &&
-    numeroInteiro(a.sequencia, 1) &&
-    textoAte(a.origem, TAM_MAX.origem) && a.origem.length > 0 &&
+    typeof a.sequencia === 'number' && a.sequencia >= 1 && Math.floor(a.sequencia) === a.sequencia &&
+    typeof a.origem === 'string' && a.origem.length > 0 &&
     horaValida(a.hora_itau) && horaValida(a.hora_chegada) &&
-    textoAte(a.titulo, TAM_MAX.titulo) &&
-    textoAte(a.texto, TAM_MAX.texto);
+    typeof a.titulo === 'string' &&
+    typeof a.texto === 'string';
 }
 
-function numeroInteiro(n, minimo) {
-  return typeof n === 'number' && isFinite(n) && Math.floor(n) === n && n >= minimo;
-}
-
-function textoAte(t, max) { return typeof t === 'string' && t.length <= max; }
-
+/** Formato com fuso e data que existe (o formato sozinho aceitaria mês 13). */
 function horaValida(h) { return typeof h === 'string' && PADRAO_HORA.test(h) && !isNaN(Date.parse(h)); }
 
 function compararSeguro(a, b) {
@@ -60,36 +54,12 @@ function compararSeguro(a, b) {
   return dif === 0;
 }
 
-var formatoBrasil = null;
-
-/** Partes da hora no fuso de Brasília, com o deslocamento em minutos (hoje -180). */
-function partesBrasil(ms) {
-  if (!formatoBrasil) {
-    formatoBrasil = new Intl.DateTimeFormat('en-US', {
-      timeZone: FUSO, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', second: '2-digit'
-    });
-  }
-  var p = {};
-  formatoBrasil.formatToParts(new Date(ms)).forEach(function (x) { p[x.type] = Number(x.value); });
-  var comoUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
-  var segundos = Math.floor(ms / 1000) * 1000;
-  return { ano: p.year, mes: p.month, dia: p.day, hora: p.hour, min: p.minute, seg: p.second,
-    deslocamentoMin: Math.round((comoUtc - segundos) / 60000) };
-}
-
-function deslocamentoTexto(min, comDoisPontos) {
-  var sinal = min < 0 ? '-' : '+';
-  var a = Math.abs(min);
-  return sinal + dois(Math.floor(a / 60)) + (comDoisPontos ? ':' : '') + dois(a % 60);
-}
-
-/** Hora ISO (qualquer fuso) para ISO no horário de Brasília, com o deslocamento (ex.: -03:00). */
+/** Hora ISO (qualquer fuso) para ISO no horário de Brasília, com offset -03:00. */
 function horaBrasilIso(isoOuMs) {
   var ms = typeof isoOuMs === 'number' ? isoOuMs : Date.parse(isoOuMs);
-  var p = partesBrasil(ms);
-  return p.ano + '-' + dois(p.mes) + '-' + dois(p.dia) + 'T' + dois(p.hora) + ':' + dois(p.min) + ':' +
-    dois(p.seg) + deslocamentoTexto(p.deslocamentoMin, true);
+  var d = new Date(ms + OFFSET_BRASIL_MIN * 60000);
+  return d.getUTCFullYear() + '-' + dois(d.getUTCMonth() + 1) + '-' + dois(d.getUTCDate()) +
+    'T' + dois(d.getUTCHours()) + ':' + dois(d.getUTCMinutes()) + ':' + dois(d.getUTCSeconds()) + '-03:00';
 }
 
 /** Hora ISO para "dd/mm/aaaa hh:mm" no horário de Brasília. */
@@ -186,7 +156,7 @@ function montarMime(endereco, assunto, corpo, dataMs, paraBase64) {
   return [
     'From: ' + endereco,
     'To: ' + endereco,
-    'Subject: ' + assuntoMime(assunto, paraBase64),
+    'Subject: =?UTF-8?B?' + paraBase64(assunto) + '?=',
     'Date: ' + dataRfc2822(dataMs),
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=UTF-8',
@@ -196,27 +166,13 @@ function montarMime(endereco, assunto, corpo, dataMs, paraBase64) {
   ].join('\r\n');
 }
 
-/**
- * Assunto só com ASCII vai como está. Com acento, vai em pedaços codificados (RFC 2047),
- * cada um com no máximo 75 caracteres, separados por quebra de linha dobrada.
- */
-function assuntoMime(assunto, paraBase64) {
-  if (/^[\x20-\x7e]*$/.test(assunto)) return assunto;
-  var pedacos = [];
-  var letras = Array.from(assunto);
-  for (var i = 0; i < letras.length; i += 11) {
-    pedacos.push('=?UTF-8?B?' + paraBase64(letras.slice(i, i + 11).join('')) + '?=');
-  }
-  return pedacos.join('\r\n ');
-}
-
 function dataRfc2822(ms) {
   var dias = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   var meses = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  var p = partesBrasil(ms);
-  var diaSemana = new Date(Date.UTC(p.ano, p.mes - 1, p.dia)).getUTCDay();
-  return dias[diaSemana] + ', ' + p.dia + ' ' + meses[p.mes - 1] + ' ' + p.ano + ' ' +
-    dois(p.hora) + ':' + dois(p.min) + ':' + dois(p.seg) + ' ' + deslocamentoTexto(p.deslocamentoMin, false);
+  var d = new Date(ms + OFFSET_BRASIL_MIN * 60000);
+  return dias[d.getUTCDay()] + ', ' + d.getUTCDate() + ' ' + meses[d.getUTCMonth()] + ' ' +
+    d.getUTCFullYear() + ' ' + dois(d.getUTCHours()) + ':' + dois(d.getUTCMinutes()) + ':' +
+    dois(d.getUTCSeconds()) + ' -0300';
 }
 
 /*
@@ -262,6 +218,6 @@ if (typeof module !== 'undefined') {
     validarEnvio: validarEnvio, horaBrasilIso: horaBrasilIso, horaBrasilCurta: horaBrasilCurta,
     montarEmailAviso: montarEmailAviso, montarEmailSilencio: montarEmailSilencio,
     montarMime: montarMime, limparIdsAntigos: limparIdsAntigos, caberNoBalde: caberNoBalde, chaveCurta: chaveCurta, emSilencio: emSilencio,
-    umaLinha: umaLinha, mascarar: mascarar, assuntoMime: assuntoMime
+    umaLinha: umaLinha, mascarar: mascarar
   };
 }

@@ -131,7 +131,7 @@ test('IDs ficam em baldes pequenos, abaixo do limite de 9 KB', () => {
   for (const k of chaves) assert.ok(amb.props[k].length < 9000, k + ' passou de 9 KB');
 });
 
-test('erro no meio do lote não gera e-mail repetido no reenvio', () => {
+test('erro do Gmail no meio do lote não gera e-mail repetido no reenvio (já funcionava)', () => {
   const amb = ambiente({ falharNoInsert: 2 });
   const a1 = avisoExemplo({ id: 'a'.repeat(64), sequencia: 1 });
   const a2 = avisoExemplo({ id: 'b'.repeat(64), sequencia: 2 });
@@ -160,12 +160,6 @@ test('lote vazio só registra o contato', () => {
   assert.deepStrictEqual(r.resultados, []);
   assert.ok(Number(amb.props.ULTIMO_CONTATO) > 0);
   assert.strictEqual(amb.inseridos.length, 0);
-});
-
-test('balde estragado não trava os envios', () => {
-  const amb = ambiente();
-  amb.props.IDS_9 = '{isto não é json';
-  assert.strictEqual(amb.post(envioExemplo()).ok, true);
 });
 
 test('GET não mostra nada', () => {

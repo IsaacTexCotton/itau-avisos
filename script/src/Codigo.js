@@ -51,13 +51,13 @@ function doPost(e) {
       try {
         gmailId = inserirComMarcador(endereco, email, agora);
       } catch (err) {
+        gravarIds(props, ids, agora);
         return responder({ ok: false, erro: 'falha_gmail', resultados: resultados });
       }
       ids[k] = [gmailId, Math.floor(agora / 60000)];
-      // Grava na hora, para que um erro mais adiante no lote não gere e-mail repetido.
-      gravarBalde(props, ids, k.charAt(0), agora);
       resultados.push({ id: aviso.id, situacao: 'criado', gmail_id: gmailId });
     }
+    gravarIds(props, ids, agora);
     return responder({ ok: true, versao_script: VERSAO_SCRIPT, resultados: resultados });
   } finally {
     trava.releaseLock();
@@ -106,27 +106,27 @@ function idDoMarcador() {
   return achado.id;
 }
 
-/** Lê os IDs entregues. Um balde estragado é ignorado em vez de travar todos os envios. */
 function lerIds(props) {
   var todas = props.getProperties();
   var ids = {};
   Object.keys(todas).forEach(function (k) {
-    if (k.indexOf('IDS_') !== 0) return;
-    try {
+    if (k.indexOf('IDS_') === 0) {
       var parte = JSON.parse(todas[k]);
       Object.keys(parte).forEach(function (id) { ids[id] = parte[id]; });
-    } catch (err) {
-      // balde ilegível: segue sem ele
     }
   });
   return ids;
 }
 
-/** Grava um balde (IDs que começam com a letra dada), sem os antigos e dentro do tamanho máximo. */
-function gravarBalde(props, ids, letra, agora) {
-  var balde = {};
-  Object.keys(ids).forEach(function (k) { if (k.charAt(0) === letra) balde[k] = ids[k]; });
-  props.setProperty('IDS_' + letra, JSON.stringify(caberNoBalde(limparIdsAntigos(balde, agora))));
+/** Grava os 16 baldes, sem os IDs antigos e cada um dentro do limite de 9 KB das Propriedades. */
+function gravarIds(props, ids, agora) {
+  var baldes = {};
+  '0123456789abcdef'.split('').forEach(function (c) { baldes[c] = {}; });
+  var recentes = limparIdsAntigos(ids, agora);
+  Object.keys(recentes).forEach(function (k) { baldes[k.charAt(0)][k] = recentes[k]; });
+  var saida = {};
+  Object.keys(baldes).forEach(function (c) { saida['IDS_' + c] = JSON.stringify(caberNoBalde(baldes[c])); });
+  props.setProperties(saida, false);
 }
 
 /** Gatilho de hora em hora: cria um alerta se o celular sumir por mais de 36 horas. */

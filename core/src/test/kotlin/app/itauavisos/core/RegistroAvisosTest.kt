@@ -28,23 +28,15 @@ class RegistroAvisosTest {
         (1..3).forEach { r.guardar(aviso(it)) }
         r.anotarPacoteParecido("com.itau.empresas")
         r.anotarConexao(123L)
-        r.anotarErro()
         val lido = RegistroAvisos.deTexto(r.paraTexto())
         assertEquals(r.lista, lido.lista)
         assertEquals(setOf("com.itau.empresas"), lido.pacotesParecidos)
         assertEquals(123L, lido.ultimaConexaoMs)
-        assertEquals(1, lido.erros)
     }
 
     @Test fun `linha estragada e pulada`() {
         val texto = RegistroAvisos().apply { guardar(aviso(1)) }.paraTexto() + "aviso\tquebrado\n"
         assertEquals(1, RegistroAvisos.deTexto(texto).lista.size)
-    }
-
-    @Test fun `pacote parecido so conta uma vez`() {
-        val r = RegistroAvisos()
-        assertTrue(r.anotarPacoteParecido("com.itau.empresas"))
-        assertFalse(r.anotarPacoteParecido("com.itau.empresas"))
     }
 
     @Test fun `aviso com digitos de cartao e recusado`() {

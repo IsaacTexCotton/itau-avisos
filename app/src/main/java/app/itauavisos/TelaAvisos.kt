@@ -52,7 +52,6 @@ class TelaAvisos : Activity() {
         botao("Atualizar") { desenhar() }
 
         if (registro.ultimaConexaoMs > 0) texto("Última ligação da leitura: " + Horas.curtaBrasil(registro.ultimaConexaoMs))
-        if (registro.erros > 0) texto("Erros na leitura de avisos: ${registro.erros}. Me avise se este número subir.")
         if (registro.pacotesParecidos.isNotEmpty()) {
             texto("Outros apps com \"itau\" no nome vistos: " + registro.pacotesParecidos.joinToString(", "))
         }

@@ -6,7 +6,9 @@
  *   CHAVE           chave secreta do app (gerada por gerarChave)
  *   ULTIMO_CONTATO  ms do último envio recebido do celular
  *   ALERTA_SILENCIO ms do último alerta de silêncio criado
- *   IDS_0 .. IDS_f  IDs já entregues, divididos pelo primeiro caractere
+ *   IDS_0 .. IDS_f  IDs já entregues, divididos pelo primeiro caractere (ver Regras.js)
+ *
+ * Um lote vazio (avisos: []) é aceito e só registra o contato, como sinal de vida do celular.
  */
 
 var NOME_MARCADOR = 'Itaú/Avisos';
@@ -34,27 +36,28 @@ function doPost(e) {
     props.setProperty('ULTIMO_CONTATO', String(agora));
     var ids = lerIds(props);
     var resultados = [];
-    var marcador = idDoMarcador();
     var endereco = Session.getEffectiveUser().getEmail();
+    var horaEntrega = new Date(agora).toISOString();
 
     for (var i = 0; i < corpo.avisos.length; i++) {
       var aviso = corpo.avisos[i];
-      if (ids[aviso.id]) {
-        resultados.push({ id: aviso.id, situacao: 'ja_existia', gmail_id: ids[aviso.id].g });
+      var k = chaveCurta(aviso.id);
+      if (ids[k]) {
+        resultados.push({ id: aviso.id, situacao: 'ja_existia', gmail_id: ids[k][0] });
         continue;
       }
-      var email = montarEmailAviso(aviso, new Date(agora).toISOString(), corpo.pendentes_no_celular);
+      var email = montarEmailAviso(aviso, horaEntrega, corpo.pendentes_no_celular);
       var gmailId;
       try {
-        gmailId = inserirNoGmail(endereco, email, agora, [marcador]);
+        gmailId = inserirComMarcador(endereco, email, agora);
       } catch (err) {
-        gravarIds(props, ids);
         return responder({ ok: false, erro: 'falha_gmail', resultados: resultados });
       }
-      ids[aviso.id] = { g: gmailId, t: agora };
+      ids[k] = [gmailId, Math.floor(agora / 60000)];
+      // Grava na hora, para que um erro mais adiante no lote não gere e-mail repetido.
+      gravarBalde(props, ids, k.charAt(0), agora);
       resultados.push({ id: aviso.id, situacao: 'criado', gmail_id: gmailId });
     }
-    gravarIds(props, limparIdsAntigos(ids, agora));
     return responder({ ok: true, versao_script: VERSAO_SCRIPT, resultados: resultados });
   } finally {
     trava.releaseLock();
@@ -77,6 +80,18 @@ function inserirNoGmail(endereco, email, agora, marcadores) {
   return msg.id;
 }
 
+/** Insere com o marcador. Se o marcador guardado não existir mais (foi apagado), busca de novo e tenta outra vez. */
+function inserirComMarcador(endereco, email, agora, extras) {
+  var outros = extras || [];
+  try {
+    return inserirNoGmail(endereco, email, agora, outros.concat([idDoMarcador()]));
+  } catch (err) {
+    if (!/label/i.test(String(err && err.message || err))) throw err;
+    CacheService.getScriptCache().remove('MARCADOR');
+    return inserirNoGmail(endereco, email, agora, outros.concat([idDoMarcador()]));
+  }
+}
+
 function idDoMarcador() {
   var cache = CacheService.getScriptCache();
   var guardado = cache.get('MARCADOR');
@@ -91,25 +106,27 @@ function idDoMarcador() {
   return achado.id;
 }
 
+/** Lê os IDs entregues. Um balde estragado é ignorado em vez de travar todos os envios. */
 function lerIds(props) {
   var todas = props.getProperties();
   var ids = {};
   Object.keys(todas).forEach(function (k) {
-    if (k.indexOf('IDS_') === 0) {
+    if (k.indexOf('IDS_') !== 0) return;
+    try {
       var parte = JSON.parse(todas[k]);
       Object.keys(parte).forEach(function (id) { ids[id] = parte[id]; });
+    } catch (err) {
+      // balde ilegível: segue sem ele
     }
   });
   return ids;
 }
 
-function gravarIds(props, ids) {
-  var baldes = {};
-  '0123456789abcdef'.split('').forEach(function (c) { baldes['IDS_' + c] = {}; });
-  Object.keys(ids).forEach(function (id) { baldes['IDS_' + id.charAt(0)][id] = ids[id]; });
-  var saida = {};
-  Object.keys(baldes).forEach(function (k) { saida[k] = JSON.stringify(baldes[k]); });
-  props.setProperties(saida, false);
+/** Grava um balde (IDs que começam com a letra dada), sem os antigos e dentro do tamanho máximo. */
+function gravarBalde(props, ids, letra, agora) {
+  var balde = {};
+  Object.keys(ids).forEach(function (k) { if (k.charAt(0) === letra) balde[k] = ids[k]; });
+  props.setProperty('IDS_' + letra, JSON.stringify(caberNoBalde(limparIdsAntigos(balde, agora))));
 }
 
 /** Gatilho de hora em hora: cria um alerta se o celular sumir por mais de 36 horas. */
@@ -121,7 +138,7 @@ function verificarSilencio() {
   var ultimoAlerta = Number(props.getProperty('ALERTA_SILENCIO') || 0);
   if (agora - ultimoAlerta < 24 * 3600000) return; // no máximo um alerta por dia
   var email = montarEmailSilencio(ultimo, agora);
-  inserirNoGmail(Session.getEffectiveUser().getEmail(), email, agora, ['INBOX', idDoMarcador()]);
+  inserirComMarcador(Session.getEffectiveUser().getEmail(), email, agora, ['INBOX']);
   props.setProperty('ALERTA_SILENCIO', String(agora));
 }
 

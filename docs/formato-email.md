@@ -22,9 +22,12 @@ pendentes_no_celular: 0
 json: {"formato":1,"sequencia":123,...}
 ```
 
-- As horas vão sempre no horário de Brasília (-03:00).
+- As horas vão sempre no horário de Brasília, com o deslocamento (hoje -03:00). Se o horário de
+  verão voltar, o deslocamento muda sozinho, porque vem da tabela de fusos.
+- Assunto com acento vai codificado em pedaços (RFC 2047); o Gmail mostra normal.
 - Quebras de linha dentro do título ou do texto viram " / ". A linha `json:` guarda o texto original.
-- O texto do aviso não muda além disso. O cartão já chega mascarado do celular.
+- O texto do aviso não muda além disso. Cartão, CPF, agência e conta já chegam escondidos do celular,
+  e o script esconde de novo, como segunda trava.
 
 Outros tipos de e-mail usam o mesmo estilo de campos:
 `[ITAU-RESUMO]` (resumo diário), `[ITAU-CONFERENCIA]` (conferência do celular) e

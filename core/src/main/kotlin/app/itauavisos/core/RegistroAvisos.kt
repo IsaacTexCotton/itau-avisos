@@ -12,13 +12,17 @@ class RegistroAvisos(private val limite: Int = 300) {
     var ultimaConexaoMs: Long = 0
         private set
 
+    /** Quantas vezes a leitura de um aviso deu erro. Só o número; nada do aviso é guardado. */
+    var erros: Int = 0
+        private set
+
     val lista: List<Aviso> get() = avisos.values.sortedByDescending { it.horaItauMs }
     val pacotesParecidos: Set<String> get() = parecidos
 
     /** Devolve true se o aviso era novo. */
     fun guardar(aviso: Aviso): Boolean {
-        check(!MascaraCartao.temDigitosDeCartao(aviso.texto) && !MascaraCartao.temDigitosDeCartao(aviso.titulo)) {
-            "aviso com dígitos de cartão não pode ser guardado"
+        check(!MascaraCartao.temDadoSensivel(aviso.texto) && !MascaraCartao.temDadoSensivel(aviso.titulo)) {
+            "aviso com dado sensível não pode ser guardado"
         }
         if (avisos.containsKey(aviso.id)) return false
         avisos[aviso.id] = aviso
@@ -29,12 +33,15 @@ class RegistroAvisos(private val limite: Int = 300) {
         return true
     }
 
-    fun anotarPacoteParecido(pacote: String) { parecidos.add(pacote) }
+    /** Devolve true se o pacote era novo. */
+    fun anotarPacoteParecido(pacote: String): Boolean = parecidos.add(pacote)
     fun anotarConexao(ms: Long) { ultimaConexaoMs = ms }
+    fun anotarErro() { erros++ }
 
     fun paraTexto(): String = buildString {
         appendLine("formato\t1")
         appendLine("conexao\t$ultimaConexaoMs")
+        appendLine("erros\t$erros")
         parecidos.forEach { appendLine("parecido\t${b64(it)}") }
         avisos.values.forEach {
             appendLine(listOf("aviso", it.id, b64(it.origem), it.horaItauMs, it.horaChegadaMs, b64(it.titulo), b64(it.texto)).joinToString("\t"))
@@ -53,6 +60,7 @@ class RegistroAvisos(private val limite: Int = 300) {
                 runCatching {
                     when (c[0]) {
                         "conexao" -> r.anotarConexao(c[1].toLong())
+                        "erros" -> r.erros = c[1].toInt()
                         "parecido" -> r.anotarPacoteParecido(de64(c[1]))
                         "aviso" -> r.guardar(Aviso(c[1], de64(c[2]), c[3].toLong(), c[4].toLong(), de64(c[5]), de64(c[6])))
                     }

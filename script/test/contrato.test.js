@@ -6,14 +6,16 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const crypto = require('node:crypto');
 const { CHAVE, avisoExemplo, envioExemplo } = require('./exemplos.js');
 
-function ambiente({ falharGmail = false } = {}) {
+function ambiente({ falharGmail = false, falharNoInsert = 0 } = {}) {
   const props = { CHAVE };
   const inseridos = [];
+  let tentativas = 0;
   const marcadores = [];
   const ctx = {
-    JSON, Date, Math, Object, Array, String, Number, Buffer,
+    JSON, Date, Math, Object, Array, String, Number, Buffer, Intl, isFinite, isNaN,
     PropertiesService: {
       getScriptProperties: () => ({
         getProperty: (k) => (k in props ? props[k] : null),
@@ -23,7 +25,7 @@ function ambiente({ falharGmail = false } = {}) {
       })
     },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
-    CacheService: { getScriptCache: () => ({ get: () => null, put: () => {} }) },
+    CacheService: { getScriptCache: () => ({ get: () => null, put: () => {}, remove: () => {} }) },
     ContentService: {
       MimeType: { JSON: 'json' },
       createTextOutput: (s) => ({ texto: s, setMimeType() { return this; } })
@@ -43,7 +45,8 @@ function ambiente({ falharGmail = false } = {}) {
         },
         Messages: {
           insert: (msg) => {
-            if (falharGmail) throw new Error('falha simulada');
+            tentativas++;
+            if (falharGmail || tentativas === falharNoInsert) throw new Error('falha simulada');
             inseridos.push(msg);
             return { id: 'msg' + inseridos.length };
           }
@@ -114,13 +117,55 @@ test('lote com um aviso novo e um repetido', () => {
   assert.strictEqual(amb.inseridos.length, 2);
 });
 
-test('IDs ficam divididos em 16 propriedades pequenas', () => {
+test('IDs ficam em baldes pequenos, abaixo do limite de 9 KB', () => {
   const amb = ambiente();
-  const avisos = Array.from({ length: 50 }, (_, i) => avisoExemplo({ id: i.toString(16).padStart(64, i.toString(16)), sequencia: i + 1 }));
-  amb.post(envioExemplo({ avisos }));
+  for (let lote = 0; lote < 60; lote++) {
+    const avisos = Array.from({ length: 50 }, (_, i) => {
+      const n = lote * 50 + i;
+      return avisoExemplo({ id: crypto.createHash('sha256').update(String(n)).digest('hex'), sequencia: n + 1 });
+    });
+    assert.strictEqual(amb.post(envioExemplo({ avisos })).ok, true);
+  }
   const chaves = Object.keys(amb.props).filter((k) => k.startsWith('IDS_'));
   assert.strictEqual(chaves.length, 16);
   for (const k of chaves) assert.ok(amb.props[k].length < 9000, k + ' passou de 9 KB');
+});
+
+test('erro no meio do lote não gera e-mail repetido no reenvio', () => {
+  const amb = ambiente({ falharNoInsert: 2 });
+  const a1 = avisoExemplo({ id: 'a'.repeat(64), sequencia: 1 });
+  const a2 = avisoExemplo({ id: 'b'.repeat(64), sequencia: 2 });
+  const r1 = amb.post(envioExemplo({ avisos: [a1, a2] }));
+  assert.strictEqual(r1.erro, 'falha_gmail');
+  assert.deepStrictEqual(r1.resultados.map((x) => x.situacao), ['criado']);
+  const r2 = amb.post(envioExemplo({ avisos: [a1, a2] }));
+  assert.deepStrictEqual(r2.resultados.map((x) => x.situacao), ['ja_existia', 'criado']);
+  assert.strictEqual(amb.inseridos.length, 2);
+});
+
+test('número de cartão que escapou do celular não chega ao Gmail', () => {
+  const amb = ambiente();
+  const cartao = '4' + '1'.repeat(15);
+  amb.post(envioExemplo({ avisos: [avisoExemplo({ texto: 'cartão ' + cartao + ' e final 7333' })] }));
+  const mime = Buffer.from(amb.inseridos[0].raw, 'base64url').toString('utf8');
+  const corpo = Buffer.from(mime.split('\r\n\r\n')[1].replace(/\r\n/g, ''), 'base64').toString('utf8');
+  assert.ok(!corpo.includes(cartao));
+  assert.ok(!corpo.includes('7333'));
+  assert.ok(corpo.includes('texto: cartão **** e final ****'));
+});
+
+test('lote vazio só registra o contato', () => {
+  const amb = ambiente();
+  const r = amb.post(envioExemplo({ avisos: [] }));
+  assert.deepStrictEqual(r.resultados, []);
+  assert.ok(Number(amb.props.ULTIMO_CONTATO) > 0);
+  assert.strictEqual(amb.inseridos.length, 0);
+});
+
+test('balde estragado não trava os envios', () => {
+  const amb = ambiente();
+  amb.props.IDS_9 = '{isto não é json';
+  assert.strictEqual(amb.post(envioExemplo()).ok, true);
 });
 
 test('GET não mostra nada', () => {

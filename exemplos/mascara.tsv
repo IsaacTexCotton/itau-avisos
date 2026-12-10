@@ -1,0 +1,25 @@
+# Exemplos da máscara, usados pelos testes do app (Kotlin) e do script (Node).
+# Cada linha: texto de entrada <TAB> texto esperado. Tudo inventado.
+# Números longos aqui de propósito NÃO passam no dígito verificador de cartão.
+Compra de R$ 45,90 aprovada no cartão final 7333, em PADARIA CENTRAL.	Compra de R$ 45,90 aprovada no cartão final ****, em PADARIA CENTRAL.
+cartão terminado em 7333	cartão terminado em ****
+final: 7333	final: ****
+Cartão 7333 usado	Cartão **** usado
+TERMINAÇÃO 7333	TERMINAÇÃO ****
+cartão 4000 0000 0000 0001.	cartão ****.
+nº 5500-0055-5555-5558	nº ****
+nº 4000000000000001 ok	nº **** ok
+Pix enviado para CPF 123.456.789-00	Pix enviado para CPF ***.***.***-**
+Pix de ***.456.789-** recebido	Pix de ***.***.***-** recebido
+CPF: 12345678900	CPF: ***********
+TED para ag 0001 conta 12345-6	TED para ag **** conta ****
+Agência: 1234 Conta corrente: 98.765-4	Agência: **** Conta corrente: ****
+c/c 12345-6	c/c ****
+Pix recebido de R$ 1.234,56 de FULANO DE TAL às 14:32	Pix recebido de R$ 1.234,56 de FULANO DE TAL às 14:32
+Compra de R$ 12.345.678,90 em 10/12/2026	Compra de R$ 12.345.678,90 em 10/12/2026
+Fatura de dezembro: R$ 2.000,00, vence em 15/12	Fatura de dezembro: R$ 2.000,00, vence em 15/12
+Pagamento da conta 10/12 de R$ 99,90	Pagamento da conta 10/12 de R$ 99,90
+Conta de luz paga: R$ 120,00	Conta de luz paga: R$ 120,00
+Parcela 3/10 de R$ 99,90 em agosto 2026	Parcela 3/10 de R$ 99,90 em agosto 2026
+Seu código de rastreio é AB123	Seu código de rastreio é AB123
+cartão final ****	cartão final ****

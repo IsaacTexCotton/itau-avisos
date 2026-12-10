@@ -17,7 +17,7 @@ class MontadorDeAvisoTest {
     @Test fun `aviso do Itau sai mascarado e com id`() {
         val a = assertNotNull(montador.montar(notif()))
         assertEquals("Compra de R$ 45,90 no cartão final ****", a.texto)
-        assertFalse(MascaraCartao.temDigitosDeCartao(a.texto))
+        assertFalse(MascaraCartao.temDadoSensivel(a.texto))
         assertEquals(64, a.id.length)
         assertEquals("com.itau", a.origem)
     }

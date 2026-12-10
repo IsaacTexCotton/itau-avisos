@@ -5,7 +5,7 @@ import app.itauavisos.core.Aviso
 import app.itauavisos.core.RegistroAvisos
 import java.io.File
 
-/** Arquivo privado do app com os avisos lidos. Só este app consegue abrir. */
+/** Arquivo privado do app com os avisos lidos. Só este app consegue abrir; não vai para backup. */
 object Caderno {
     private const val ARQUIVO = "avisos.txt"
     private val trava = Any()
@@ -17,9 +17,10 @@ object Caderno {
         if (f.exists()) RegistroAvisos.deTexto(f.readText(Charsets.UTF_8)) else RegistroAvisos()
     }
 
-    private fun mudar(ctx: Context, acao: (RegistroAvisos) -> Unit) = synchronized(trava) {
+    /** Aplica a mudança e grava só se ela mudou algo. */
+    private fun mudar(ctx: Context, acao: (RegistroAvisos) -> Boolean) = synchronized(trava) {
         val r = ler(ctx)
-        acao(r)
+        if (!acao(r)) return@synchronized
         val f = arquivo(ctx)
         val tmp = File(f.parentFile, "$ARQUIVO.tmp")
         tmp.writeText(r.paraTexto(), Charsets.UTF_8)
@@ -31,5 +32,6 @@ object Caderno {
 
     fun guardar(ctx: Context, aviso: Aviso) = mudar(ctx) { it.guardar(aviso) }
     fun anotarPacoteParecido(ctx: Context, pacote: String) = mudar(ctx) { it.anotarPacoteParecido(pacote) }
-    fun anotarConexao(ctx: Context, ms: Long) = mudar(ctx) { it.anotarConexao(ms) }
+    fun anotarConexao(ctx: Context, ms: Long) = mudar(ctx) { it.anotarConexao(ms); true }
+    fun anotarErro(ctx: Context) = mudar(ctx) { it.anotarErro(); true }
 }

@@ -11,6 +11,7 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
 - `script/`: script do Google. `src/Regras.js` é puro e roda no Node; `src/Codigo.js` usa os serviços do Google.
 - `ferramentas/checagens.js`: trava de número de cartão e de segredos.
 - `docs/`: contrato do envio e formato do e-mail.
+- `exemplos/`: exemplos inventados usados pelos testes dos dois lados.
 
 ## Comandos
 - Regras do app: `gradle :core:test` (ou `./gradlew :core:test`). Roda sem SDK do Android.
@@ -20,7 +21,9 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
 Antes de dizer que uma tarefa está pronta, os quatro passam.
 
 ## Regras que nunca mudam
-- Dígitos de cartão são trocados por `****` no celular, antes de gravar qualquer coisa.
+- Dígitos de cartão, CPF e números de agência e conta são escondidos no celular, antes de gravar
+  qualquer coisa, e de novo no script, como segunda trava. Os exemplos comuns aos dois ficam em
+  `exemplos/mascara.tsv`; toda mudança na máscara entra nos dois lados e nesse arquivo.
 - O texto do aviso nunca é alterado além disso (e das quebras de linha virando " / " no e-mail).
 - Nenhuma senha, chave do script, número de cartão ou de conta em código, teste, commit ou log.
   A chave do script fica nas Propriedades do script e, no celular, só no armazenamento do app.

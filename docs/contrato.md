@@ -29,7 +29,11 @@ O app segue o redirecionamento 302 do Google como GET para ler a resposta.
 - `id`: SHA-256 de `v1`, chave da notificação no Android, hora do Itaú em milissegundos
   (ou hora de chegada, se a do Itaú vier vazia), título e texto mascarados, unidos por quebra de linha.
 - `sequencia`: número crescente por aparelho, a partir de 1.
-- Até 50 avisos por lote. Horas com fuso.
+- Até 50 avisos por lote. Horas com fuso e datas válidas.
+- Tamanhos máximos: `origem` 200, `titulo` 2.000 e `texto` 10.000 caracteres.
+- `pendentes_no_celular` é um número inteiro de 0 para cima.
+- Um lote vazio (`"avisos": []`) é aceito e só registra o contato, como sinal de vida do celular.
+- O script esconde de novo cartão, CPF, agência e conta no título e no texto antes de criar o e-mail.
 
 ## Resposta
 

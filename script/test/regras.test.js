@@ -1,6 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
 const R = require('../src/Regras.js');
 const { avisoExemplo, envioExemplo, CHAVE } = require('./exemplos.js');
 
@@ -27,7 +29,12 @@ test('campos inválidos são recusados', () => {
     { avisos: [avisoExemplo({ id: 'curto' })] },
     { avisos: [avisoExemplo({ sequencia: 0 })] },
     { avisos: [avisoExemplo({ hora_itau: '10/12/2026 14:32' })] },
-    { pendentes_no_celular: '0' }
+    { pendentes_no_celular: '0' },
+    { pendentes_no_celular: NaN },
+    { pendentes_no_celular: -1 },
+    { avisos: [avisoExemplo({ hora_itau: '2026-13-45T14:32:05-03:00' })] },
+    { avisos: [avisoExemplo({ texto: 'x'.repeat(10001) })] },
+    { avisos: [avisoExemplo({ titulo: 5 })] }
   ];
   for (const c of casos) assert.strictEqual(R.validarEnvio(envioExemplo(c), CHAVE).erro, 'formato_invalido');
   assert.strictEqual(R.validarEnvio(null, CHAVE).erro, 'formato_invalido');
@@ -71,8 +78,9 @@ test('MIME leva assunto e corpo em UTF-8, e o acento volta intacto', () => {
   const mime = R.montarMime('eu@exemplo.com', '[ITAU-AVISO] Itaú', email.corpo, Date.parse('2026-12-10T17:33:10Z'), b64);
   const [cabecalho, corpoB64] = mime.split('\r\n\r\n');
   assert.match(cabecalho, /^Subject: =\?UTF-8\?B\?/m);
-  const assunto = cabecalho.match(/Subject: =\?UTF-8\?B\?(.*)\?=/)[1];
-  assert.strictEqual(Buffer.from(assunto, 'base64').toString('utf8'), '[ITAU-AVISO] Itaú');
+  const palavras = cabecalho.match(/=\?UTF-8\?B\?[^?]*\?=/g);
+  const assunto = palavras.map((p) => Buffer.from(p.slice(10, -2), 'base64').toString('utf8')).join('');
+  assert.strictEqual(assunto, '[ITAU-AVISO] Itaú');
   assert.match(cabecalho, /Date: Thu, 10 Dec 2026 14:33:10 -0300/);
   const corpo = Buffer.from(corpoB64.replace(/\r\n/g, ''), 'base64').toString('utf8');
   assert.ok(corpo.includes('titulo: Transação no cartão'));
@@ -81,9 +89,43 @@ test('MIME leva assunto e corpo em UTF-8, e o acento volta intacto', () => {
 
 test('IDs com mais de 60 dias são apagados', () => {
   const agora = Date.parse('2026-12-10T12:00:00Z');
+  const min = (ms) => Math.floor(ms / 60000);
   const dia = 86400000;
-  const mapa = { a: { g: '1', t: agora - 59 * dia }, b: { g: '2', t: agora - 61 * dia } };
+  const mapa = { a: ['1', min(agora - 59 * dia)], b: ['2', min(agora - 61 * dia)] };
   assert.deepStrictEqual(Object.keys(R.limparIdsAntigos(mapa, agora)), ['a']);
+});
+
+test('balde cheio perde os mais antigos e fica abaixo do limite', () => {
+  const mapa = {};
+  for (let i = 0; i < 400; i++) mapa[i.toString(16).padStart(32, '0')] = ['19a2b3c4d5e6f7a8', 29948000 + i];
+  const cabe = R.caberNoBalde(mapa);
+  assert.ok(JSON.stringify(cabe).length <= 8500);
+  assert.ok(Object.keys(cabe).length > 100);
+  assert.ok(cabe[(399).toString(16).padStart(32, '0')], 'o mais novo fica');
+  assert.ok(!cabe[(0).toString(16).padStart(32, '0')], 'o mais antigo sai');
+});
+
+test('máscara: mesmos exemplos do app', () => {
+  const linhas = fs.readFileSync(path.join(__dirname, '..', '..', 'exemplos', 'mascara.tsv'), 'utf8')
+    .split('\n').filter((l) => l.trim() && !l.startsWith('#'));
+  assert.ok(linhas.length >= 20);
+  for (const l of linhas) {
+    const [entrada, esperado] = l.split('\t');
+    assert.strictEqual(R.mascarar(entrada), esperado, 'entrada: ' + entrada);
+    assert.strictEqual(R.mascarar(esperado), esperado);
+  }
+  const cartao = '4' + '1'.repeat(15);
+  assert.strictEqual(R.mascarar('cartão ' + cartao), 'cartão ****');
+});
+
+test('assunto com acento vai em pedaços de até 75 caracteres e volta igual', () => {
+  const assunto = '[ITAU-ALERTA] 10/12/2026 09:00 celular sem contato há 40 horas, Itaú ✓ 😀';
+  const mime = R.assuntoMime(assunto, b64);
+  const pedacos = mime.split('\r\n ');
+  for (const p of pedacos) assert.ok(p.length <= 75, p);
+  const volta = pedacos.map((p) => Buffer.from(p.slice(10, -2), 'base64').toString('utf8')).join('');
+  assert.strictEqual(volta, assunto);
+  assert.strictEqual(R.assuntoMime('[ITAU-AVISO] #000123 10/12/2026 14:32', b64), '[ITAU-AVISO] #000123 10/12/2026 14:32');
 });
 
 test('silêncio só depois de 36 horas', () => {

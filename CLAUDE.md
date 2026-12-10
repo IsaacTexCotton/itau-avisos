@@ -1,0 +1,38 @@
+# itau-avisos
+
+App Android que lê os avisos do app do Itaú no celular do Isaac (Redmi Note 13, HyperOS)
+e entrega cada um como e-mail na conta Google dele, por um script do Google Apps Script.
+Claude lê esses e-mails depois. O plano completo está no documento "Planejamento do app
+de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
+
+## Onde fica cada peça
+- `core/`: regras puras em Kotlin (filtro, máscara do cartão, ID, texto, lista local). Testes em `core/src/test`.
+- `app/`: app Android (minSdk 26, targetSdk 36). Fase 1: só lê e mostra; sem permissão de internet.
+- `script/`: script do Google. `src/Regras.js` é puro e roda no Node; `src/Codigo.js` usa os serviços do Google.
+- `ferramentas/checagens.js`: trava de número de cartão e de segredos.
+- `docs/`: contrato do envio e formato do e-mail.
+
+## Comandos
+- Regras do app: `gradle :core:test` (ou `./gradlew :core:test`). Roda sem SDK do Android.
+- App completo: `./gradlew :app:assembleDebug :app:lintDebug` (precisa do SDK; roda no GitHub Actions).
+- Script: `cd script && npm test`.
+- Checagens: `node ferramentas/checagens.js`.
+Antes de dizer que uma tarefa está pronta, os quatro passam.
+
+## Regras que nunca mudam
+- Dígitos de cartão são trocados por `****` no celular, antes de gravar qualquer coisa.
+- O texto do aviso nunca é alterado além disso (e das quebras de linha virando " / " no e-mail).
+- Nenhuma senha, chave do script, número de cartão ou de conta em código, teste, commit ou log.
+  A chave do script fica nas Propriedades do script e, no celular, só no armazenamento do app.
+- Números de cartão em teste são montados em tempo de execução, nunca escritos por inteiro.
+- O repositório é privado. Nada é publicado fora dele.
+- Nada é instalado no celular sem o Isaac pedir; a instalação é pelo PC dele, com ADB.
+- O formato do e-mail (formato 1) e o contrato do envio só mudam com versão nova e registro de decisão.
+
+## Como trabalhar
+- Uma tarefa por vez, do quadro de tarefas do plano. Cada tarefa traz o teste que prova que está pronta.
+- Escreva o teste primeiro quando a regra for pura.
+- Se uma correção falhar duas vezes, recomece a tarefa do zero em vez de remendar.
+- Toda mudança visível entra em `CHANGELOG.md` (seção "Não publicado").
+- Versões seguem SemVer: 0.x por fase; 1.0.0 ao fim da fase 5; a versão maior só sobe se o formato do e-mail mudar.
+- Textos para o Isaac em português do Brasil, simples.

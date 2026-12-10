@@ -1,0 +1,26 @@
+# Gradle e Android
+.gradle/
+build/
+*/build/
+local.properties
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Node
+node_modules/
+
+# Segredos e arquivos que ficam só na máquina
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+*.pem
+.clasprc.json
+.clasp.json
+
+# Sistema
+.DS_Store

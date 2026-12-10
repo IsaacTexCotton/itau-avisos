@@ -1,0 +1,19 @@
+package app.itauavisos.core
+
+/** Decide quais notificações viram aviso. */
+class FiltroItau(private val pacotes: Set<String> = setOf(PACOTE_ITAU)) {
+
+    fun deveCapturar(pacote: String, ehResumoDeGrupo: Boolean, titulo: String?, texto: String?): Boolean {
+        if (pacote !in pacotes) return false
+        if (ehResumoDeGrupo) return false
+        return !titulo.isNullOrBlank() || !texto.isNullOrBlank()
+    }
+
+    /** Pacotes que parecem do Itaú mas não estão na lista. Só o nome é guardado, para a fase 1 confirmar o pacote certo. */
+    fun pareceItau(pacote: String): Boolean =
+        pacote !in pacotes && pacote.lowercase().contains("itau")
+
+    companion object {
+        const val PACOTE_ITAU = "com.itau"
+    }
+}

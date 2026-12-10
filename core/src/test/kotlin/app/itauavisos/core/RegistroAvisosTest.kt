@@ -1,5 +1,7 @@
 package app.itauavisos.core
 
+import app.itauavisos.core.Apoio.aviso
+import app.itauavisos.core.Apoio.id
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -7,40 +9,97 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class RegistroAvisosTest {
-    private fun aviso(n: Int, texto: String = "Pix recebido de R$ 10,00\ncom quebra\tde linha") =
-        Aviso("%064x".format(n), "com.itau", 1_796_923_925_000L + n, 1_796_923_926_000L + n, "Título com acento", texto)
 
-    @Test fun `mesmo aviso nao entra duas vezes`() {
+    @Test fun `mesmo aviso nao entra duas vezes nem ganha outra sequencia`() {
         val r = RegistroAvisos()
         assertTrue(r.guardar(aviso(1)))
         assertFalse(r.guardar(aviso(1)))
-        assertEquals(1, r.lista.size)
+        assertTrue(r.guardar(aviso(2)))
+        assertEquals(listOf(1L, 2L), r.itensFila.map { it.sequencia })
+        assertEquals(3L, r.proximaSequencia)
     }
 
-    @Test fun `limite apaga os mais antigos`() {
+    @Test fun `pendentes saem pela ordem da sequencia`() {
+        val r = RegistroAvisos()
+        listOf(5, 1, 3).forEach { r.guardar(aviso(it)) }
+        assertEquals(listOf(id(5), id(1)), r.pendentes(2).map { it.aviso.id })
+    }
+
+    @Test fun `limite apaga so os entregues mais antigos e nunca um pendente`() {
         val r = RegistroAvisos(limite = 3)
         (1..5).forEach { r.guardar(aviso(it)) }
-        assertEquals(listOf(5, 4, 3).map { "%064x".format(it) }, r.lista.map { it.id })
+        assertEquals(5, r.totalPendentes) // nada some enquanto não foi entregue
+        r.marcarEntregue(id(1), "g1", 1)
+        r.marcarEntregue(id(2), "g2", 2)
+        r.marcarEntregue(id(3), "g3", 3)
+        assertEquals(listOf(id(4), id(5)), r.pendentes(10).map { it.aviso.id })
+        assertEquals(3, r.itensFila.size)
+        assertEquals(listOf(3L, 4L, 5L), r.itensFila.map { it.sequencia })
+    }
+
+    @Test fun `entregue so com numero do Gmail e so uma vez`() {
+        val r = RegistroAvisos()
+        r.guardar(aviso(1))
+        assertFalse(r.marcarEntregue(id(1), " ", 10))
+        assertFalse(r.marcarEntregue(id(9), "g", 10))
+        assertTrue(r.marcarEntregue(id(1), "g1", 10))
+        assertFalse(r.marcarEntregue(id(1), "g2", 11))
+        assertEquals("g1", r.item(id(1))?.gmailId)
     }
 
     @Test fun `gravar e ler devolve o mesmo conteudo`() {
         val r = RegistroAvisos()
         (1..3).forEach { r.guardar(aviso(it)) }
+        r.marcarEntregue(id(2), "msg-2", 99)
         r.anotarPacoteParecido("com.itau.empresas")
         r.anotarConexao(123L)
+        r.anotarTentativa(456L)
+        r.anotarContato(457L, "0.2.0")
+        r.anotarErro("ocupado", 458L)
+        r.parar("chave_invalida")
         val lido = RegistroAvisos.deTexto(r.paraTexto())
-        assertEquals(r.lista, lido.lista)
+        assertEquals(r.itensFila, lido.itensFila)
+        assertEquals(r.paraTexto(), lido.paraTexto())
         assertEquals(setOf("com.itau.empresas"), lido.pacotesParecidos)
         assertEquals(123L, lido.ultimaConexaoMs)
+        assertEquals("chave_invalida", lido.parado)
+        assertEquals(4L, lido.proximaSequencia)
+    }
+
+    @Test fun `sequencia nunca volta mesmo se a linha dela se perder`() {
+        val r = RegistroAvisos()
+        (1..3).forEach { r.guardar(aviso(it)) }
+        val semLinha = r.paraTexto().lines().filterNot { it.startsWith("sequencia\t") }.joinToString("\n")
+        assertEquals(4L, RegistroAvisos.deTexto(semLinha).proximaSequencia)
     }
 
     @Test fun `linha estragada e pulada`() {
-        val texto = RegistroAvisos().apply { guardar(aviso(1)) }.paraTexto() + "aviso\tquebrado\n"
-        assertEquals(1, RegistroAvisos.deTexto(texto).lista.size)
+        val texto = RegistroAvisos().apply { guardar(aviso(1)) }.paraTexto() +
+            "item\tquebrado\n" + "item\t${id(7)}\tx\t1\t2\tx\tx\t0\tPENDENTE\t\t0\n"
+        assertEquals(1, RegistroAvisos.deTexto(texto).itensFila.size)
+    }
+
+    @Test fun `arquivo da fase 1 vira fila pendente na ordem de chegada`() {
+        fun b64(s: String) = java.util.Base64.getEncoder().encodeToString(s.toByteArray())
+        val linhas = listOf(2, 1).map { n ->
+            val a = aviso(n)
+            listOf("aviso", a.id, b64(a.origem), a.horaItauMs, a.horaChegadaMs, b64(a.titulo), b64(a.texto)).joinToString("\t")
+        }
+        val fase1 = "formato\t1\nconexao\t55\n" + linhas.joinToString("\n")
+        val r = RegistroAvisos.deTexto(fase1)
+        assertEquals(listOf(id(1) to 1L, id(2) to 2L), r.itensFila.map { it.aviso.id to it.sequencia })
+        assertEquals(2, r.totalPendentes)
+        assertEquals(55L, r.ultimaConexaoMs)
     }
 
     @Test fun `aviso com digitos de cartao e recusado`() {
         val quatro = "7" + "3".repeat(3)
         assertFailsWith<IllegalStateException> { RegistroAvisos().guardar(aviso(1, "cartão final $quatro")) }
+    }
+
+    @Test fun `codigo de erro guardado e so letras simples`() {
+        val r = RegistroAvisos()
+        r.anotarErro("rede_Unknown Host: script.google.com/x", 1)
+        assertEquals("rede_unknown_host__script_google_com_x", r.ultimoErro)
     }
 }

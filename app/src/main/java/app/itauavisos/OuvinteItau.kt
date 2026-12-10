@@ -21,6 +21,8 @@ class OuvinteItau : NotificationListenerService() {
         // Releitura da barra: pega o que chegou enquanto o app estava parado.
         val ativas = try { activeNotifications } catch (e: SecurityException) { null }
         ativas?.forEach { tratar(it) }
+        Envio.garantirSinalDeVida(this)
+        if (Caderno.ler(this).totalPendentes > 0) Envio.pedir(this)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -49,6 +51,6 @@ class OuvinteItau : NotificationListenerService() {
             textoExpandido = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
         )
         val aviso = montador.montar(lida) ?: return
-        Caderno.guardar(this, aviso)
+        if (Caderno.guardar(this, aviso)) Envio.pedir(this)
     }
 }

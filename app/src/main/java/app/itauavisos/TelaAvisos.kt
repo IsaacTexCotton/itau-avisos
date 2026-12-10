@@ -6,14 +6,18 @@ import android.content.Intent
 import android.graphics.Typeface
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import app.itauavisos.core.Horas
+import app.itauavisos.core.RegistroAvisos
 
-/** Tela da fase 1: mostra se a leitura está ligada e os avisos já lidos, com o cartão mascarado. */
+/** Tela do app: leitura ligada ou não, configuração do envio, situação da fila e avisos lidos. */
 class TelaAvisos : Activity() {
     private lateinit var conteudo: LinearLayout
 
@@ -32,6 +36,7 @@ class TelaAvisos : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Envio.garantirSinalDeVida(this)
         desenhar()
     }
 
@@ -40,8 +45,7 @@ class TelaAvisos : Activity() {
         val ligado = leituraLigada()
         val registro = Caderno.ler(this)
 
-        texto(getString(R.string.nome_app) + " · versão " + versao(), tamanho = 20f, negrito = true)
-        texto("Fase 1: o app só lê e mostra. Nada sai do celular.")
+        texto(getString(R.string.nome_app) + " · versão " + Envio.versaoApp(this), tamanho = 20f, negrito = true)
         texto(
             if (ligado) "Leitura dos avisos: ligada" else "Leitura dos avisos: desligada. Toque no botão abaixo e ligue \"Avisos Itaú\".",
             negrito = true,
@@ -51,18 +55,92 @@ class TelaAvisos : Activity() {
         }
         botao("Atualizar") { desenhar() }
 
+        desenharEnvio(registro)
+
         if (registro.ultimaConexaoMs > 0) texto("Última ligação da leitura: " + Horas.curtaBrasil(registro.ultimaConexaoMs))
         if (registro.pacotesParecidos.isNotEmpty()) {
             texto("Outros apps com \"itau\" no nome vistos: " + registro.pacotesParecidos.joinToString(", "))
         }
 
-        val lista = registro.lista
-        texto("Avisos lidos: ${lista.size}", negrito = true)
-        if (lista.isEmpty()) texto("Nenhum aviso do Itaú ainda.")
-        for (a in lista) {
-            texto(Horas.curtaBrasil(a.horaItauMs) + " · " + a.titulo, negrito = true, topo = dp(12))
+        val itens = registro.itensFila.sortedByDescending { it.aviso.horaItauMs }
+        texto("Avisos lidos: ${itens.size}", negrito = true, topo = dp(16))
+        if (itens.isEmpty()) texto("Nenhum aviso do Itaú ainda.")
+        for (item in itens) {
+            val a = item.aviso
+            val marca = if (item.gmailId != null) "entregue" else "na fila"
+            texto("#${item.sequencia} · " + Horas.curtaBrasil(a.horaItauMs) + " · " + a.titulo + " · " + marca, negrito = true, topo = dp(12))
             texto(a.texto)
         }
+    }
+
+    private fun desenharEnvio(r: RegistroAvisos) {
+        texto("Envio para o seu Gmail", tamanho = 18f, negrito = true, topo = dp(16))
+        val configurado = Configuracao.configurado(this)
+        if (!configurado) {
+            texto("Ainda não configurado. Cole o endereço do script e a chave que ele mostrou, e toque em Salvar.")
+        } else {
+            texto("Na fila: ${r.totalPendentes} · entregues: ${r.totalEntregues}")
+            texto(
+                if (r.ultimoContatoMs > 0) "Última resposta do script: " + Horas.curtaBrasil(r.ultimoContatoMs) +
+                    (if (r.versaoScript.isNotEmpty()) " (script ${r.versaoScript})" else "")
+                else "O script ainda não respondeu."
+            )
+            if (r.parado.isNotEmpty()) {
+                texto("Envio parado: " + explicar(r.parado), negrito = true)
+                botao("Tentar de novo") {
+                    Caderno.liberarEnvio(this)
+                    Envio.pedir(this, sinal = true)
+                    aviso("Envio pedido. Toque em Atualizar daqui a pouco.")
+                    desenhar()
+                }
+            } else if (r.ultimoErro.isNotEmpty()) {
+                texto("Último problema (" + Horas.curtaBrasil(r.ultimoErroMs) + "): " + explicar(r.ultimoErro))
+            }
+            botao("Enviar agora e testar o script") {
+                Envio.pedir(this, sinal = true)
+                aviso("Envio pedido. Toque em Atualizar daqui a pouco.")
+            }
+        }
+
+        val campoEndereco = campo(
+            "Endereço do script (termina em /exec)",
+            Configuracao.endereco(this).orEmpty(),
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+        )
+        val campoChave = campo(
+            if (Configuracao.temChave(this)) "Chave já guardada (só cole para trocar)" else "Chave do script",
+            "",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+        )
+        botao("Salvar") {
+            val chave = campoChave.text.toString().trim()
+            when {
+                !Configuracao.salvar(this, campoEndereco.text.toString(), chave.ifEmpty { null }) ->
+                    aviso("Confira: o endereço precisa ser https://script.google.com/macros/s/.../exec e a chave, a que o script mostrou.")
+                !Configuracao.temChave(this) -> aviso("Endereço salvo. Falta a chave.")
+                else -> {
+                    Caderno.liberarEnvio(this)
+                    Envio.garantirSinalDeVida(this)
+                    Envio.pedir(this, sinal = true)
+                    aviso("Salvo. Testando o script; toque em Atualizar daqui a pouco.")
+                }
+            }
+            campoChave.text.clear()
+            desenhar()
+        }
+    }
+
+    private fun explicar(codigo: String): String = when {
+        codigo == "chave_invalida" -> "o script recusou a chave. Cole a chave de novo e toque em Salvar."
+        codigo == "formato_invalido" -> "o script recusou o formato de um aviso. Me mande uma foto desta tela."
+        codigo == "lote_grande" -> "o script recusou o tamanho do lote."
+        codigo == "ocupado" -> "o script estava ocupado. Vou tentar de novo sozinho."
+        codigo == "falha_gmail" -> "o Gmail não aceitou criar um e-mail. Vou tentar de novo sozinho."
+        codigo == "resposta_ilegivel" -> "o endereço respondeu algo que não é o script. Confira se a implantação está com acesso \"Qualquer pessoa\"."
+        codigo == "resposta_incompleta" -> "o script não confirmou todos os avisos. Vou tentar de novo sozinho."
+        codigo == "chave_ilegivel" -> "não consegui ler a chave guardada. Cole a chave de novo e toque em Salvar."
+        codigo.startsWith("rede_") -> "sem conexão com o script. Vou tentar de novo sozinho."
+        else -> codigo
     }
 
     private fun leituraLigada(): Boolean {
@@ -71,8 +149,7 @@ class TelaAvisos : Activity() {
         return ligados.split(':').any { ComponentName.unflattenFromString(it) == eu }
     }
 
-    private fun versao(): String =
-        packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+    private fun aviso(t: String) = Toast.makeText(this, t, Toast.LENGTH_LONG).show()
 
     private fun texto(t: String, tamanho: Float = 15f, negrito: Boolean = false, topo: Int = dp(6)) {
         conteudo.addView(TextView(this).apply {
@@ -83,6 +160,14 @@ class TelaAvisos : Activity() {
             setPadding(0, topo, 0, 0)
         })
     }
+
+    private fun campo(dica: String, valor: String, tipo: Int): EditText = EditText(this).apply {
+        hint = dica
+        setText(valor)
+        inputType = tipo
+        isSingleLine = true
+        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+    }.also { conteudo.addView(it) }
 
     private fun botao(t: String, acao: (View) -> Unit) {
         conteudo.addView(Button(this).apply {

@@ -4,6 +4,25 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Adicionado (app 0.3.0: envio ao script)
+- Fila no celular: cada aviso novo ganha a próxima sequência, gravada junto com ele, e fica "na fila"
+  até o script confirmar. Avisos na fila nunca são apagados; quando a lista passa de 1.000, saem só os
+  entregues mais antigos. Avisos guardados pela versão 0.1.0 entram na fila, na ordem em que chegaram.
+- Envio pelo WorkManager, só com internet, em lotes de até 50 na ordem da sequência, seguindo o
+  redirecionamento do Google. Um aviso só vira "entregue" com a resposta do script e o número da
+  mensagem no Gmail. Sem rede, script ocupado, falha do Gmail ou resposta estranha: tenta de novo
+  com intervalos crescentes. Chave errada ou formato recusado: para e mostra o motivo na tela.
+- Sinal de vida a cada 12 horas (lote vazio), para o alerta de 36 horas do script não disparar à toa.
+- Tela com o endereço do script e a chave (guardada cifrada pelo Android Keystore, nunca mostrada),
+  quantos avisos estão na fila e entregues, a última resposta do script e o último problema.
+- `exemplos/pedido-app.json`: o pedido exato que o app monta, conferido nos testes do app e do script.
+
+### Mudado
+- O app agora tem permissão de internet, usada só para o endereço do script
+  (`https://script.google.com/macros/s/.../exec`); qualquer outro endereço é recusado na tela.
+- A fila fica num arquivo privado com gravação atômica, e não no Room previsto no plano: o volume é
+  pequeno, e assim a fila e o reinício são testados no computador, sem o SDK do Android.
+
 ### Corrigido (revisão de 10/12/2026, cada achado provado contra o código original)
 - Script: com cerca de 1.080 avisos em 60 dias (uns 18 por dia), um grupo de IDs passava do limite
   de 9 KB das Propriedades do script; daí em diante todo envio falhava depois de criar o e-mail,

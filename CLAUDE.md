@@ -6,12 +6,16 @@ Claude lê esses e-mails depois. O plano completo está no documento "Planejamen
 de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
 
 ## Onde fica cada peça
-- `core/`: regras puras em Kotlin (filtro, máscara do cartão, ID, texto, lista local). Testes em `core/src/test`.
-- `app/`: app Android (minSdk 26, targetSdk 36). Fase 1: só lê e mostra; sem permissão de internet.
+- `core/`: regras puras em Kotlin (filtro, máscara, ID, texto, fila com sequência, pedido e resposta do
+  contrato, envio em lotes com OkHttp). Testes em `core/src/test`, inclusive contra um servidor falso
+  que imita o redirecionamento do Google.
+- `app/`: app Android (minSdk 26, targetSdk 36). Lê os avisos, guarda a fila num arquivo privado e envia
+  pelo WorkManager ao script. A única saída de rede é o endereço do script (só `script.google.com/.../exec`).
 - `script/`: script do Google. `src/Regras.js` é puro e roda no Node; `src/Codigo.js` usa os serviços do Google.
 - `ferramentas/checagens.js`: trava de número de cartão e de segredos.
 - `docs/`: contrato do envio e formato do e-mail.
-- `exemplos/`: exemplos inventados usados pelos testes dos dois lados.
+- `exemplos/`: exemplos inventados usados pelos testes dos dois lados (`mascara.tsv` e `pedido-app.json`,
+  que o app precisa gerar igual e o script precisa aceitar).
 
 ## Comandos
 - Regras do app: `gradle :core:test` (ou `./gradlew :core:test`). Roda sem SDK do Android.
@@ -24,6 +28,8 @@ Antes de dizer que uma tarefa está pronta, os quatro passam.
 - Dígitos de cartão, CPF e números de agência e conta são escondidos no celular, antes de gravar
   qualquer coisa, e de novo no script, como segunda trava. Os exemplos comuns aos dois ficam em
   `exemplos/mascara.tsv`; toda mudança na máscara entra nos dois lados e nesse arquivo.
+- Um aviso só vira entregue com a resposta do script (`criado` ou `ja_existia` com o número do Gmail).
+  Pendentes nunca são apagados do celular.
 - O texto do aviso nunca é alterado além disso (e das quebras de linha virando " / " no e-mail).
 - Nenhuma senha, chave do script, número de cartão ou de conta em código, teste, commit ou log.
   A chave do script fica nas Propriedades do script e, no celular, só no armazenamento do app.

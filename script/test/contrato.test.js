@@ -175,3 +175,34 @@ test('alerta de silêncio: cria depois de 36 horas e só um por dia', () => {
   assert.strictEqual(amb.inseridos.length, 1);
   assert.ok(amb.inseridos[0].labelIds.includes('INBOX'));
 });
+
+// O mesmo arquivo é conferido do lado do app (core/.../ContratoEnvioTest.kt):
+// é exatamente o que o app manda, e o script precisa aceitar.
+test('pedido montado pelo app é aceito, e o reenvio não repete e-mail', () => {
+  const amb = ambiente();
+  const pedido = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'exemplos', 'pedido-app.json'), 'utf8'));
+  pedido.chave = CHAVE;
+  const r = amb.post(JSON.stringify(pedido));
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual(r.resultados.map((x) => x.situacao), ['criado', 'criado']);
+  assert.deepStrictEqual(r.resultados.map((x) => x.id), pedido.avisos.map((a) => a.id));
+  const de_novo = amb.post(JSON.stringify(pedido));
+  assert.deepStrictEqual(de_novo.resultados.map((x) => x.situacao), ['ja_existia', 'ja_existia']);
+  assert.strictEqual(amb.inseridos.length, 2);
+  const mime = Buffer.from(amb.inseridos[0].raw, 'base64url').toString('utf8');
+  const corpo = Buffer.from(mime.split('\r\n\r\n')[1].replace(/\r\n/g, ''), 'base64').toString('utf8');
+  assert.match(corpo, /^sequencia: 1$/m);
+  assert.match(corpo, /^texto: Pix recebido de R\$ 10,00 \/ com quebra\tde linha$/m);
+});
+
+test('sinal de vida do app (lote vazio) é aceito e só registra o contato', () => {
+  const amb = ambiente();
+  const pedido = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'exemplos', 'pedido-app.json'), 'utf8'));
+  pedido.chave = CHAVE;
+  pedido.avisos = [];
+  const r = amb.post(JSON.stringify(pedido));
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual([...r.resultados], []);
+  assert.strictEqual(amb.inseridos.length, 0);
+  assert.ok(Number(amb.props.ULTIMO_CONTATO) > 0);
+});

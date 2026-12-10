@@ -1,7 +1,7 @@
 # Avisos Itaú
 
-Lê os avisos do app do Itaú no Android e, a partir da fase 2, entrega cada um como e-mail
-na própria conta Google, com o cartão mascarado. Repositório privado.
+Lê os avisos do app do Itaú no Android e entrega cada um como e-mail na própria conta Google,
+por um script do Google Apps Script, com cartão, CPF e conta mascarados. Repositório privado.
 
 - Regras e testes: veja `CLAUDE.md`.
 - Contrato do envio: `docs/contrato.md`.

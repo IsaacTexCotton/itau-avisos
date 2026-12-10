@@ -13,8 +13,8 @@ android {
         applicationId = "app.itauavisos"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     buildTypes {
@@ -38,4 +38,6 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
+    // Envio em segundo plano: só com internet, tenta de novo com intervalos crescentes e sobrevive ao reinício.
+    implementation("androidx.work:work-runtime:2.11.0")
 }

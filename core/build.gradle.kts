@@ -2,6 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("org.jetbrains.kotlin.jvm")
+    `java-library`
 }
 
 java {
@@ -14,7 +15,11 @@ kotlin {
 }
 
 dependencies {
+    // Envio ao script por HTTPS. Também usado pelo app (vem junto pelo :core).
+    api("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation(kotlin("test"))
+    // Servidor falso para testar o envio, inclusive o redirecionamento do Google.
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }
 
 tasks.test {

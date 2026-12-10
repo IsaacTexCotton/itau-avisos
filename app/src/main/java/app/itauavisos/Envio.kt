@@ -40,8 +40,10 @@ object Envio {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
             .setInputData(Data.Builder().putBoolean(SINAL, sinal).build())
             .build()
-        // Se já houver um envio na fila, este entra depois dele, sem interromper o que está em andamento.
-        WorkManager.getInstance(ctx).enqueueUniqueWork(NOME_ENVIO, ExistingWorkPolicy.APPEND_OR_REPLACE, pedido)
+        // Substitui o envio que estiver esperando. Com APPEND, um envio novo ficava atrás de um que
+        // estivesse esperando a próxima tentativa (até 5 horas), mesmo com a internet de volta.
+        // Um envio em andamento termina o lote atual e para; o script evita e-mail repetido.
+        WorkManager.getInstance(ctx).enqueueUniqueWork(NOME_ENVIO, ExistingWorkPolicy.REPLACE, pedido)
     }
 
     fun garantirSinalDeVida(ctx: Context) {
@@ -69,7 +71,7 @@ class TrabalhoEnvio(ctx: Context, params: WorkerParameters) : Worker(ctx, params
         }
         return try {
             val entregador = Entregador(TransporteOkHttp(endereco, Envio.cliente), Envio.versaoApp(ctx))
-            when (entregador.enviar(guarda, chave, inputData.getBoolean(Envio.SINAL, false))) {
+            when (entregador.enviar(guarda, chave, inputData.getBoolean(Envio.SINAL, false)) { isStopped }) {
                 Entregador.Resultado.TUDO_ENTREGUE, Entregador.Resultado.PARADO -> Result.success()
                 Entregador.Resultado.TENTAR_DEPOIS -> Result.retry()
             }

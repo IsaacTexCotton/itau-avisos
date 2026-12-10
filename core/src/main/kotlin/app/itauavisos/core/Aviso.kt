@@ -20,6 +20,8 @@ data class NotificacaoLida(
     val titulo: String?,
     val textoCurto: String?,
     val textoExpandido: String?,
+    /** Hora em que o Android recebeu a notificação (postTime). Não muda numa releitura da barra. */
+    val horaPostagemMs: Long? = null,
 )
 
 class MontadorDeAviso(private val filtro: FiltroItau = FiltroItau()) {
@@ -30,14 +32,32 @@ class MontadorDeAviso(private val filtro: FiltroItau = FiltroItau()) {
         if (!filtro.deveCapturar(n.pacote, n.ehResumoDeGrupo, n.titulo, texto)) return null
         val titulo = MascaraCartao.mascarar(n.titulo?.trim().orEmpty())
         val textoMascarado = MascaraCartao.mascarar(texto)
-        val horaItau = n.horaItauMs?.takeIf { it > 0 } ?: n.horaChegadaMs
+        val horaItau = escolherHora(n)
         return Aviso(
-            id = IdAviso.calcular(n.chave, n.horaItauMs, n.horaChegadaMs, titulo, textoMascarado),
+            id = IdAviso.calcular(n.chave, horaItau, n.horaChegadaMs, titulo, textoMascarado),
             origem = n.pacote,
             horaItauMs = horaItau,
             horaChegadaMs = n.horaChegadaMs,
             titulo = titulo,
             texto = textoMascarado,
         )
+    }
+
+    /**
+     * Hora do aviso: a do Itaú; se faltar ou for absurda, a hora em que o Android recebeu a
+     * notificação (igual numa releitura, então o ID não muda); por último, a hora de chegada.
+     * Absurda é antes de 2000 ou mais de um dia depois da chegada (alguns apps usam o maior número
+     * possível para fixar a notificação no topo, e o script recusaria uma data com ano de 9 dígitos).
+     */
+    private fun escolherHora(n: NotificacaoLida): Long {
+        fun plausivel(h: Long?) = h != null && h >= ANO_2000_MS && h <= n.horaChegadaMs + UM_DIA_MS
+        return n.horaItauMs?.takeIf { plausivel(it) }
+            ?: n.horaPostagemMs?.takeIf { plausivel(it) }
+            ?: n.horaChegadaMs
+    }
+
+    companion object {
+        private const val ANO_2000_MS = 946_684_800_000L
+        private const val UM_DIA_MS = 86_400_000L
     }
 }

@@ -20,26 +20,28 @@ class OuvinteItau : NotificationListenerService() {
         Caderno.anotarConexao(this, System.currentTimeMillis())
         // Releitura da barra: pega o que chegou enquanto o app estava parado.
         val ativas = try { activeNotifications } catch (e: SecurityException) { null }
+        // Um pedido de envio só no fim, e não um por aviso relido.
         ativas?.forEach { tratar(it) }
         Envio.garantirSinalDeVida(this)
         if (Caderno.ler(this).totalPendentes > 0) Envio.pedir(this)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (sbn != null) tratar(sbn)
+        if (sbn != null && tratar(sbn)) Envio.pedir(this)
     }
 
-    private fun tratar(sbn: StatusBarNotification) {
-        val pacote = sbn.packageName ?: return
+    /** Devolve true se guardou um aviso novo. */
+    private fun tratar(sbn: StatusBarNotification): Boolean {
+        val pacote = sbn.packageName ?: return false
         if (filtro.pareceItau(pacote)) {
             // Só o nome do pacote, para confirmar na fase 1 qual é o app certo do Itaú.
             Caderno.anotarPacoteParecido(this, pacote)
-            return
+            return false
         }
-        if (pacote != FiltroItau.PACOTE_ITAU) return
+        if (pacote != FiltroItau.PACOTE_ITAU) return false
 
-        val n = sbn.notification ?: return
-        val extras = n.extras ?: return
+        val n = sbn.notification ?: return false
+        val extras = n.extras ?: return false
         val lida = NotificacaoLida(
             chave = sbn.key,
             pacote = pacote,
@@ -49,8 +51,9 @@ class OuvinteItau : NotificationListenerService() {
             titulo = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
             textoCurto = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
             textoExpandido = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
+            horaPostagemMs = sbn.postTime.takeIf { it > 0 },
         )
-        val aviso = montador.montar(lida) ?: return
-        if (Caderno.guardar(this, aviso)) Envio.pedir(this)
+        val aviso = montador.montar(lida) ?: return false
+        return Caderno.guardar(this, aviso)
     }
 }

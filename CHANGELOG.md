@@ -17,6 +17,18 @@ Segue o formato Keep a Changelog e versões SemVer.
   quantos avisos estão na fila e entregues, a última resposta do script e o último problema.
 - `exemplos/pedido-app.json`: o pedido exato que o app monta, conferido nos testes do app e do script.
 
+### Corrigido (revisão do envio, app 0.3.1; cada achado provado contra 422508d)
+- Notificação sem a hora do Itaú: o ID usava a hora de chegada, então a releitura da barra ao religar
+  o app criava um ID novo e um segundo e-mail do mesmo Pix. Agora usa a hora em que o Android recebeu
+  a notificação, que é a mesma na releitura (como o plano previa).
+- Notificação com hora absurda (alguns apps usam o maior número possível para fixá-la no topo): o
+  pedido saía com ano de 9 dígitos, o script recusava com `formato_invalido`, o app parava de enviar e
+  todos os avisos seguintes ficavam presos na fila. Agora uma hora antes de 2000 ou mais de um dia
+  depois da chegada é trocada pela hora de postagem ou de chegada.
+- Um envio novo (aviso novo, "Enviar agora", Salvar, "Tentar de novo") ficava atrás de um envio que
+  esperava a próxima tentativa, o que pode chegar a 5 horas. Agora o novo substitui o que espera; um
+  envio em andamento termina o lote atual e para. A releitura da barra pede um envio só no fim.
+
 ### Mudado
 - O app agora tem permissão de internet, usada só para o endereço do script
   (`https://script.google.com/macros/s/.../exec`); qualquer outro endereço é recusado na tela.

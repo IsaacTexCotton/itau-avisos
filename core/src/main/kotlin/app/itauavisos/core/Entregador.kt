@@ -31,10 +31,15 @@ class Entregador(
         PARADO,
     }
 
-    fun enviar(guarda: GuardaRegistro, chave: String, sinal: Boolean = false): Resultado {
+    /**
+     * [deveParar] é conferido antes de cada lote: quando um envio novo substitui este, ele termina o lote
+     * em andamento (o resultado é gravado) e não começa outro.
+     */
+    fun enviar(guarda: GuardaRegistro, chave: String, sinal: Boolean = false, deveParar: () -> Boolean = { false }): Resultado {
         var tamanho = ContratoEnvio.LOTE_MAXIMO
         var falouComScript = false
         repeat(lotesPorVez) {
+            if (deveParar()) return Resultado.TENTAR_DEPOIS
             val preparo = guarda.mudar { r ->
                 if (r.parado.isNotEmpty()) return@mudar null
                 val lote = r.pendentes(tamanho)

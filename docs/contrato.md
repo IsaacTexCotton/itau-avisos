@@ -27,7 +27,9 @@ O app segue o redirecionamento 302 do Google como GET para ler a resposta.
 ```
 
 - `id`: SHA-256 de `v1`, chave da notificação no Android, hora do Itaú em milissegundos
-  (ou hora de chegada, se a do Itaú vier vazia), título e texto mascarados, unidos por quebra de linha.
+  (se vier vazia ou absurda, antes de 2000 ou mais de um dia depois da chegada: a hora em que o Android
+  recebeu a notificação, e por último a hora de chegada), título e texto mascarados, unidos por quebra
+  de linha. A mesma hora vai em `hora_itau`.
 - `sequencia`: número crescente por aparelho, a partir de 1, gravado junto com o aviso (sem buraco depois de reiniciar).
 - O script guarda e compara só os 32 primeiros caracteres do `id`. Com o SHA-256 isso não repete na prática;
   em teste, use IDs que diferem no começo.

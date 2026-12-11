@@ -34,6 +34,8 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         private set
     var ultimaConexaoMs: Long = 0
         private set
+    var vigia = SituacaoVigia()
+        private set
 
     /** Último envio que o script respondeu e registrou (inclusive o sinal de vida). */
     var ultimoContatoMs: Long = 0
@@ -110,6 +112,20 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     fun anotarPacoteParecido(pacote: String) { parecidos.add(pacote) }
     fun anotarConexao(ms: Long) { ultimaConexaoMs = ms }
 
+    /** Anota uma conferência do vigia. Devolve quantas faltas seguidas havia antes desta. */
+    fun anotarVigia(agoraMs: Long, conectado: Boolean): Int {
+        val antes = vigia.faltasSeguidas
+        vigia = vigia.copy(ultimaMs = agoraMs, faltasSeguidas = if (conectado) 0 else antes + 1)
+        return antes
+    }
+
+    fun anotarReligamento(agoraMs: Long) {
+        vigia = vigia.copy(religamentos = vigia.religamentos + 1, ultimoReligamentoMs = agoraMs)
+    }
+
+    fun anotarQueda(agoraMs: Long) { vigia = vigia.copy(ultimaQuedaMs = agoraMs) }
+    fun anotarIconeRecusado(agoraMs: Long) { vigia = vigia.copy(iconeRecusadoMs = agoraMs) }
+
     /**
      * Apaga os entregues há [DIAS_NO_CELULAR] dias ou mais (o histórico fica no Gmail) e esquece os IDs
      * apagados há mais de [DIAS_LEMBRANDO_APAGADOS] dias. Devolve quantos avisos saíram.
@@ -143,6 +159,12 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         appendLine("formato\t2")
         appendLine("sequencia\t$proximaSequencia")
         appendLine("conexao\t$ultimaConexaoMs")
+        vigia.let {
+            appendLine(
+                listOf("vigia", it.ultimaMs, it.faltasSeguidas, it.religamentos, it.ultimoReligamentoMs, it.ultimaQuedaMs, it.iconeRecusadoMs)
+                    .joinToString("\t")
+            )
+        }
         appendLine(
             listOf("envio", ultimoContatoMs, ultimaTentativaMs, b64(versaoScript), b64(ultimoErro), ultimoErroMs, b64(parado))
                 .joinToString("\t")
@@ -192,6 +214,9 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
                     when (c[0]) {
                         "sequencia" -> seqGravada = c[1].toLong()
                         "conexao" -> r.ultimaConexaoMs = c[1].toLong()
+                        "vigia" -> r.vigia = SituacaoVigia(
+                            c[1].toLong(), c[2].toInt(), c[3].toInt(), c[4].toLong(), c[5].toLong(), c[6].toLong(),
+                        )
                         "envio" -> {
                             r.ultimoContatoMs = c[1].toLong()
                             r.ultimaTentativaMs = c[2].toLong()

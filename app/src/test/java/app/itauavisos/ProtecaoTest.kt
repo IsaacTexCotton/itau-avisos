@@ -1,0 +1,132 @@
+package app.itauavisos
+
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.Settings
+import androidx.work.WorkManager
+import androidx.work.testing.WorkManagerTestInitHelper
+import app.itauavisos.core.Vigia.Acao
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/**
+ * Cada gatilho da proteção contra o desligamento (tarefa 3.3), sem celular. O que só se prova no
+ * Redmi (a HyperOS respeitar o ícone, o pedido de religar funcionar de verdade) fica para a tarefa 3.5.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ProtecaoTest {
+    private lateinit var app: Application
+
+    @Before fun antes() {
+        app = RuntimeEnvironment.getApplication()
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        Caderno.recomecar()
+        OuvinteItau.conectado = false
+    }
+
+    private fun ligarAcesso() {
+        Settings.Secure.putString(
+            app.contentResolver, "enabled_notification_listeners",
+            ComponentName(app, OuvinteItau::class.java).flattenToString(),
+        )
+    }
+
+    private fun servicoIniciado(): String? = shadowOf(app).nextStartedService?.component?.className
+
+    private fun vigiaAgendado() =
+        WorkManager.getInstance(app).getWorkInfosForUniqueWork("vigia").get().size == 1
+
+    @Test fun `celular reiniciado religa o icone e agenda o vigia`() {
+        AoReiniciar().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+        assertEquals(ServicoFixo::class.java.name, servicoIniciado())
+        assertTrue(vigiaAgendado())
+    }
+
+    @Test fun `app atualizado pelo ADB tambem religa`() {
+        AoReiniciar().onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+        assertEquals(ServicoFixo::class.java.name, servicoIniciado())
+        assertTrue(vigiaAgendado())
+    }
+
+    @Test fun `outro aviso do sistema nao faz nada`() {
+        AoReiniciar().onReceive(app, Intent(Intent.ACTION_TIME_CHANGED))
+        assertNull(servicoIniciado())
+    }
+
+    @Test fun `com o icone desligado pelo Isaac nada e ligado`() {
+        IconeFixo.definir(app, false)
+        AoReiniciar().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+        assertNull(servicoIniciado())
+        assertTrue(vigiaAgendado())
+    }
+
+    @Test fun `o icone fica em primeiro plano, fixo e sem som`() {
+        val servico = Robolectric.buildService(ServicoFixo::class.java).create().startCommand(0, 1).get()
+        val sombra = shadowOf(servico)
+        assertFalse(sombra.isForegroundStopped)
+        val n = sombra.lastForegroundNotification
+        assertEquals(IconeFixo.CANAL, n.channelId)
+        assertTrue(n.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        val canal = app.getSystemService(NotificationManager::class.java).getNotificationChannel(IconeFixo.CANAL)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, canal.importance)
+        assertNull(canal.sound)
+    }
+
+    @Test fun `servico com o icone desligado se encerra`() {
+        IconeFixo.definir(app, false)
+        val servico = Robolectric.buildService(ServicoFixo::class.java).create().startCommand(0, 1).get()
+        assertTrue(shadowOf(servico).isStoppedBySelf)
+    }
+
+    @Test fun `vigia com a leitura conectada nao mexe em nada`() {
+        ligarAcesso()
+        OuvinteItau.conectado = true
+        assertEquals(Acao.NADA, VigiaLeitura.conferir(app, 1_000))
+        assertEquals(0, Caderno.ler(app).vigia.religamentos)
+        assertEquals(1_000L, Caderno.ler(app).vigia.ultimaMs)
+    }
+
+    @Test fun `vigia pede para religar e, se faltar de novo, forca`() {
+        ligarAcesso()
+        assertEquals(Acao.PEDIR_RELIGAR, VigiaLeitura.conferir(app, 1_000))
+        assertEquals(Acao.FORCAR_RELIGAR, VigiaLeitura.conferir(app, 2_000))
+        val v = Caderno.ler(app).vigia
+        assertEquals(2, v.religamentos)
+        assertEquals(2, v.faltasSeguidas)
+        // Depois de forçar, o serviço de leitura continua ligado.
+        val estado = app.packageManager.getComponentEnabledSetting(ComponentName(app, OuvinteItau::class.java))
+        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, estado)
+        // A leitura voltou: as faltas zeram.
+        OuvinteItau.conectado = true
+        assertEquals(Acao.NADA, VigiaLeitura.conferir(app, 3_000))
+        assertEquals(0, Caderno.ler(app).vigia.faltasSeguidas)
+    }
+
+    @Test fun `vigia sem o acesso as notificacoes so anota`() {
+        assertEquals(Acao.ACESSO_DESLIGADO, VigiaLeitura.conferir(app, 1_000))
+        assertEquals(0, Caderno.ler(app).vigia.religamentos)
+        assertEquals(1, Caderno.ler(app).vigia.faltasSeguidas)
+    }
+
+    @Test fun `vigia tambem religa o icone fixo`() {
+        ligarAcesso()
+        OuvinteItau.conectado = true
+        VigiaLeitura.conferir(app, 1_000)
+        assertEquals(ServicoFixo::class.java.name, servicoIniciado())
+    }
+}

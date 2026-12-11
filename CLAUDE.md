@@ -19,7 +19,7 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
 
 ## Comandos
 - Regras do app: `gradle :core:test` (ou `./gradlew :core:test`). Roda sem SDK do Android.
-- App completo: `./gradlew :app:assembleDebug :app:lintDebug` (precisa do SDK; roda no GitHub Actions).
+- App completo: `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug` (testes com Robolectric) (precisa do SDK; roda no GitHub Actions).
 - Script: `cd script && npm test`.
 - Checagens: `node ferramentas/checagens.js`.
 Antes de dizer que uma tarefa está pronta, os quatro passam.

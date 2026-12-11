@@ -16,4 +16,6 @@ class FiltroItauTest {
         assertFalse(filtro.pareceItau("com.itau"))
         assertFalse(filtro.pareceItau("com.nubank"))
     }
+    @Test fun `o icone fixo do proprio app nao conta como parecido`() =
+        assertFalse(filtro.pareceItau(FiltroItau.PACOTE_PROPRIO))
 }

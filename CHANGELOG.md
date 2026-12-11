@@ -4,6 +4,23 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Adicionado (app 0.3.3: proteção contra o desligamento pela HyperOS, tarefa 3.3)
+- Ícone fixo na barra: um serviço em primeiro plano, silencioso, que só existe para o Android não
+  encerrar o app. Começa ligado e tem um botão na tela para desligar. No Android 13 em diante o app
+  pede a permissão de notificações para o ícone aparecer.
+- Vigia a cada 15 minutos: se a leitura dos avisos não está conectada, pede ao Android para religar;
+  se faltar de novo, desliga e liga o serviço de leitura do app. Também religa o ícone fixo.
+- Quando a leitura cai, o app pede para religar na hora.
+- Depois de reiniciar o celular ou de atualizar o app pelo ADB, o ícone e o vigia voltam sozinhos.
+- Tela: nova parte "Proteção contra o desligamento", com o ícone, a otimização de bateria do Android,
+  a última conferência do vigia, os pedidos de religar e a última queda da leitura.
+- Arquivo da fila: nova linha `vigia`, só com horas e contagens (versões antigas a ignoram).
+- Testes do app com Robolectric para cada gatilho, rodando no GitHub Actions.
+
+### Corrigido
+- O próprio app (`app.itauavisos`) não é mais anotado como "app parecido com o Itaú" quando o ícone
+  fixo passa pela leitura.
+
 ### Mudado (app 0.3.2: limpeza de 30 dias, decidida pelo Isaac em 11/12/2026)
 - O celular apaga os avisos já entregues 30 dias depois da entrega; o histórico fica no Gmail.
   A limpeza roda a cada envio, inclusive no sinal de vida de 12 horas. Avisos na fila nunca são

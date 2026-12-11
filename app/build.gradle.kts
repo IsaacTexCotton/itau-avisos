@@ -11,8 +11,8 @@ android {
         applicationId = "app.itauavisos"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.3.2"
+        versionCode = 6
+        versionName = "0.3.3"
     }
 
     buildTypes {
@@ -22,6 +22,11 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        // Os testes do app rodam no Robolectric, que precisa dos recursos do app.
+        unitTests { isIncludeAndroidResources = true }
     }
 
     lint {
@@ -34,4 +39,9 @@ dependencies {
     implementation(project(":core"))
     // Envio em segundo plano: só com internet, tenta de novo com intervalos crescentes e sobrevive ao reinício.
     implementation("androidx.work:work-runtime:2.12.0")
+
+    // Testes do ícone fixo, do vigia e do religamento, sem celular (rodam no GitHub Actions).
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("androidx.work:work-testing:2.12.0")
 }

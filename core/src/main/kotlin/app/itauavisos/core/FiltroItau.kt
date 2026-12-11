@@ -11,9 +11,12 @@ class FiltroItau(private val pacotes: Set<String> = setOf(PACOTE_ITAU)) {
 
     /** Pacotes que parecem do Itaú mas não estão na lista. Só o nome é guardado, para a fase 1 confirmar o pacote certo. */
     fun pareceItau(pacote: String): Boolean =
-        pacote !in pacotes && pacote.lowercase().contains("itau")
+        pacote !in pacotes && pacote != PACOTE_PROPRIO && pacote.lowercase().contains("itau")
 
     companion object {
         const val PACOTE_ITAU = "com.itau"
+
+        /** Este app: o ícone fixo dele também passa pela leitura e não é do Itaú. */
+        const val PACOTE_PROPRIO = "app.itauavisos"
     }
 }

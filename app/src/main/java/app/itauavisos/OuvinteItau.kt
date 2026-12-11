@@ -17,13 +17,24 @@ class OuvinteItau : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        conectado = true
         Caderno.anotarConexao(this, System.currentTimeMillis())
+        IconeFixo.garantir(this)
+        VigiaLeitura.agendar(this)
         // Releitura da barra: pega o que chegou enquanto o app estava parado.
         val ativas = try { activeNotifications } catch (e: SecurityException) { null }
         // Um pedido de envio só no fim, e não um por aviso relido.
         ativas?.forEach { tratar(it) }
         Envio.garantirSinalDeVida(this)
         if (Caderno.ler(this).totalPendentes > 0) Envio.pedir(this)
+    }
+
+    override fun onListenerDisconnected() {
+        conectado = false
+        Caderno.guarda(this).mudar { it.anotarQueda(System.currentTimeMillis()) }
+        // Pede para religar na hora; se não der, o vigia tenta de novo em até 15 minutos.
+        VigiaLeitura.pedirReligar(this)
+        super.onListenerDisconnected()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -55,5 +66,10 @@ class OuvinteItau : NotificationListenerService() {
         )
         val aviso = montador.montar(lida) ?: return false
         return Caderno.guardar(this, aviso)
+    }
+
+    companion object {
+        /** Se a leitura está conectada neste processo. Some quando o Android encerra o app. */
+        @Volatile var conectado = false
     }
 }

@@ -21,6 +21,9 @@ object Caderno {
             guarda ?: ArquivoRegistro(File(ctx.applicationContext.filesDir, ARQUIVO)).also { guarda = it }
         }
 
+    /** Só para os testes do app: cada teste tem a sua pasta de arquivos. */
+    internal fun recomecar() = synchronized(this) { guarda = null }
+
     fun ler(ctx: Context): RegistroAvisos = guarda(ctx).ler()
 
     /** Devolve true se o aviso era novo. */

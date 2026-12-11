@@ -1,9 +1,11 @@
 package app.itauavisos
 
+import android.Manifest
 import android.app.Activity
-import android.content.ComponentName
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
@@ -37,6 +39,10 @@ class TelaAvisos : Activity() {
     override fun onResume() {
         super.onResume()
         Envio.garantirSinalDeVida(this)
+        VigiaLeitura.agendar(this)
+        // Com a tela aberta o Android sempre deixa ligar o ícone fixo.
+        IconeFixo.garantir(this)
+        pedirPermissaoDoIcone()
         desenhar()
     }
 
@@ -55,6 +61,7 @@ class TelaAvisos : Activity() {
         }
         botao("Atualizar") { desenhar() }
 
+        desenharProtecao(registro)
         desenharEnvio(registro)
 
         if (registro.ultimaConexaoMs > 0) texto("Última ligação da leitura: " + Horas.curtaBrasil(registro.ultimaConexaoMs))
@@ -70,6 +77,43 @@ class TelaAvisos : Activity() {
             val marca = if (item.gmailId != null) "entregue" else "na fila"
             texto("#${item.sequencia} · " + Horas.curtaBrasil(a.horaItauMs) + " · " + a.titulo + " · " + marca, negrito = true, topo = dp(12))
             texto(a.texto)
+        }
+    }
+
+    private fun desenharProtecao(r: RegistroAvisos) {
+        texto("Proteção contra o desligamento", tamanho = 18f, negrito = true, topo = dp(16))
+        val icone = IconeFixo.ligado(this)
+        texto("Ícone fixo na barra: " + if (icone) "ligado" else "desligado")
+        botao(if (icone) "Desligar o ícone fixo" else "Ligar o ícone fixo") {
+            IconeFixo.definir(this, !icone)
+            pedirPermissaoDoIcone()
+            desenhar()
+        }
+        texto(
+            if (IconeFixo.semOtimizacaoDeBateria(this)) "Otimização de bateria do Android: desligada para o app (bom)"
+            else "Otimização de bateria do Android: ligada para o app. Com ela, o app não consegue religar o ícone sozinho."
+        )
+        val v = r.vigia
+        texto(
+            if (v.ultimaMs > 0) "Vigia: última conferência " + Horas.curtaBrasil(v.ultimaMs) +
+                (if (v.faltasSeguidas > 0) " · leitura desconectada em ${v.faltasSeguidas} conferência(s) seguida(s)" else " · leitura conectada")
+            else "Vigia: ainda não conferiu (roda a cada 15 minutos)."
+        )
+        if (v.religamentos > 0) {
+            texto("Pedidos para religar a leitura: ${v.religamentos} · último " + Horas.curtaBrasil(v.ultimoReligamentoMs))
+        }
+        if (v.ultimaQuedaMs > 0) texto("Última vez que a leitura caiu: " + Horas.curtaBrasil(v.ultimaQuedaMs))
+        if (icone && v.iconeRecusadoMs > 0) {
+            texto("O Android não deixou religar o ícone em segundo plano em " + Horas.curtaBrasil(v.iconeRecusadoMs) + ".")
+        }
+    }
+
+    /** No Android 13 em diante, o ícone só aparece na barra com a permissão de notificações. */
+    private fun pedirPermissaoDoIcone() {
+        if (Build.VERSION.SDK_INT >= 33 && IconeFixo.ligado(this) &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
     }
 
@@ -143,11 +187,7 @@ class TelaAvisos : Activity() {
         else -> codigo
     }
 
-    private fun leituraLigada(): Boolean {
-        val ligados = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
-        val eu = ComponentName(this, OuvinteItau::class.java)
-        return ligados.split(':').any { ComponentName.unflattenFromString(it) == eu }
-    }
+    private fun leituraLigada(): Boolean = VigiaLeitura.acessoLigado(this)
 
     private fun aviso(t: String) = Toast.makeText(this, t, Toast.LENGTH_LONG).show()
 

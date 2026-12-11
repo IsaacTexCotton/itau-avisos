@@ -52,8 +52,8 @@ jobs:
           cache-provider: basic
       - name: Testes das regras
         run: ./gradlew :core:test
-      - name: Compilação e análise do app
-        run: ./gradlew :app:assembleDebug :app:lintDebug
+      - name: Testes do app, compilação e análise
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
       - name: Guardar o APK de teste (fica só neste repositório privado)
         uses: actions/upload-artifact@v7
         with:

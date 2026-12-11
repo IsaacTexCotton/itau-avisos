@@ -1,0 +1,98 @@
+package app.itauavisos
+
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.Settings
+import android.service.notification.NotificationListenerService
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequest
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import app.itauavisos.core.Vigia
+import java.util.concurrent.TimeUnit
+
+/**
+ * Vigia a cada 15 minutos (o menor intervalo do WorkManager): confere se a leitura dos avisos está
+ * conectada e, se não estiver, pede ao Android para religar. Também religa o ícone fixo.
+ */
+object VigiaLeitura {
+    private const val NOME = "vigia"
+
+    fun agendar(ctx: Context) {
+        val periodico = PeriodicWorkRequest.Builder(TrabalhoVigia::class.java, 15, TimeUnit.MINUTES).build()
+        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(NOME, ExistingPeriodicWorkPolicy.KEEP, periodico)
+    }
+
+    fun componente(ctx: Context) = ComponentName(ctx, OuvinteItau::class.java)
+
+    fun acessoLigado(ctx: Context): Boolean {
+        val ligados = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners") ?: return false
+        val eu = componente(ctx)
+        return ligados.split(':').any { ComponentName.unflattenFromString(it) == eu }
+    }
+
+    /** Uma conferência. Devolve o que foi feito, para os testes. */
+    fun conferir(ctx: Context, agoraMs: Long = System.currentTimeMillis()): Vigia.Acao {
+        IconeFixo.garantir(ctx)
+        val conectado = OuvinteItau.conectado
+        val guarda = Caderno.guarda(ctx)
+        val faltasAntes = guarda.mudar { it.anotarVigia(agoraMs, conectado) }
+        val acao = Vigia.decidir(acessoLigado(ctx), conectado, faltasAntes)
+        when (acao) {
+            Vigia.Acao.PEDIR_RELIGAR -> pedirReligar(ctx)
+            Vigia.Acao.FORCAR_RELIGAR -> forcarReligar(ctx)
+            Vigia.Acao.NADA, Vigia.Acao.ACESSO_DESLIGADO -> return acao
+        }
+        guarda.mudar { it.anotarReligamento(agoraMs) }
+        return acao
+    }
+
+    fun pedirReligar(ctx: Context) {
+        try {
+            NotificationListenerService.requestRebind(componente(ctx))
+        } catch (e: RuntimeException) {
+            // Sem acesso ou recusado pelo sistema: o próximo vigia tenta de novo, e a tela mostra.
+        }
+    }
+
+    /** Desliga e liga o serviço de leitura do app; a HyperOS costuma religar a leitura depois disso. */
+    private fun forcarReligar(ctx: Context) {
+        val pm = ctx.packageManager
+        val c = componente(ctx)
+        try {
+            pm.setComponentEnabledSetting(c, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+            pm.setComponentEnabledSetting(c, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+        } catch (e: RuntimeException) {
+            // Sem efeito; o pedido abaixo ainda vale.
+        }
+        pedirReligar(ctx)
+    }
+
+    /** O que roda quando o app volta: depois de reiniciar o celular ou de atualizar o app. */
+    fun religarTudo(ctx: Context) {
+        IconeFixo.garantir(ctx)
+        agendar(ctx)
+        Envio.garantirSinalDeVida(ctx)
+        if (Caderno.ler(ctx).totalPendentes > 0) Envio.pedir(ctx)
+    }
+}
+
+class TrabalhoVigia(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
+    override fun doWork(): Result {
+        VigiaLeitura.conferir(applicationContext)
+        return Result.success()
+    }
+}
+
+/** Celular ligado de novo ou app atualizado pelo ADB: religa o ícone fixo e o vigia. */
+class AoReiniciar : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> VigiaLeitura.religarTudo(ctx)
+        }
+    }
+}

@@ -1,5 +1,5 @@
 plugins {
-    // O Kotlin vem embutido no plugin do Android desde o AGP 9; a versão é a do build.gradle.kts da raiz.
+    // O Kotlin vem embutido no plugin do Android desde o AGP 9; as versões ficam no build.gradle.kts da raiz.
     id("com.android.application")
 }
 

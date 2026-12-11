@@ -4,9 +4,6 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
     }
-    plugins {
-        id("com.android.application") version "9.5.3"
-    }
 }
 
 dependencyResolutionManagement {

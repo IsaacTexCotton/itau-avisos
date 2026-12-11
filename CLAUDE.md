@@ -24,9 +24,10 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
 - Checagens: `node ferramentas/checagens.js`.
 Antes de dizer que uma tarefa está pronta, os quatro passam.
 
-Versões: Gradle 9.9.4 (wrapper), plugin do Android 9.5.3 com o Kotlin embutido, Kotlin 2.5.0
-(fixado no `build.gradle.kts` da raiz, para o core e o app usarem o mesmo), Java 17, OkHttp 5.5.1,
-WorkManager 2.12.0. Para atualizar, mude a versão no arquivo de cada módulo e rode as quatro checagens.
+Versões: Gradle 9.9.4 (wrapper), plugin do Android 9.5.3 com o Kotlin embutido e Kotlin 2.5.0 (os dois
+no `build.gradle.kts` da raiz, juntos, para o core e o app usarem o mesmo Kotlin), Java 17, OkHttp 5.5.1
+(`core/build.gradle.kts`) e WorkManager 2.12.0 (`app/build.gradle.kts`). Depois de mudar uma versão,
+rode as quatro checagens; a do app só roda no GitHub.
 
 ## Regras que nunca mudam
 - Dígitos de cartão, CPF e números de agência e conta são escondidos no celular, antes de gravar

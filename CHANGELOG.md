@@ -6,7 +6,8 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ### Mudado (ferramentas atualizadas em 11/12/2026; o app e o script fazem o mesmo de antes)
 - Gradle 8.14.3 → 9.9.4; plugin do Android 8.13.0 → 9.5.3, agora com o Kotlin embutido (sai o
-  plugin `kotlin-android`); Kotlin 2.2.21 → 2.5.0, fixado na raiz para o core e o app.
+  plugin `kotlin-android`); Kotlin 2.2.21 → 2.5.0. Os dois ficam juntos no `build.gradle.kts` da raiz,
+  para o core e o app usarem o mesmo Kotlin.
 - OkHttp 4.12.0 → 5.5.1; os testes passam a usar o `mockwebserver3`, que substitui o antigo.
 - WorkManager 2.11.0 → 2.12.0.
 - GitHub Actions nas versões atuais (checkout 7, setup-node 7, setup-java 6, upload-artifact 7,

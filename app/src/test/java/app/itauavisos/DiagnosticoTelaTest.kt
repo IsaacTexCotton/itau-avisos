@@ -78,6 +78,15 @@ class DiagnosticoTelaTest {
         assertFalse(a.permissaoNotificacoes)
     }
 
+    // Revisão de 11/12/2026: com o canal do autoteste bloqueado, o autoteste não roda e a tela dizia que estava tudo bem.
+    @Test fun `canal do autoteste bloqueado conta como sem permissao`() {
+        assertTrue(ColetaDiagnostico.aparelho(app).permissaoNotificacoes)
+        app.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            android.app.NotificationChannel(AutotesteDiario.CANAL, "Autoteste da leitura", NotificationManager.IMPORTANCE_NONE)
+        )
+        assertFalse(ColetaDiagnostico.aparelho(app).permissaoNotificacoes)
+    }
+
     @Test fun `a tela mostra os problemas no topo e o relatorio sem texto de aviso`() {
         acesso(false)
         val t = textos(abrir())

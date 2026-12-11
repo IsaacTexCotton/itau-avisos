@@ -4,6 +4,14 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Corrigido (revisão da tela de diagnóstico, 11/12/2026, app 0.3.10; cada achado provado contra 0.3.9)
+- Com a leitura solta (a Xiaomi encerrou o app) e o vigia ainda sem perceber, a tela dizia "Tudo certo".
+  Agora isso aparece como problema.
+- Logo depois de instalar, a tela mostrava "O autoteste ainda não rodou" sem dizer o que fazer. Agora cada
+  "ainda não" diz o que tocar.
+- Com o aviso do autoteste bloqueado nos ajustes de notificação, o autoteste não roda e a tela não mostrava
+  problema. Agora conta como sem permissão de notificações.
+
 ### Adicionado (app 0.3.9: tela de diagnóstico)
 - Botão "Ver o diagnóstico" na tela principal. A tela diz de cara se está tudo certo ou lista os problemas
   (acesso, bateria, permissão de notificações, pausa por falta de uso, envio parado, script calado, aviso

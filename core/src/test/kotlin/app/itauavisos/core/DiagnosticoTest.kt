@@ -100,6 +100,25 @@ class DiagnosticoTest {
         assertTrue(p[0].contains("36 horas"))
     }
 
+    // Revisão de 11/12/2026: com a leitura solta e o vigia ainda sem perceber, a tela dizia "tudo certo".
+    @Test fun `leitura desconectada com o acesso ligado vira problema`() {
+        val p = Diagnostico.problemas(saudavel(), aparelho().copy(leituraConectada = false), agora)
+        assertEquals(1, p.size, p.toString())
+        assertTrue(p[0].contains("não está conectada"))
+        // Com o acesso desligado, o problema é o acesso: a leitura não tem como conectar.
+        val q = Diagnostico.problemas(saudavel(), aparelho().copy(acessoNotificacoes = false, leituraConectada = false), agora)
+        assertEquals(1, q.size, q.toString())
+        assertTrue(q[0].contains("acesso a notificações está desligado"))
+    }
+
+    // Revisão de 11/12/2026: logo depois de instalar o autoteste só roda em 1 hora, e a tela não dizia o que fazer.
+    @Test fun `cada coisa que ainda nao rodou diz o que tocar`() {
+        val p = Diagnostico.problemas(RegistroAvisos(), aparelho(), agora)
+        assertTrue(p.first { it.contains("autoteste ainda não") }.contains("Testar a leitura agora"))
+        assertTrue(p.first { it.contains("script ainda não") }.contains("Enviar agora e testar o script"))
+        assertTrue(p.first { it.contains("vigia ainda não") }.contains("Atualizar"))
+    }
+
     @Test fun `contagens, sequencias e horarios da fila`() {
         val r = saudavel()
         r.guardar(Aviso(Apoio.id(1), "com.itau", agora - 30 * hora, agora - 30 * hora, "t", "x"))

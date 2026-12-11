@@ -38,24 +38,29 @@ object Diagnostico {
     fun problemas(r: RegistroAvisos, a: Aparelho, agoraMs: Long): List<String> = buildList {
         fun passou(ms: Long, horas: Long) = agoraMs - ms > horas * HORA_MS
         if (!a.acessoNotificacoes) add("O acesso a notificações está desligado: o app não lê os avisos.")
+        // A Xiaomi encerra o app e a leitura fica solta; o vigia só percebe na conferência seguinte.
+        else if (!a.leituraConectada) add(
+            "A leitura dos avisos não está conectada agora. O app tenta religar a cada 15 minutos; " +
+                "se continuar assim, desligue e ligue de novo o acesso a notificações."
+        )
         if (!a.bateriaLiberada) add("A liberação de bateria está desligada: a Xiaomi pode encerrar o app.")
-        if (!a.permissaoNotificacoes) add("O app está sem permissão de mostrar notificações: o ícone fixo e o autoteste não funcionam.")
+        if (!a.permissaoNotificacoes) add("O app está sem permissão de mostrar notificações (ou o aviso do autoteste está bloqueado): o ícone fixo e o autoteste não funcionam.")
         if (a.naoPausar == false) add("\"Pausar atividade do app se não for usado\" está marcado.")
         if (!a.envioConfigurado) add("O envio para o Gmail não está configurado.")
         else {
             if (r.parado.isNotEmpty()) add("O envio está parado (${r.parado}).")
-            if (r.ultimoContatoMs == 0L) add("O script ainda não respondeu.")
+            if (r.ultimoContatoMs == 0L) add("O script ainda não respondeu: toque em \"Enviar agora e testar o script\" na tela principal.")
             else if (passou(r.ultimoContatoMs, HORAS_SEM_SCRIPT)) add("O script não responde há mais de $HORAS_SEM_SCRIPT horas.")
         }
         val esperando = r.maisAntigoEsperandoFora(emptySet())
         if (esperando > 0 && passou(esperando, HORAS_ESPERANDO)) add("Há aviso esperando no celular há mais de $HORAS_ESPERANDO horas.")
         val v = r.vigia
         if (v.faltasSeguidas > 0) add("A leitura estava desconectada na última conferência do vigia.")
-        if (v.ultimaMs == 0L) add("O vigia ainda não conferiu a leitura.")
+        if (v.ultimaMs == 0L) add("O vigia ainda não conferiu a leitura: ele roda a cada 15 minutos; toque em Atualizar daqui a pouco.")
         else if (passou(v.ultimaMs, HORAS_SEM_VIGIA)) add("O vigia não confere a leitura há mais de $HORAS_SEM_VIGIA horas.")
         val t = r.autoteste
         if (t.falhasSeguidas > 0) add("O autoteste falhou ${t.falhasSeguidas} vez(es) seguida(s).")
-        if (t.ultimoResultadoMs == 0L) add("O autoteste ainda não rodou.")
+        if (t.ultimoResultadoMs == 0L) add("O autoteste ainda não rodou: toque em \"Testar a leitura agora\" na tela principal.")
         else if (passou(t.ultimoResultadoMs, HORAS_SEM_AUTOTESTE)) add("O autoteste não roda há mais de $HORAS_SEM_AUTOTESTE horas.")
         if (r.sistema.precisaConferir) add("O sistema do celular foi atualizado: confira os ajustes.")
     }

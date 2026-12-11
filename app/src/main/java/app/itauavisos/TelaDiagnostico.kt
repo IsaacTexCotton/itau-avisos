@@ -28,11 +28,21 @@ object ColetaDiagnostico {
         acessoNotificacoes = VigiaLeitura.acessoLigado(ctx),
         leituraConectada = OuvinteItau.conectado,
         bateriaLiberada = IconeFixo.semOtimizacaoDeBateria(ctx),
-        permissaoNotificacoes = ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
+        permissaoNotificacoes = podeNotificar(ctx),
         naoPausar = naoPausar(ctx),
         iconeFixo = IconeFixo.ligado(ctx),
         envioConfigurado = Configuracao.configurado(ctx),
     )
+
+    /**
+     * Mesma condição do autoteste (AutotesteDiario.podeMostrar): notificações do app ligadas e o canal do
+     * autoteste não bloqueado. Só lê o canal; não o cria.
+     */
+    fun podeNotificar(ctx: Context): Boolean {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        return nm.areNotificationsEnabled() &&
+            nm.getNotificationChannel(AutotesteDiario.CANAL)?.importance != NotificationManager.IMPORTANCE_NONE
+    }
 
     /** true se "Pausar atividade do app se não for usado" está desmarcado; null se o Android não tem a opção. */
     fun naoPausar(ctx: Context): Boolean? {

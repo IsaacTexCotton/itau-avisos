@@ -59,6 +59,9 @@ object IconeFixo {
         val canal = NotificationChannel(CANAL, "Ícone fixo da leitura", NotificationManager.IMPORTANCE_LOW).apply {
             description = "Mantém a leitura dos avisos do Itaú ligada. Não toca som."
             setShowBadge(false)
+            // Sem som nem vibração, mesmo se alguém subir a importância do canal nos ajustes.
+            setSound(null, null)
+            enableVibration(false)
         }
         ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(canal)
     }

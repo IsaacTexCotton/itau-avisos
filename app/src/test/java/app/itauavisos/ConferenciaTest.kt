@@ -197,6 +197,16 @@ class ConferenciaTest {
         assertNotNull(alerta())
     }
 
+    @Test fun `a situacao que vai no envio le o acesso, a bateria e a versao do sistema`() {
+        acesso(true)
+        val a = Envio.ambiente(app)
+        assertTrue(a.acessoNotificacoes)
+        assertEquals(IconeFixo.semOtimizacaoDeBateria(app), a.bateriaLiberada)
+        assertEquals(android.os.Build.DISPLAY.orEmpty(), a.versaoSistema)
+        acesso(false)
+        assertFalse(Envio.ambiente(app).acessoNotificacoes)
+    }
+
     @Test fun `celular reiniciado depois da atualizacao percebe a versao nova`() {
         ShadowBuild.setFingerprint("xiaomi/v1")
         AoReiniciar().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))

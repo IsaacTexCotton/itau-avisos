@@ -91,6 +91,11 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     fun pendentes(maximo: Int): List<ItemFila> =
         itens.values.asSequence().filter { it.situacao == Situacao.PENDENTE }.sortedBy { it.sequencia }.take(maximo).toList()
 
+    /** Chegada do pendente mais antigo fora de [noLote] (os que vão no envio agora); 0 se nenhum. */
+    fun maisAntigoEsperandoFora(noLote: Set<String>): Long =
+        itens.values.filter { it.situacao == Situacao.PENDENTE && it.aviso.id !in noLote }
+            .minOfOrNull { it.aviso.horaChegadaMs } ?: 0L
+
     /** Marca como entregue. Só aceita um aviso que está na fila e um número de mensagem do Gmail não vazio. */
     fun marcarEntregue(id: String, gmailId: String, agoraMs: Long): Boolean {
         val item = itens[id] ?: return false

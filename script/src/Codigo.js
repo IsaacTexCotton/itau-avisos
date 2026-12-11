@@ -6,13 +6,17 @@
  *   CHAVE           chave secreta do app (gerada por gerarChave)
  *   ULTIMO_CONTATO  ms do último envio recebido do celular
  *   ALERTA_SILENCIO ms do último alerta de silêncio criado
+ *   SITUACAO        último envio do celular: hora, versão do app, pendentes e situação (JSON)
+ *   PERIODO         avisos entregues desde o último resumo: início, quantos e as sequências (JSON)
+ *   ALERTAS         hora do último alerta de cada tipo (JSON), para no máximo um por tipo a cada 24 horas
+ *   RESUMO_DIA      data do último resumo diário criado
  *   IDS_0 .. IDS_f  IDs já entregues, divididos pelo primeiro caractere (ver Regras.js)
  *
  * Um lote vazio (avisos: []) é aceito e só registra o contato, como sinal de vida do celular.
  */
 
 var NOME_MARCADOR = 'Itaú/Avisos';
-var VERSAO_SCRIPT = '0.2.0';
+var VERSAO_SCRIPT = '0.3.0';
 
 function doGet() {
   return ContentService.createTextOutput('');
@@ -38,6 +42,7 @@ function doPost(e) {
     var resultados = [];
     var endereco = Session.getEffectiveUser().getEmail();
     var horaEntrega = new Date(agora).toISOString();
+    var criados = [];
 
     for (var i = 0; i < corpo.avisos.length; i++) {
       var aviso = corpo.avisos[i];
@@ -52,16 +57,56 @@ function doPost(e) {
         gmailId = inserirComMarcador(endereco, email, agora);
       } catch (err) {
         gravarIds(props, ids, agora);
+        anotarPeriodo(props, criados, agora);
         return responder({ ok: false, erro: 'falha_gmail', resultados: resultados });
       }
       ids[k] = [gmailId, Math.floor(agora / 60000)];
       resultados.push({ id: aviso.id, situacao: 'criado', gmail_id: gmailId });
+      criados.push(aviso);
     }
     gravarIds(props, ids, agora);
+    anotarPeriodo(props, criados, agora);
+    cuidarDosAlertas(props, endereco, corpo, criados, agora);
     return responder({ ok: true, versao_script: VERSAO_SCRIPT, resultados: resultados });
   } finally {
     trava.releaseLock();
   }
+}
+
+function lerJson(props, nome) {
+  var v = props.getProperty(nome);
+  if (!v) return null;
+  try { return JSON.parse(v); } catch (err) { return null; }
+}
+
+/** Soma ao período do resumo os avisos criados agora (os já existentes não contam de novo). */
+function anotarPeriodo(props, criados, agora) {
+  if (criados.length === 0) return;
+  var seqs = criados.map(function (a) { return a.sequencia; });
+  props.setProperty('PERIODO', JSON.stringify(somarEntregues(lerJson(props, 'PERIODO'), seqs, agora)));
+}
+
+/**
+ * Guarda a situação deste envio e cria os e-mails de alerta, na caixa de entrada. Um alerta que o Gmail
+ * recusar não é anotado e volta no envio seguinte; a entrega dos avisos não depende dele.
+ */
+function cuidarDosAlertas(props, endereco, corpo, criados, agora) {
+  var anterior = lerJson(props, 'SITUACAO');
+  var atual = registrarSituacao(corpo, agora);
+  var ultimos = lerJson(props, 'ALERTAS') || {};
+  var alertas = decidirAlertas(anterior, atual, chegaramAtrasados(criados, agora), ultimos, agora);
+  var falhou = false;
+  alertas.forEach(function (a) {
+    try {
+      inserirComMarcador(endereco, montarEmailAlerta(a, atual, agora), agora, ['INBOX']);
+      ultimos[a.tipo] = agora;
+    } catch (err) {
+      falhou = true;
+    }
+  });
+  props.setProperty('ALERTAS', JSON.stringify(ultimos));
+  // Com um alerta recusado, a situação anterior fica guardada para a mudança ser vista de novo.
+  if (!falhou) props.setProperty('SITUACAO', JSON.stringify(atual));
 }
 
 function responder(obj) {
@@ -142,6 +187,23 @@ function verificarSilencio() {
   props.setProperty('ALERTA_SILENCIO', String(agora));
 }
 
+/** Gatilho diário das 23h: cria o [ITAU-RESUMO] do dia, só no marcador, uma vez por dia. */
+function enviarResumo() {
+  var trava = LockService.getScriptLock();
+  trava.waitLock(30000);
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var agora = Date.now();
+    if (props.getProperty('RESUMO_DIA') === diaBrasil(agora)) return;
+    var email = montarEmailResumo(lerJson(props, 'PERIODO'), lerJson(props, 'SITUACAO'), agora, VERSAO_SCRIPT);
+    inserirComMarcador(Session.getEffectiveUser().getEmail(), email, agora);
+    props.setProperty('RESUMO_DIA', diaBrasil(agora));
+    props.setProperty('PERIODO', JSON.stringify(somarEntregues(null, [], agora)));
+  } finally {
+    trava.releaseLock();
+  }
+}
+
 /** Rode uma vez no editor: cria a chave e mostra no registro de execução. */
 function gerarChave() {
   var bytes = [];
@@ -151,10 +213,12 @@ function gerarChave() {
   Logger.log('Chave do app (copie para a tela de configuração do app): ' + chave);
 }
 
-/** Rode uma vez no editor: instala o gatilho de silêncio. */
+/** Rode uma vez no editor (de novo a cada versão): instala o gatilho de silêncio e o do resumo das 23h. */
 function instalarGatilhos() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'verificarSilencio') ScriptApp.deleteTrigger(t);
+    var f = t.getHandlerFunction();
+    if (f === 'verificarSilencio' || f === 'enviarResumo') ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('verificarSilencio').timeBased().everyHours(1).create();
+  ScriptApp.newTrigger('enviarResumo').timeBased().atHour(23).everyDays(1).inTimezone('America/Sao_Paulo').create();
 }

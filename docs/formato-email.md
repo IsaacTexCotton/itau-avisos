@@ -27,10 +27,70 @@ json: {"formato":1,"sequencia":123,...}
 - O texto do aviso não muda além disso. Cartão, CPF, agência e conta já chegam escondidos do celular,
   e o script esconde de novo, como segunda trava.
 
-Outros tipos de e-mail usam o mesmo estilo de campos. Hoje o script cria só um deles:
+Outros tipos de e-mail usam o mesmo estilo de campos: um por linha, `tipo:` primeiro, uma linha em
+branco e depois a explicação em português. Quem lê ignora um tipo ou um campo que não conhece.
+Eles não mudam o e-mail do aviso acima, que continua no formato 1.
 
-- `[ITAU-ALERTA]` com `tipo: silencio`, quando o celular fica 36 horas sem contato
-  (campos `ultimo_contato` e `horas_sem_contato`, e duas linhas de explicação). No máximo um por dia.
+## `[ITAU-RESUMO]` (script 0.3.0 em diante)
 
-Previstos no plano, ainda não feitos: `[ITAU-RESUMO]` (resumo diário) e `[ITAU-CONFERENCIA]`
-(conferência do celular).
+Um por dia, às 23h, só no marcador "Itaú/Avisos" (não vai para a caixa de entrada).
+Assunto: `[ITAU-RESUMO] 10/12/2026`.
+
+```
+tipo: resumo
+data: 2026-12-10
+desde: 2026-12-09T23:04:00-03:00
+avisos_entregues: 12
+sequencias: #000120 a #000131
+pendentes_no_celular: 0
+ultimo_contato: 2026-12-10T21:40:00-03:00
+acesso_notificacoes: ligado
+bateria_liberada: sim
+autoteste: passou
+hora_autoteste: 2026-12-10T10:00:00-03:00
+falhas_seguidas_autoteste: 0
+versao_app: 0.3.7
+versao_sistema: OS1.0.11.0.UNQMIXM
+versao_script: 0.3.0
+
+Tudo certo.
+```
+
+- `desde` a `avisos_entregues` e `sequencias`: avisos que viraram e-mail desde o resumo anterior
+  (os repetidos não contam). Sem nenhum: `0` e `nenhuma`.
+- Os campos do celular vêm do último envio (`ultimo_contato`). App 0.3.6 ou anterior, ou nenhum contato:
+  `sem_informacao` (e `ultimo_contato: nenhum`).
+- `acesso_notificacoes`: `ligado` ou `desligado`; `bateria_liberada`: `sim` ou `nao`; `autoteste` como no
+  contrato do envio; `hora_autoteste: nenhuma` se ainda não rodou.
+- A última linha é `Tudo certo.` ou `Para olhar:` com os problemas separados por `;`: acesso desligado,
+  bateria desligada, autoteste falhando, avisos esperando no celular, celular sem falar com o script
+  nas últimas 24 horas.
+
+## `[ITAU-ALERTA]`
+
+Vai para a caixa de entrada e para o marcador, como não lido. Assunto:
+`[ITAU-ALERTA] 10/12/2026 14:33 <o problema em poucas palavras>`.
+Cada tipo sai no máximo uma vez a cada 24 horas.
+
+| tipo | quando | campos além de `tipo` |
+|---|---|---|
+| `silencio` | o celular fica 36 horas sem falar com o script | `ultimo_contato`, `horas_sem_contato` |
+| `acesso_desligado` | o envio mostra o acesso a notificações desligado (e o anterior não) | `hora`, `versao_app`, `versao_sistema` |
+| `bateria_restrita` | o envio mostra a liberação de bateria desligada (e o anterior não) | `hora`, `versao_app`, `versao_sistema` |
+| `autoteste_falhou` | chega um autoteste com falha nova | `hora`, `versao_app`, `versao_sistema`, `hora_autoteste`, `falhas_seguidas` |
+| `aviso_atrasado` | um aviso vira e-mail mais de 24 horas depois de chegar ao celular, ou um espera no celular há mais de 24 horas | `hora`, `versao_app`, `versao_sistema`, `entregues_com_atraso`, `mais_antigo`, `esperando_desde` |
+
+Depois dos campos, uma linha em branco, uma frase com o problema e uma linha `O que fazer:` com o passo
+no celular (o nome do botão do app que resolve). Exemplo:
+
+```
+tipo: acesso_desligado
+hora: 2026-12-10T14:33:00-03:00
+versao_app: 0.3.7
+versao_sistema: OS1.0.11.0.UNQMIXM
+
+Sem esse acesso, o app não lê os avisos do Itaú.
+O que fazer: no celular, abra o app, toque em "Conferir os ajustes do celular" e no botão "Abrir acesso às notificações", e ligue o app de novo.
+```
+
+Previsto no plano, ainda não feito: `[ITAU-CONFERENCIA]` (conferência do celular).

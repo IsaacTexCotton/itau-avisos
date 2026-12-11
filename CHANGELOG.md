@@ -4,6 +4,19 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Adicionado (app 0.3.7 e script 0.3.0: resumo diário e e-mail de alerta, tarefa 3.4)
+- Contrato do envio no formato 2 (decisão registrada no plano): todo envio, inclusive o sinal de vida, leva a situação do celular
+  (acesso a notificações, liberação de bateria, versão do sistema, último autoteste e o aviso mais antigo
+  que ainda espera no celular). O script 0.3.0 aceita o formato 1 e o 2; o app 0.3.7 manda o 2.
+- Script: e-mail `[ITAU-RESUMO]` todo dia às 23h, só no marcador, com os avisos entregues desde o
+  resumo anterior, a faixa de sequências, os pendentes, o autoteste, o acesso, a bateria e as versões
+  do app, do sistema e do script, e uma linha final "Tudo certo." ou "Para olhar: ...".
+- Script: e-mails `[ITAU-ALERTA]` na caixa de entrada quando o acesso a notificações ou a liberação de
+  bateria caem, quando o autoteste falha e quando um aviso passa de 24 horas sem virar e-mail. Cada um
+  diz o que fazer no celular, com o nome do botão do app. No máximo um de cada tipo a cada 24 horas.
+- App: quando perde um ajuste ou o autoteste falha, pede um envio na hora, para o alerta sair logo.
+- `instalarGatilhos` agora instala também o gatilho do resumo das 23h (rode de novo depois de publicar).
+
 ### Corrigido (revisão de 11/12/2026 à tarde, app 0.3.6; cada achado provado contra 0.3.5)
 - Autoteste: tocar em "Testar a leitura agora" com um teste ainda no prazo contava uma falha que não
   houve. Agora o teste em andamento continua, e a notificação dele é publicada de novo.

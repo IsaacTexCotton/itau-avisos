@@ -12,7 +12,7 @@ class ContratoEnvioTest {
 
     @Test fun `pedido segue o contrato`() {
         val p = Json.ler(ContratoEnvio.montarPedido(Apoio.CHAVE, "0.3.0", 7, itens(1))) as Map<*, *>
-        assertEquals(1.0, p["formato_envio"])
+        assertEquals(2.0, p["formato_envio"])
         assertEquals(Apoio.CHAVE, p["chave"])
         assertEquals("0.3.0", p["versao_app"])
         assertEquals(7.0, p["pendentes_no_celular"])
@@ -29,7 +29,11 @@ class ContratoEnvioTest {
     /** O mesmo arquivo é testado pelo script (script/test/regras.test.js): o que o app manda, o script aceita. */
     @Test fun `pedido igual ao exemplo comum com o script`() {
         val exemplo = File("../exemplos/pedido-app.json").readText().trim()
-        assertEquals(exemplo, ContratoEnvio.montarPedido(Apoio.CHAVE, "0.3.0", 0, itens(1, 2)))
+        val situacao = SituacaoEnvio(
+            versaoSistema = "OS1.0.11.0.UNQMIXM",
+            autoteste = SituacaoAutoteste(ultimoResultado = Autoteste.Resultado.PASSOU, ultimoResultadoMs = Apoio.HORA, passou = 1),
+        )
+        assertEquals(exemplo, ContratoEnvio.montarPedido(Apoio.CHAVE, "0.3.0", 0, itens(1, 2), situacao))
     }
 
     @Test fun `lote vazio e o sinal de vida`() {

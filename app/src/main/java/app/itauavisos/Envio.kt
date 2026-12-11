@@ -12,6 +12,8 @@ import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import android.os.Build
+import app.itauavisos.core.Ambiente
 import app.itauavisos.core.Entregador
 import app.itauavisos.core.TransporteOkHttp
 import java.util.concurrent.TimeUnit
@@ -54,6 +56,16 @@ object Envio {
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(NOME_SINAL, ExistingPeriodicWorkPolicy.KEEP, periodico)
     }
 
+    /**
+     * O que vai na situação de cada envio (docs/contrato.md, formato_envio 2): o script guarda a última
+     * para o resumo diário das 23h e cria o e-mail de alerta quando o acesso ou a bateria caem.
+     */
+    fun ambiente(ctx: Context): Ambiente = Ambiente(
+        acessoNotificacoes = VigiaLeitura.acessoLigado(ctx),
+        bateriaLiberada = IconeFixo.semOtimizacaoDeBateria(ctx),
+        versaoSistema = Build.DISPLAY.orEmpty(),
+    )
+
     fun versaoApp(ctx: Context): String =
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "0"
 }
@@ -70,7 +82,9 @@ class TrabalhoEnvio(ctx: Context, params: WorkerParameters) : Worker(ctx, params
             return Result.success()
         }
         return try {
-            val entregador = Entregador(TransporteOkHttp(endereco, Envio.cliente), Envio.versaoApp(ctx))
+            val entregador = Entregador(
+                TransporteOkHttp(endereco, Envio.cliente), Envio.versaoApp(ctx), ambiente = { Envio.ambiente(ctx) },
+            )
             when (entregador.enviar(guarda, chave, inputData.getBoolean(Envio.SINAL, false)) { isStopped }) {
                 Entregador.Resultado.TUDO_ENTREGUE, Entregador.Resultado.PARADO -> Result.success()
                 Entregador.Resultado.TENTAR_DEPOIS -> Result.retry()

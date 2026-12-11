@@ -6,7 +6,8 @@
  * Formato do e-mail: docs/formato-email.md
  */
 
-var FORMATO_ENVIO = 1;
+var FORMATO_ENVIO = 2;          // o que o app 0.3.7 em diante manda
+var FORMATOS_ENVIO_ACEITOS = [1, 2]; // o 1 (sem a situação do celular) continua aceito
 var FORMATO_EMAIL = 1;
 var LOTE_MAXIMO = 50;
 var DIAS_GUARDAR_IDS = 60;
@@ -24,7 +25,8 @@ function validarEnvio(corpo, chaveEsperada) {
   if (!chaveEsperada || typeof corpo.chave !== 'string' || !compararSeguro(corpo.chave, chaveEsperada)) {
     return { ok: false, erro: 'chave_invalida' };
   }
-  if (corpo.formato_envio !== FORMATO_ENVIO) return { ok: false, erro: 'formato_invalido' };
+  if (FORMATOS_ENVIO_ACEITOS.indexOf(corpo.formato_envio) < 0) return { ok: false, erro: 'formato_invalido' };
+  if (corpo.formato_envio >= 2 && !situacaoValida(corpo.situacao)) return { ok: false, erro: 'formato_invalido' };
   if (!Array.isArray(corpo.avisos)) return { ok: false, erro: 'formato_invalido' };
   if (corpo.avisos.length > LOTE_MAXIMO) return { ok: false, erro: 'lote_grande' };
   if (typeof corpo.pendentes_no_celular !== 'number') return { ok: false, erro: 'formato_invalido' };
@@ -42,6 +44,19 @@ function avisoValido(a) {
     horaValida(a.hora_itau) && horaValida(a.hora_chegada) &&
     typeof a.titulo === 'string' &&
     typeof a.texto === 'string';
+}
+
+/** Situação do celular (formato_envio 2). Horas vazias quando não há. */
+function situacaoValida(s) {
+  return !!s && typeof s === 'object' && !Array.isArray(s) &&
+    typeof s.acesso_notificacoes === 'boolean' &&
+    typeof s.bateria_liberada === 'boolean' &&
+    typeof s.versao_sistema === 'string' &&
+    typeof s.autoteste === 'string' && /^[a-z_]{1,20}$/.test(s.autoteste) &&
+    (s.hora_autoteste === '' || horaValida(s.hora_autoteste)) &&
+    typeof s.falhas_seguidas_autoteste === 'number' && s.falhas_seguidas_autoteste >= 0 &&
+    Math.floor(s.falhas_seguidas_autoteste) === s.falhas_seguidas_autoteste &&
+    (s.mais_antigo_esperando === '' || horaValida(s.mais_antigo_esperando));
 }
 
 /** Formato com fuso e data que existe (o formato sozinho aceitaria mês 13). */
@@ -212,12 +227,174 @@ function emSilencio(ultimoContatoMs, agoraMs) {
   return typeof ultimoContatoMs === 'number' && agoraMs - ultimoContatoMs > 36 * 3600000;
 }
 
+/* ---------- Resumo diário e alertas (tarefa 3.4) ---------- */
+
+var HORAS_ATRASO = 24;
+var UMA_HORA = 3600000;
+
+/** O que o script guarda do último envio: a hora, a versão do app, os pendentes e a situação (null no formato 1). */
+function registrarSituacao(corpo, agoraMs) {
+  return {
+    hora_ms: agoraMs,
+    versao_app: String(corpo.versao_app || ''),
+    pendentes_no_celular: corpo.pendentes_no_celular,
+    situacao: corpo.formato_envio >= 2 ? corpo.situacao : null
+  };
+}
+
+/** Horas de chegada dos avisos que chegaram ao celular há mais de 24 horas. */
+function chegaramAtrasados(avisos, agoraMs) {
+  return avisos
+    .filter(function (a) { return agoraMs - Date.parse(a.hora_chegada) > HORAS_ATRASO * UMA_HORA; })
+    .map(function (a) { return a.hora_chegada; });
+}
+
+/**
+ * Decide os e-mails de alerta deste envio. anterior e atual vêm de registrarSituacao; entreguesAtrasados
+ * são as chegadas dos avisos criados agora com mais de 24 horas; ultimos guarda, por tipo, a hora do
+ * último alerta. Cada tipo sai no máximo uma vez a cada 24 horas.
+ * - acesso_desligado e bateria_restrita: quando o ajuste cai (ou já chega desligado no primeiro contato).
+ * - autoteste_falhou: quando chega uma falha nova (hora do autoteste diferente da anterior).
+ * - aviso_atrasado: aviso entregue com mais de 24 horas, ou um esperando no celular há mais de 24 horas.
+ */
+function decidirAlertas(anterior, atual, entreguesAtrasados, ultimos, agoraMs) {
+  var lista = [];
+  var s = atual && atual.situacao;
+  var a = anterior && anterior.situacao;
+  if (s) {
+    if (!s.acesso_notificacoes && !(a && a.acesso_notificacoes === false)) lista.push({ tipo: 'acesso_desligado' });
+    if (!s.bateria_liberada && !(a && a.bateria_liberada === false)) lista.push({ tipo: 'bateria_restrita' });
+    if (s.autoteste === 'falhou' && !(a && a.autoteste === 'falhou' && a.hora_autoteste === s.hora_autoteste)) {
+      lista.push({ tipo: 'autoteste_falhou', hora_autoteste: s.hora_autoteste, falhas_seguidas: s.falhas_seguidas_autoteste });
+    }
+  }
+  var esperando = s && s.mais_antigo_esperando &&
+    agoraMs - Date.parse(s.mais_antigo_esperando) > HORAS_ATRASO * UMA_HORA ? s.mais_antigo_esperando : '';
+  if (entreguesAtrasados.length > 0 || esperando) {
+    var maisAntigo = entreguesAtrasados.slice().sort(function (x, y) { return Date.parse(x) - Date.parse(y); })[0] || '';
+    lista.push({
+      tipo: 'aviso_atrasado',
+      entregues_com_atraso: entreguesAtrasados.length,
+      mais_antigo: maisAntigo ? horaBrasilIso(maisAntigo) : '',
+      esperando_desde: esperando ? horaBrasilIso(esperando) : ''
+    });
+  }
+  return lista.filter(function (x) {
+    var ultimo = ultimos && ultimos[x.tipo];
+    return !(typeof ultimo === 'number' && agoraMs - ultimo < HORAS_ATRASO * UMA_HORA);
+  });
+}
+
+var TEXTOS_ALERTA = {
+  acesso_desligado: {
+    frase: 'o app perdeu o acesso a notificações',
+    explicacao: 'Sem esse acesso, o app não lê os avisos do Itaú.',
+    fazer: 'O que fazer: no celular, abra o app, toque em "Conferir os ajustes do celular" e no botão "Abrir acesso às notificações", e ligue o app de novo.'
+  },
+  bateria_restrita: {
+    frase: 'o app perdeu a liberação de bateria',
+    explicacao: 'Sem ela, o Android pode parar a leitura dos avisos quando o celular fica parado.',
+    fazer: 'O que fazer: no celular, abra o app, toque em "Conferir os ajustes do celular" e em "Abrir a liberação de bateria do Android", e libere o app de novo.'
+  },
+  autoteste_falhou: {
+    frase: 'o autoteste da leitura falhou',
+    explicacao: 'A leitura não viu, em 10 minutos, a notificação de teste do próprio app. O app já reconectou a leitura sozinho.',
+    fazer: 'O que fazer: no celular, abra o app e toque em "Testar a leitura agora". Se falhar de novo, toque em "Conferir os ajustes do celular" e confira os sete itens.'
+  },
+  aviso_atrasado: {
+    frase: 'aviso do Itaú com mais de 24 horas de atraso',
+    explicacao: 'Um ou mais avisos levaram mais de 24 horas para virar e-mail. Eles não se perdem: ficam no celular até serem entregues.',
+    fazer: 'O que fazer: confira se o celular tem internet e abra o app para ver se a tela mostra algum erro no envio.'
+  }
+};
+
+/** E-mail [ITAU-ALERTA] de um alerta de decidirAlertas. registro é o envio que gerou o alerta. */
+function montarEmailAlerta(alerta, registro, agoraMs) {
+  var t = TEXTOS_ALERTA[alerta.tipo];
+  var s = registro && registro.situacao;
+  var linhas = [
+    'tipo: ' + alerta.tipo,
+    'hora: ' + horaBrasilIso(agoraMs),
+    'versao_app: ' + (registro && registro.versao_app || 'sem_informacao'),
+    'versao_sistema: ' + (s && s.versao_sistema || 'sem_informacao')
+  ];
+  Object.keys(alerta).forEach(function (k) {
+    if (k !== 'tipo') linhas.push(k + ': ' + alerta[k]);
+  });
+  linhas.push('', t.explicacao, t.fazer);
+  return {
+    assunto: '[ITAU-ALERTA] ' + horaBrasilCurta(agoraMs) + ' ' + t.frase,
+    corpo: linhas.join('\r\n') + '\r\n'
+  };
+}
+
+/** Soma ao período do resumo as sequências dos avisos criados agora. */
+function somarEntregues(periodo, sequencias, agoraMs) {
+  var p = periodo || { desde_ms: agoraMs, entregues: 0, seq_min: 0, seq_max: 0 };
+  if (sequencias.length === 0) return p;
+  var min = p.seq_min, max = p.seq_max;
+  sequencias.forEach(function (n) {
+    if (!min || n < min) min = n;
+    if (n > max) max = n;
+  });
+  return { desde_ms: p.desde_ms, entregues: p.entregues + sequencias.length, seq_min: min, seq_max: max };
+}
+
+/**
+ * E-mail [ITAU-RESUMO] do dia. periodo: avisos entregues desde o resumo anterior (somarEntregues);
+ * registro: o último envio do celular (registrarSituacao). Os dois podem ser null.
+ */
+function montarEmailResumo(periodo, registro, agoraMs, versaoScript) {
+  var p = periodo || { desde_ms: 0, entregues: 0, seq_min: 0, seq_max: 0 };
+  var s = registro && registro.situacao;
+  var sem = 'sem_informacao';
+  var hoje = horaBrasilIso(agoraMs);
+  var linhas = [
+    'tipo: resumo',
+    'data: ' + hoje.substr(0, 10),
+    'desde: ' + (p.desde_ms ? horaBrasilIso(p.desde_ms) : sem),
+    'avisos_entregues: ' + p.entregues,
+    'sequencias: ' + (p.entregues > 0 ? '#' + seisDigitos(p.seq_min) + ' a #' + seisDigitos(p.seq_max) : 'nenhuma'),
+    'pendentes_no_celular: ' + (registro ? registro.pendentes_no_celular : sem),
+    'ultimo_contato: ' + (registro ? horaBrasilIso(registro.hora_ms) : 'nenhum'),
+    'acesso_notificacoes: ' + (s ? (s.acesso_notificacoes ? 'ligado' : 'desligado') : sem),
+    'bateria_liberada: ' + (s ? (s.bateria_liberada ? 'sim' : 'nao') : sem),
+    'autoteste: ' + (s ? s.autoteste : sem),
+    'hora_autoteste: ' + (s ? (s.hora_autoteste || 'nenhuma') : sem),
+    'falhas_seguidas_autoteste: ' + (s ? s.falhas_seguidas_autoteste : sem),
+    'versao_app: ' + (registro && registro.versao_app || sem),
+    'versao_sistema: ' + (s && s.versao_sistema || sem),
+    'versao_script: ' + versaoScript
+  ];
+  var olhar = [];
+  if (s && !s.acesso_notificacoes) olhar.push('o acesso a notificações está desligado');
+  if (s && !s.bateria_liberada) olhar.push('a liberação de bateria está desligada');
+  if (s && s.autoteste === 'falhou') {
+    olhar.push('o autoteste falhou ' + (s.falhas_seguidas_autoteste === 1 ? '1 vez' : s.falhas_seguidas_autoteste + ' vezes seguidas'));
+  }
+  if (registro && registro.pendentes_no_celular > 0) {
+    olhar.push(registro.pendentes_no_celular === 1 ? '1 aviso espera no celular' : registro.pendentes_no_celular + ' avisos esperam no celular');
+  }
+  if (!registro || agoraMs - registro.hora_ms > HORAS_ATRASO * UMA_HORA) olhar.push('o celular não falou com o script nas últimas 24 horas');
+  linhas.push('', olhar.length ? 'Para olhar: ' + olhar.join('; ') + '.' : 'Tudo certo.');
+  return {
+    assunto: '[ITAU-RESUMO] ' + hoje.substr(8, 2) + '/' + hoje.substr(5, 2) + '/' + hoje.substr(0, 4),
+    corpo: linhas.join('\r\n') + '\r\n'
+  };
+}
+
+/** Data no horário de Brasília, como 2026-12-10. */
+function diaBrasil(ms) { return horaBrasilIso(ms).substr(0, 10); }
+
 if (typeof module !== 'undefined') {
   module.exports = {
     FORMATO_ENVIO: FORMATO_ENVIO, LOTE_MAXIMO: LOTE_MAXIMO,
     validarEnvio: validarEnvio, horaBrasilIso: horaBrasilIso, horaBrasilCurta: horaBrasilCurta,
     montarEmailAviso: montarEmailAviso, montarEmailSilencio: montarEmailSilencio,
     montarMime: montarMime, limparIdsAntigos: limparIdsAntigos, caberNoBalde: caberNoBalde, chaveCurta: chaveCurta, emSilencio: emSilencio,
-    umaLinha: umaLinha, mascarar: mascarar
+    umaLinha: umaLinha, mascarar: mascarar,
+    registrarSituacao: registrarSituacao, chegaramAtrasados: chegaramAtrasados, decidirAlertas: decidirAlertas,
+    montarEmailAlerta: montarEmailAlerta, somarEntregues: somarEntregues, montarEmailResumo: montarEmailResumo,
+    diaBrasil: diaBrasil
   };
 }

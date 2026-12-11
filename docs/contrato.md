@@ -1,4 +1,4 @@
-# Contrato do envio (formato_envio 1)
+# Contrato do envio (formato_envio 2)
 
 O app envia por POST, em JSON, para o endereço do script publicado como app da Web
 (executa como o Isaac; acesso: qualquer pessoa, protegido pela chave).
@@ -8,9 +8,9 @@ O app segue o redirecionamento 302 do Google como GET para ler a resposta.
 
 ```json
 {
-  "formato_envio": 1,
+  "formato_envio": 2,
   "chave": "<chave do script>",
-  "versao_app": "0.3.6",
+  "versao_app": "0.3.7",
   "pendentes_no_celular": 0,
   "avisos": [
     {
@@ -22,7 +22,16 @@ O app segue o redirecionamento 302 do Google como GET para ler a resposta.
       "titulo": "<título do aviso>",
       "texto": "<texto do aviso, com o cartão mascarado>"
     }
-  ]
+  ],
+  "situacao": {
+    "acesso_notificacoes": true,
+    "bateria_liberada": true,
+    "versao_sistema": "OS1.0.11.0.UNQMIXM",
+    "autoteste": "passou",
+    "hora_autoteste": "2026-12-10T10:00:00-03:00",
+    "falhas_seguidas_autoteste": 0,
+    "mais_antigo_esperando": ""
+  }
 }
 ```
 
@@ -40,10 +49,32 @@ O app segue o redirecionamento 302 do Google como GET para ler a resposta.
 - Exemplo exato do que o app manda: `exemplos/pedido-app.json` (testado nos dois lados).
 - O script esconde de novo cartão, CPF, agência e conta no título e no texto antes de criar o e-mail.
 
+### Situação do celular (`situacao`, desde o formato_envio 2)
+
+Vai em todo envio, inclusive no sinal de vida. O script guarda a do último envio para o resumo diário
+das 23h e cria um e-mail de alerta quando algo muda para pior (docs/formato-email.md).
+
+- `acesso_notificacoes`: o acesso a notificações do app está ligado.
+- `bateria_liberada`: o Android liberou o app da otimização de bateria.
+- `versao_sistema`: a versão do sistema que o celular mostra (`Build.DISPLAY`), ou vazio.
+- `autoteste`: resultado do último autoteste: `passou`, `falhou`, `sem_acesso`, `sem_permissao` ou `nao_rodou`.
+- `hora_autoteste`: quando saiu esse resultado, ou vazio.
+- `falhas_seguidas_autoteste`: quantas falhas seguidas, zerando quando um teste passa.
+- `mais_antigo_esperando`: chegada do aviso mais antigo que continua no celular depois deste lote, ou vazio.
+
+O app pede um envio na hora quando perde o acesso ou a liberação de bateria e quando o autoteste falha,
+para o alerta não esperar o sinal de vida de 12 horas.
+
+### Versões aceitas
+
+O app 0.3.7 em diante manda o formato_envio 2. O script 0.3.0 aceita o 1 (sem `situacao`, como o app 0.3.6
+e anteriores) e o 2 (com `situacao` obrigatória e nos tipos acima). Outro número: `formato_invalido`.
+O formato 1 continua igual ao de antes; ver o histórico do repositório.
+
 ## Resposta
 
 ```json
-{ "ok": true, "versao_script": "0.2.0",
+{ "ok": true, "versao_script": "0.3.0",
   "resultados": [ { "id": "...", "situacao": "criado", "gmail_id": "..." } ] }
 ```
 
@@ -58,7 +89,7 @@ na fila e o envio é tentado de novo mais tarde.
 | erro | quando | o que o app faz |
 |---|---|---|
 | `chave_invalida` | chave ausente, errada ou não configurada no script | para de enviar e mostra o problema |
-| `formato_invalido` | corpo não é JSON ou algum campo está fora do formato | para de enviar e mostra o problema |
+| `formato_invalido` | corpo não é JSON, `formato_envio` não é 1 nem 2, ou algum campo (inclusive da `situacao`) está fora do formato | para de enviar e mostra o problema |
 | `lote_grande` | mais de 50 avisos | divide o lote ao meio e tenta de novo |
 | `ocupado` | outro envio está em andamento há mais de 30 segundos | tenta de novo mais tarde |
 | `falha_gmail` | o Gmail recusou a criação; `resultados` traz o que já foi criado | marca os criados e tenta o resto depois |

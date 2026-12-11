@@ -5,62 +5,9 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const crypto = require('node:crypto');
 const { CHAVE, avisoExemplo, envioExemplo } = require('./exemplos.js');
-
-function ambiente({ falharGmail = false, falharNoInsert = 0 } = {}) {
-  const props = { CHAVE };
-  const inseridos = [];
-  let tentativas = 0;
-  const marcadores = [];
-  const ctx = {
-    JSON, Date, Math, Object, Array, String, Number, Buffer, Intl, isFinite, isNaN,
-    PropertiesService: {
-      getScriptProperties: () => ({
-        getProperty: (k) => (k in props ? props[k] : null),
-        setProperty: (k, v) => { props[k] = String(v); },
-        getProperties: () => Object.assign({}, props),
-        setProperties: (o) => Object.assign(props, o)
-      })
-    },
-    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
-    CacheService: { getScriptCache: () => ({ get: () => null, put: () => {}, remove: () => {} }) },
-    ContentService: {
-      MimeType: { JSON: 'json' },
-      createTextOutput: (s) => ({ texto: s, setMimeType() { return this; } })
-    },
-    Session: { getEffectiveUser: () => ({ getEmail: () => 'eu@exemplo.com' }) },
-    Utilities: {
-      Charset: { UTF_8: 'utf8' },
-      base64Encode: (s) => Buffer.from(s, 'utf8').toString('base64'),
-      base64EncodeWebSafe: (s) => Buffer.from(s, 'utf8').toString('base64url'),
-      getUuid: () => '00000000-0000-0000-0000-000000000000'
-    },
-    Gmail: {
-      Users: {
-        Labels: {
-          list: () => ({ labels: marcadores }),
-          create: (l) => { const n = Object.assign({ id: 'Label_1' }, l); marcadores.push(n); return n; }
-        },
-        Messages: {
-          insert: (msg) => {
-            tentativas++;
-            if (falharGmail || tentativas === falharNoInsert) throw new Error('falha simulada');
-            inseridos.push(msg);
-            return { id: 'msg' + inseridos.length };
-          }
-        }
-      }
-    }
-  };
-  vm.createContext(ctx);
-  for (const f of ['Regras.js', 'Codigo.js']) {
-    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8'), ctx, { filename: f });
-  }
-  const post = (corpo) => JSON.parse(ctx.doPost({ postData: { contents: typeof corpo === 'string' ? corpo : JSON.stringify(corpo) } }).texto);
-  return { post, props, inseridos, marcadores, ctx };
-}
+const { ambiente } = require('./ambiente.js');
 
 test('envio normal cria um e-mail por aviso, com o marcador', () => {
   const amb = ambiente();
@@ -169,7 +116,7 @@ test('GET não mostra nada', () => {
 
 test('alerta de silêncio: cria depois de 36 horas e só um por dia', () => {
   const amb = ambiente();
-  amb.props.ULTIMO_CONTATO = String(Date.now() - 40 * 3600000);
+  amb.props.ULTIMO_CONTATO = String(amb.relogio.agora - 40 * 3600000);
   amb.ctx.verificarSilencio();
   amb.ctx.verificarSilencio();
   assert.strictEqual(amb.inseridos.length, 1);

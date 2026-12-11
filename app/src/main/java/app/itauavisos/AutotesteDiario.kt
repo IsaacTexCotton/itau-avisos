@@ -79,6 +79,8 @@ object AutotesteDiario {
             // A leitura não viu com o acesso ligado: força a reconexão, como o vigia faz depois da segunda falta.
             VigiaLeitura.forcarReligar(ctx)
             Caderno.guarda(ctx).mudar { it.anotarReligamento(agoraMs) }
+            // A falha vai na situação do próximo envio; pedir agora faz o e-mail de alerta sair logo.
+            Envio.pedir(ctx, sinal = true)
         }
         return r
     }

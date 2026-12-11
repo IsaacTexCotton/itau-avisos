@@ -12,7 +12,8 @@ import app.itauavisos.core.ConferenciaAjustes
 /**
  * Depois de cada atualização do sistema, e a cada conferência do vigia: percebe se a versão do sistema
  * mudou e se o app perdeu o acesso a notificações ou a liberação de bateria do Android. Nesses casos
- * mostra um aviso no celular que abre a tela de conferência. (O e-mail de alerta é da tarefa 3.4.)
+ * mostra um aviso no celular que abre a tela de conferência. Quando um ajuste cai, pede um envio na hora:
+ * a situação vai junto e o script cria o e-mail de alerta.
  */
 object ConferirAjustes {
     const val CANAL = "alertas"
@@ -27,6 +28,7 @@ object ConferirAjustes {
         val (mudou, perdidos) = Caderno.guarda(ctx).mudar { r ->
             r.anotarVersaoSistema(versao, agoraMs) to r.anotarAjustes(acesso, bateria, agoraMs)
         }
+        if (perdidos.isNotEmpty()) Envio.pedir(ctx, sinal = true)
         val texto = ConferenciaAjustes.mensagem(mudou, perdidos) ?: return null
         avisar(ctx, texto)
         return texto

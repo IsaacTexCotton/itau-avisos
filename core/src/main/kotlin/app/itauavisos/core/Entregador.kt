@@ -21,6 +21,8 @@ class Entregador(
     private val versaoApp: String,
     private val relogio: () -> Long = System::currentTimeMillis,
     private val lotesPorVez: Int = 20,
+    /** Lido do Android a cada lote, fora da trava do registro. O padrão serve só aos testes. */
+    private val ambiente: () -> Ambiente = { Ambiente(acessoNotificacoes = true, bateriaLiberada = true, versaoSistema = "") },
 ) {
     enum class Resultado {
         /** Nada mais pendente (ou só o sinal, que foi registrado). */
@@ -42,12 +44,20 @@ class Entregador(
         guarda.mudar { it.limpar(relogio()) }
         repeat(lotesPorVez) {
             if (deveParar()) return Resultado.TENTAR_DEPOIS
+            val amb = ambiente()
             val preparo = guarda.mudar { r ->
                 if (r.parado.isNotEmpty()) return@mudar null
                 val lote = r.pendentes(tamanho)
                 if (lote.isEmpty() && (falouComScript || !sinal)) return@mudar Preparo(lote, "", vazio = true)
                 r.anotarTentativa(relogio())
-                Preparo(lote, ContratoEnvio.montarPedido(chave, versaoApp, r.totalPendentes - lote.size, lote), vazio = false)
+                val situacao = SituacaoEnvio(
+                    acessoNotificacoes = amb.acessoNotificacoes,
+                    bateriaLiberada = amb.bateriaLiberada,
+                    versaoSistema = amb.versaoSistema,
+                    autoteste = r.autoteste,
+                    maisAntigoEsperandoMs = r.maisAntigoEsperandoFora(lote.map { it.aviso.id }.toSet()),
+                )
+                Preparo(lote, ContratoEnvio.montarPedido(chave, versaoApp, r.totalPendentes - lote.size, lote, situacao), vazio = false)
             } ?: return Resultado.PARADO
             if (preparo.vazio) return Resultado.TUDO_ENTREGUE
 

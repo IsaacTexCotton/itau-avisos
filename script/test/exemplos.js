@@ -25,4 +25,21 @@ function envioExemplo(mudar) {
   }, mudar || {});
 }
 
-module.exports = { CHAVE, avisoExemplo, envioExemplo };
+function situacaoExemplo(mudar) {
+  return Object.assign({
+    acesso_notificacoes: true,
+    bateria_liberada: true,
+    versao_sistema: 'OS1.0.11.0.UNQMIXM',
+    autoteste: 'passou',
+    hora_autoteste: '2026-12-10T10:00:00-03:00',
+    falhas_seguidas_autoteste: 0,
+    mais_antigo_esperando: ''
+  }, mudar || {});
+}
+
+/** Envio do app 0.3.7 em diante (formato_envio 2): o mesmo pedido, com a situação do celular. */
+function envioExemplo2(mudar, mudarSituacao) {
+  return Object.assign(envioExemplo({ formato_envio: 2, versao_app: '0.3.7', situacao: situacaoExemplo(mudarSituacao) }), mudar || {});
+}
+
+module.exports = { CHAVE, avisoExemplo, envioExemplo, situacaoExemplo, envioExemplo2 };

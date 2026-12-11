@@ -91,9 +91,10 @@ class ProtecaoTest {
         IconeFixo.definir(app, false)
         val servico = Robolectric.buildService(ServicoFixo::class.java).create().startCommand(0, 1).get()
         val sombra = shadowOf(servico)
-        // Entrou em primeiro plano (o Android exige depois de startForegroundService) e saiu.
-        assertEquals(IconeFixo.CANAL, sombra.lastForegroundNotification.channelId)
+        // Saiu do primeiro plano (só depois de ter entrado, como o Android exige após startForegroundService)
+        // e tirou o ícone da barra.
         assertTrue(sombra.isForegroundStopped)
+        assertNull(sombra.lastForegroundNotification)
         assertTrue(sombra.isStoppedBySelf)
     }
 

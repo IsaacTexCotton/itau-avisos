@@ -14,6 +14,7 @@ import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import app.itauavisos.core.Autoteste
 import app.itauavisos.core.Autoteste.Resultado
+import app.itauavisos.core.Vigia.Acao
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -111,6 +112,41 @@ class ConferenciaTest {
         VigiaLeitura.conferir(app, 1_000 + Autoteste.PRAZO_MS - 1)
         assertEquals(1_000L, Caderno.ler(app).autoteste.enviadoMs)
         assertNotNull(notificacaoDeTeste())
+    }
+
+    // Achados da revisão de 11/12/2026 à tarde (app 0.3.6)
+
+    @Test fun `testar duas vezes seguidas nao conta falha`() {
+        acesso(true)
+        AutotesteDiario.rodar(app, 1_000)
+        assertNull(AutotesteDiario.rodar(app, 5_000))
+        val a = Caderno.ler(app).autoteste
+        assertEquals(0, a.falhou)
+        assertNull(a.ultimoResultado)
+        assertEquals(1_000L, notificacaoDeTeste().extras.getLong(AutotesteDiario.EXTRA_MARCA))
+    }
+
+    @Test fun `autoteste vencido e falta do vigia na mesma passada forcam uma vez so`() {
+        acesso(true)
+        assertEquals(Acao.PEDIR_RELIGAR, VigiaLeitura.conferir(app, 1_000))
+        AutotesteDiario.rodar(app, 2_000)
+        VigiaLeitura.conferir(app, 2_000 + Autoteste.PRAZO_MS)
+        val r = Caderno.ler(app)
+        assertEquals(Resultado.FALHOU, r.autoteste.ultimoResultado)
+        // 1 do pedido da primeira falta + 1 do autoteste; o vigia não força de novo na mesma passada.
+        assertEquals(2, r.vigia.religamentos)
+    }
+
+    @Test fun `teste vencido com o acesso desligado nao conta falha nem forca`() {
+        acesso(true)
+        AutotesteDiario.rodar(app, 1_000)
+        acesso(false)
+        VigiaLeitura.conferir(app, 1_000 + Autoteste.PRAZO_MS)
+        val r = Caderno.ler(app)
+        assertEquals(Resultado.SEM_ACESSO, r.autoteste.ultimoResultado)
+        assertEquals(0, r.autoteste.falhou)
+        assertEquals(0, r.vigia.religamentos)
+        assertNull(notificacaoDeTeste())
     }
 
     @Test fun `sem o acesso a notificacoes nao testa e anota o motivo`() {

@@ -146,11 +146,14 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     }
 
     /**
-     * Começa um autoteste e devolve a marca que vai na notificação de teste. Um teste anterior que
-     * ainda esperava e não foi visto conta como falha.
+     * Começa um autoteste e devolve a marca que vai na notificação de teste. Se um teste ainda está no
+     * prazo, devolve a marca dele: testar de novo não pode contar uma falha que não houve. Um teste
+     * anterior que passou do prazo sem ser visto conta como falha.
      */
     fun iniciarAutoteste(agoraMs: Long): Long {
-        if (autoteste.enviadoMs > 0) concluirAutoteste(Autoteste.Resultado.FALHOU, agoraMs)
+        val enviado = autoteste.enviadoMs
+        if (enviado > 0 && agoraMs - enviado in 0 until Autoteste.PRAZO_MS) return enviado
+        if (enviado > 0) concluirAutoteste(Autoteste.Resultado.FALHOU, agoraMs)
         autoteste = autoteste.copy(enviadoMs = agoraMs)
         return agoraMs
     }
@@ -163,10 +166,18 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         return true
     }
 
-    /** Fecha o teste que esperava, se o prazo passou sem a leitura ver. Devolve FALHOU nesse caso. */
-    fun fecharAutoteste(agoraMs: Long): Autoteste.Resultado? {
+    /**
+     * Fecha o teste que esperava, se o prazo passou sem a leitura ver. Devolve FALHOU nesse caso, ou
+     * SEM_ACESSO se o acesso a notificações estava desligado: aí a leitura não tinha como ver, e isso
+     * não é falha dela.
+     */
+    fun fecharAutoteste(agoraMs: Long, acessoLigado: Boolean = true): Autoteste.Resultado? {
         val enviado = autoteste.enviadoMs
         if (enviado <= 0 || agoraMs - enviado < Autoteste.PRAZO_MS) return null
+        if (!acessoLigado) {
+            anotarAutotesteImpedido(Autoteste.Resultado.SEM_ACESSO, agoraMs)
+            return Autoteste.Resultado.SEM_ACESSO
+        }
         concluirAutoteste(Autoteste.Resultado.FALHOU, agoraMs)
         return Autoteste.Resultado.FALHOU
     }

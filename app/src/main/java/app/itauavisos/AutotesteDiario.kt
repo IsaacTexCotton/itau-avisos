@@ -49,6 +49,7 @@ object AutotesteDiario {
             guarda.mudar { it.anotarAutotesteImpedido(impedido, agoraMs) }
             return impedido
         }
+        // Com um teste ainda no prazo, a marca é a dele e a notificação é só publicada de novo.
         val marca = guarda.mudar { it.iniciarAutoteste(agoraMs) }
         gerente(ctx).notify(TAG, ID_NOTIFICACAO, notificacao(ctx, marca))
         return null
@@ -66,13 +67,19 @@ object AutotesteDiario {
         return true
     }
 
-    /** Fecha o teste que passou do prazo sem ser visto. Chamado pelo vigia e antes de cada teste novo. */
+    /**
+     * Fecha o teste que passou do prazo sem ser visto. Chamado pelo vigia e antes de cada teste novo.
+     * Devolve FALHOU quando forçou a reconexão da leitura.
+     */
     fun concluir(ctx: Context, agoraMs: Long = System.currentTimeMillis()): Autoteste.Resultado? {
-        val r = Caderno.guarda(ctx).mudar { it.fecharAutoteste(agoraMs) } ?: return null
+        val acesso = VigiaLeitura.acessoLigado(ctx)
+        val r = Caderno.guarda(ctx).mudar { it.fecharAutoteste(agoraMs, acesso) } ?: return null
         gerente(ctx).cancel(TAG, ID_NOTIFICACAO)
-        // A leitura não viu: força a reconexão, como o vigia faz depois da segunda falta.
-        VigiaLeitura.forcarReligar(ctx)
-        Caderno.guarda(ctx).mudar { it.anotarReligamento(agoraMs) }
+        if (r == Autoteste.Resultado.FALHOU) {
+            // A leitura não viu com o acesso ligado: força a reconexão, como o vigia faz depois da segunda falta.
+            VigiaLeitura.forcarReligar(ctx)
+            Caderno.guarda(ctx).mudar { it.anotarReligamento(agoraMs) }
+        }
         return r
     }
 

@@ -4,6 +4,14 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Corrigido (revisão de 11/12/2026 à tarde, app 0.3.6; cada achado provado contra 0.3.5)
+- Autoteste: tocar em "Testar a leitura agora" com um teste ainda no prazo contava uma falha que não
+  houve. Agora o teste em andamento continua, e a notificação dele é publicada de novo.
+- Autoteste: um teste vencido com o acesso a notificações desligado contava como falha da leitura e
+  forçava a reconexão à toa. Agora fica anotado como "sem acesso".
+- Vigia: quando o autoteste falhava, o vigia podia forçar a reconexão uma segunda vez na mesma
+  conferência, derrubando a leitura de novo. Agora força uma vez só.
+
 ### Adicionado (app 0.3.5: autoteste diário e aviso de sistema atualizado, fim da tarefa 3.3)
 - Autoteste diário: o app publica uma notificação própria, silenciosa e escondida, e a leitura precisa
   vê-la em até 10 minutos. Se não vir, o app força a reconexão da leitura. Sem o acesso a notificações

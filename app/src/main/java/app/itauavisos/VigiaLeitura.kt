@@ -12,6 +12,7 @@ import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import app.itauavisos.core.Autoteste
 import app.itauavisos.core.Vigia
 import java.util.concurrent.TimeUnit
 
@@ -40,13 +41,16 @@ object VigiaLeitura {
     fun conferir(ctx: Context, agoraMs: Long = System.currentTimeMillis()): Vigia.Acao {
         IconeFixo.garantir(ctx)
         // Fecha o autoteste do dia, se passou do prazo, e confere versão do sistema e ajustes.
-        AutotesteDiario.concluir(ctx, agoraMs)
+        val autotesteForcou = AutotesteDiario.concluir(ctx, agoraMs) == Autoteste.Resultado.FALHOU
         ConferirAjustes.conferir(ctx, agoraMs)
         val conectado = OuvinteItau.conectado
         val guarda = Caderno.guarda(ctx)
         val acesso = acessoLigado(ctx)
         val faltasAntes = guarda.mudar { it.anotarVigia(agoraMs, conectado, acesso) }
         val acao = Vigia.decidir(acesso, conectado, faltasAntes)
+        // O autoteste acabou de forçar a reconexão nesta mesma passada: forçar de novo só derruba a
+        // leitura outra vez. A próxima conferência, em 15 minutos, vê se ela voltou.
+        if (autotesteForcou) return acao
         when (acao) {
             Vigia.Acao.PEDIR_RELIGAR -> pedirReligar(ctx)
             Vigia.Acao.FORCAR_RELIGAR -> forcarReligar(ctx)

@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Autoteste diário: o app publica uma notificação própria, silenciosa e escondida, e a leitura dos
  * avisos precisa vê-la em até 10 minutos. Se não vir, a leitura está parada mesmo parecendo ligada:
- * o app força a reconexão e o resultado fica anotado para a tela (e, na tarefa 3.4, para o resumo diário).
+ * o app força a reconexão e o resultado fica anotado para a tela e vai na situação de cada envio, para o resumo diário.
  */
 object AutotesteDiario {
     const val CANAL = "autoteste"

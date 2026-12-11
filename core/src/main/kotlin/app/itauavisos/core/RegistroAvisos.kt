@@ -151,7 +151,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
             var seqGravada = 1L
             for (linha in texto.lineSequence()) {
                 val c = linha.split('\t')
-                runCatching {
+                try {
                     when (c[0]) {
                         "sequencia" -> seqGravada = c[1].toLong()
                         "conexao" -> r.ultimaConexaoMs = c[1].toLong()
@@ -175,6 +175,8 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
                         }
                         "aviso" -> antigos.add(Aviso(c[1], de64(c[2]), c[3].toLong(), c[4].toLong(), de64(c[5]), de64(c[6])))
                     }
+                } catch (e: RuntimeException) {
+                    // Linha estragada: fica de fora, e o resto do arquivo é lido.
                 }
             }
             val maiorLida = itensLidos.maxOfOrNull { it.sequencia } ?: 0
@@ -185,7 +187,9 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
                 if (r.itens.containsKey(a.id)) continue
                 r.itens[a.id] = it
             }
-            antigos.sortedBy { it.horaChegadaMs }.forEach { runCatching { r.guardar(it) } }
+            antigos.sortedBy { it.horaChegadaMs }.forEach {
+                try { r.guardar(it) } catch (e: RuntimeException) { /* aviso antigo recusado pela regra de hoje: fica de fora */ }
+            }
             r.aparar()
             return r
         }

@@ -1,8 +1,6 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-
 plugins {
+    // O Kotlin vem embutido no plugin do Android desde o AGP 9; a versão é a do build.gradle.kts da raiz.
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 android {
@@ -32,12 +30,8 @@ android {
     }
 }
 
-kotlin {
-    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
-}
-
 dependencies {
     implementation(project(":core"))
     // Envio em segundo plano: só com internet, tenta de novo com intervalos crescentes e sobrevive ao reinício.
-    implementation("androidx.work:work-runtime:2.11.0")
+    implementation("androidx.work:work-runtime:2.12.0")
 }

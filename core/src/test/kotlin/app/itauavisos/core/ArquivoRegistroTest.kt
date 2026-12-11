@@ -5,6 +5,7 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 
 class ArquivoRegistroTest {
@@ -24,7 +25,7 @@ class ArquivoRegistroTest {
         val arquivo = File(pasta, "avisos.txt")
         val g = ArquivoRegistro(arquivo)
         g.mudar { it.guardar(aviso(1)) }
-        runCatching { g.mudar { r -> r.guardar(aviso(2)); error("falhou") } }
+        assertFailsWith<IllegalStateException> { g.mudar { r -> r.guardar(aviso(2)); error("falhou") } }
         assertEquals(1, g.ler().itensFila.size)
     }
 }

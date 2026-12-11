@@ -10,7 +10,7 @@ O app segue o redirecionamento 302 do Google como GET para ler a resposta.
 {
   "formato_envio": 1,
   "chave": "<chave do script>",
-  "versao_app": "0.3.0",
+  "versao_app": "0.3.1",
   "pendentes_no_celular": 0,
   "avisos": [
     {

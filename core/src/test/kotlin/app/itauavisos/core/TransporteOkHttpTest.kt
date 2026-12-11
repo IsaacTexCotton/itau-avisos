@@ -1,10 +1,10 @@
 package app.itauavisos.core
 
 import app.itauavisos.core.Apoio.aviso
-import okhttp3.mockwebserver.Dispatcher
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okhttp3.mockwebserver.RecordedRequest
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import java.io.IOException
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -14,20 +14,20 @@ import kotlin.test.assertFailsWith
 class TransporteOkHttpTest {
     private val servidor = MockWebServer()
 
-    @AfterTest fun fechar() = servidor.shutdown()
+    @AfterTest fun fechar() = servidor.close()
 
     /** Como o Apps Script: o POST recebe 302 e a resposta vem no GET do outro endereço. */
     private fun comoOGoogle(script: ScriptFalso) {
         servidor.dispatcher = object : Dispatcher() {
             var ultimaResposta = ""
             override fun dispatch(request: RecordedRequest): MockResponse = when {
-                request.method == "POST" && request.path == "/macros/s/x/exec" -> {
-                    ultimaResposta = script.enviar(request.body.readUtf8())
-                    MockResponse().setResponseCode(302).setHeader("Location", "/macros/echo?user_content_key=abc")
+                request.method == "POST" && request.target == "/macros/s/x/exec" -> {
+                    ultimaResposta = script.enviar(request.body!!.utf8())
+                    MockResponse.Builder().code(302).setHeader("Location", "/macros/echo?user_content_key=abc").build()
                 }
-                request.method == "GET" && request.path!!.startsWith("/macros/echo") ->
-                    MockResponse().setHeader("Content-Type", "application/json").setBody(ultimaResposta)
-                else -> MockResponse().setResponseCode(405)
+                request.method == "GET" && request.target.startsWith("/macros/echo") ->
+                    MockResponse.Builder().setHeader("Content-Type", "application/json").body(ultimaResposta).build()
+                else -> MockResponse.Builder().code(405).build()
             }
         }
         servidor.start()
@@ -43,14 +43,14 @@ class TransporteOkHttpTest {
 
         val post = servidor.takeRequest()
         assertEquals("POST", post.method)
-        assertEquals("application/json; charset=utf-8", post.getHeader("Content-Type"))
+        assertEquals("application/json; charset=utf-8", post.headers["Content-Type"])
         val get = servidor.takeRequest()
         assertEquals("GET", get.method)
         assertEquals(0L, get.bodySize)
     }
 
     @Test fun `erro HTTP vira falha de rede e o aviso fica`() {
-        servidor.enqueue(MockResponse().setResponseCode(500).setBody("erro"))
+        servidor.enqueue(MockResponse.Builder().code(500).body("erro").build())
         servidor.start()
         val t = TransporteOkHttp(servidor.url("/macros/s/x/exec").toString())
         assertFailsWith<IOException> { t.enviar("{}") }

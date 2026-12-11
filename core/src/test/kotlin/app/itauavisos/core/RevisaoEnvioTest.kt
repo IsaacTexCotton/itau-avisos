@@ -98,15 +98,15 @@ class RevisaoEnvioTest {
 
     // Possível achado: a chave vai junto no redirecionamento do Google?
     @Test fun `a chave nao vai no pedido do redirecionamento`() {
-        val servidor = okhttp3.mockwebserver.MockWebServer()
-        servidor.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(302).setHeader("Location", "/echo?k=1"))
-        servidor.enqueue(okhttp3.mockwebserver.MockResponse().setBody("""{"ok":true,"resultados":[]}"""))
+        val servidor = mockwebserver3.MockWebServer()
+        servidor.enqueue(mockwebserver3.MockResponse.Builder().code(302).setHeader("Location", "/echo?k=1").build())
+        servidor.enqueue(mockwebserver3.MockResponse.Builder().body("""{"ok":true,"resultados":[]}""").build())
         servidor.start()
         TransporteOkHttp(servidor.url("/exec").toString()).enviar(ContratoEnvio.montarPedido(Apoio.CHAVE, "0.3.0", 0, emptyList()))
         servidor.takeRequest()
         val get = servidor.takeRequest()
-        val tudo = get.requestLine + get.headers.toString() + get.body.readUtf8()
+        val tudo = get.method + " " + get.target + "\n" + get.headers.toString() + (get.body?.utf8() ?: "")
         assertTrue(Apoio.CHAVE !in tudo)
-        servidor.shutdown()
+        servidor.close()
     }
 }

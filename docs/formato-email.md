@@ -27,6 +27,10 @@ json: {"formato":1,"sequencia":123,...}
 - O texto do aviso não muda além disso. Cartão, CPF, agência e conta já chegam escondidos do celular,
   e o script esconde de novo, como segunda trava.
 
-Outros tipos de e-mail usam o mesmo estilo de campos:
-`[ITAU-RESUMO]` (resumo diário), `[ITAU-CONFERENCIA]` (conferência do celular) e
-`[ITAU-ALERTA]` (por exemplo, `tipo: silencio` quando o celular fica 36 horas sem contato).
+Outros tipos de e-mail usam o mesmo estilo de campos. Hoje o script cria só um deles:
+
+- `[ITAU-ALERTA]` com `tipo: silencio`, quando o celular fica 36 horas sem contato
+  (campos `ultimo_contato` e `horas_sem_contato`, e duas linhas de explicação). No máximo um por dia.
+
+Previstos no plano, ainda não feitos: `[ITAU-RESUMO]` (resumo diário) e `[ITAU-CONFERENCIA]`
+(conferência do celular).

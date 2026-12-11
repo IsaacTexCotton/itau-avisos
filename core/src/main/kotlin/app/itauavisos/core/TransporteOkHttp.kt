@@ -23,7 +23,7 @@ class TransporteOkHttp(
             .build()
         cliente.newCall(pedido).execute().use { resp ->
             if (resp.code != 200) throw IOException("HTTP ${resp.code}")
-            return resp.body?.string().orEmpty()
+            return resp.body.string()
         }
     }
 

@@ -4,6 +4,15 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Mudado (ferramentas atualizadas em 11/12/2026; o app e o script fazem o mesmo de antes)
+- Gradle 8.14.3 → 9.9.4; plugin do Android 8.13.0 → 9.5.3, agora com o Kotlin embutido (sai o
+  plugin `kotlin-android`); Kotlin 2.2.21 → 2.5.0, fixado na raiz para o core e o app.
+- OkHttp 4.12.0 → 5.5.1; os testes passam a usar o `mockwebserver3`, que substitui o antigo.
+- WorkManager 2.11.0 → 2.12.0.
+- GitHub Actions nas versões atuais (checkout 7, setup-node 7, setup-java 6, upload-artifact 7,
+  setup-gradle 6 com o cache comum do GitHub) e Node 26 nos testes do script.
+- `docs/formato-email.md` deixa claro que o resumo diário e a conferência ainda não existem.
+
 ### Adicionado (app 0.3.0: envio ao script)
 - Fila no celular: cada aviso novo ganha a próxima sequência, gravada junto com ele, e fica "na fila"
   até o script confirmar. Avisos na fila nunca são apagados; quando a lista passa de 1.000, saem só os

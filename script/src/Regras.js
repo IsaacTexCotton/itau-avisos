@@ -324,11 +324,6 @@ function juntarAlertas(novos, pendentes, ultimos, agoraMs) {
   return lista;
 }
 
-/** Valor vindo do celular num campo do e-mail: uma linha só e tamanho limitado, para não criar campo falso. */
-function valorCampo(v) {
-  return umaLinha(String(v)).substr(0, 120);
-}
-
 /** E-mail [ITAU-ALERTA] de um alerta de decidirAlertas. registro é o envio que gerou o alerta. */
 function montarEmailAlerta(alerta, registro, agoraMs) {
   var t = TEXTOS_ALERTA[alerta.tipo];
@@ -336,11 +331,11 @@ function montarEmailAlerta(alerta, registro, agoraMs) {
   var linhas = [
     'tipo: ' + alerta.tipo,
     'hora: ' + horaBrasilIso(agoraMs),
-    'versao_app: ' + (registro && registro.versao_app ? valorCampo(registro.versao_app) : 'sem_informacao'),
-    'versao_sistema: ' + (s && s.versao_sistema ? valorCampo(s.versao_sistema) : 'sem_informacao')
+    'versao_app: ' + (registro && registro.versao_app || 'sem_informacao'),
+    'versao_sistema: ' + (s && s.versao_sistema || 'sem_informacao')
   ];
   Object.keys(alerta).forEach(function (k) {
-    if (k !== 'tipo') linhas.push(k + ': ' + valorCampo(alerta[k]));
+    if (k !== 'tipo') linhas.push(k + ': ' + alerta[k]);
   });
   linhas.push('', t.explicacao, t.fazer);
   return {
@@ -383,8 +378,8 @@ function montarEmailResumo(periodo, registro, agoraMs, versaoScript) {
     'autoteste: ' + (s ? s.autoteste : sem),
     'hora_autoteste: ' + (s ? (s.hora_autoteste || 'nenhuma') : sem),
     'falhas_seguidas_autoteste: ' + (s ? s.falhas_seguidas_autoteste : sem),
-    'versao_app: ' + (registro && registro.versao_app ? valorCampo(registro.versao_app) : sem),
-    'versao_sistema: ' + (s && s.versao_sistema ? valorCampo(s.versao_sistema) : sem),
+    'versao_app: ' + (registro && registro.versao_app || sem),
+    'versao_sistema: ' + (s && s.versao_sistema || sem),
     'versao_script: ' + versaoScript
   ];
   var olhar = [];

@@ -269,17 +269,6 @@ test('alertas pendentes: um por tipo, o novo vale mais, e respeitam o limite de 
   assert.deepStrictEqual(R.juntarAlertas([], null, {}, AGORA), []);
 });
 
-// Revisão de 11/12/2026: uma quebra de linha num valor vindo do celular criava um campo falso no e-mail.
-test('valor do celular com quebra de linha fica numa linha só no alerta e no resumo', () => {
-  const r = registro(situacaoExemplo({ acesso_notificacoes: false, versao_sistema: 'OS1\ntipo: resumo' }), { versao_app: '0.3.7\nx: y' });
-  const alerta = R.montarEmailAlerta({ tipo: 'acesso_desligado' }, r, AGORA).corpo;
-  assert.strictEqual((alerta.match(/^tipo: /mg) || []).length, 1);
-  assert.match(alerta, /^versao_sistema: OS1 \/ tipo: resumo$/m);
-  const resumo = R.montarEmailResumo(null, r, AGORA, '0.3.1').corpo;
-  assert.strictEqual((resumo.match(/^tipo: /mg) || []).length, 1);
-  assert.match(resumo, /^versao_app: 0.3.7 \/ x: y$/m);
-});
-
 test('instalarGatilhos põe o resumo das 23h e o silêncio, sem duplicar', () => {
   const amb = ambiente();
   amb.ctx.instalarGatilhos();

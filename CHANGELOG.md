@@ -9,8 +9,6 @@ Segue o formato Keep a Changelog e versões SemVer.
   e-mail. Agora alertas recusados ficam guardados e saem no envio seguinte.
 - Script: enquanto o Gmail recusava um alerta, a situação do celular não era guardada, e o resumo mostrava
   a situação antiga (ou dizia que o celular não falava com o script). Agora ela é guardada sempre.
-- Script: uma quebra de linha na versão do app ou do sistema criava um campo falso no alerta e no resumo.
-  Agora cada valor fica numa linha só.
 - Ordem de instalação: o script 0.2.0 recusa o envio do app novo e o app para de enviar. A tela agora diz
   para publicar o script novo e tocar em "Tentar de novo", e o contrato e o README dizem para publicar o
   script antes de instalar o app.

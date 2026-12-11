@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import app.itauavisos.core.Autoteste
 import app.itauavisos.core.Horas
 import app.itauavisos.core.RegistroAvisos
 
@@ -108,6 +109,34 @@ class TelaAvisos : Activity() {
         if (icone && v.iconeRecusadoMs > 0) {
             texto("O Android não deixou religar o ícone em segundo plano em " + Horas.curtaBrasil(v.iconeRecusadoMs) + ".")
         }
+
+        val a = r.autoteste
+        texto(
+            when {
+                a.enviadoMs > 0 -> "Autoteste: em andamento desde " + Horas.curtaBrasil(a.enviadoMs) + ". Toque em Atualizar daqui a pouco."
+                a.ultimoResultado == null -> "Autoteste: ainda não rodou (roda uma vez por dia)."
+                else -> "Autoteste: " + explicarAutoteste(a.ultimoResultado) + " em " + Horas.curtaBrasil(a.ultimoResultadoMs) +
+                    " · passou ${a.passou}, falhou ${a.falhou}"
+            },
+            negrito = a.falhasSeguidas > 0,
+        )
+        botao("Testar a leitura agora") {
+            val motivo = AutotesteDiario.rodar(this)
+            aviso(if (motivo == null) "Teste começou. Toque em Atualizar em alguns segundos." else "Não deu para testar: " + explicarAutoteste(motivo))
+            desenhar()
+        }
+
+        if (r.sistema.precisaConferir) {
+            texto("O sistema do celular foi atualizado em " + Horas.curtaBrasil(r.sistema.mudouEmMs) + ". Confira os ajustes.", negrito = true)
+        }
+        botao("Conferir os ajustes do celular") { startActivity(Intent(this, TelaConferencia::class.java)) }
+    }
+
+    private fun explicarAutoteste(r: Autoteste.Resultado): String = when (r) {
+        Autoteste.Resultado.PASSOU -> "a leitura viu a notificação de teste"
+        Autoteste.Resultado.FALHOU -> "a leitura NÃO viu a notificação de teste; o app pediu para religar"
+        Autoteste.Resultado.SEM_ACESSO -> "o acesso a notificações está desligado"
+        Autoteste.Resultado.SEM_PERMISSAO -> "o app está sem permissão de mostrar notificações"
     }
 
     /** No Android 13 em diante, o ícone só aparece na barra com a permissão de notificações. */

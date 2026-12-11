@@ -36,6 +36,10 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         private set
     var vigia = SituacaoVigia()
         private set
+    var autoteste = SituacaoAutoteste()
+        private set
+    var sistema = SituacaoSistema()
+        private set
 
     /** Último envio que o script respondeu e registrou (inclusive o sinal de vida). */
     var ultimoContatoMs: Long = 0
@@ -141,6 +145,69 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         vigia = vigia.copy(religamentos = vigia.religamentos + 1, ultimoReligamentoMs = agoraMs)
     }
 
+    /**
+     * Começa um autoteste e devolve a marca que vai na notificação de teste. Um teste anterior que
+     * ainda esperava e não foi visto conta como falha.
+     */
+    fun iniciarAutoteste(agoraMs: Long): Long {
+        if (autoteste.enviadoMs > 0) concluirAutoteste(Autoteste.Resultado.FALHOU, agoraMs)
+        autoteste = autoteste.copy(enviadoMs = agoraMs)
+        return agoraMs
+    }
+
+    /** A leitura viu a notificação de teste [enviadoMs]. Só vale para o teste que está esperando. */
+    fun anotarAutotesteVisto(enviadoMs: Long, agoraMs: Long): Boolean {
+        if (enviadoMs <= 0 || enviadoMs != autoteste.enviadoMs) return false
+        concluirAutoteste(Autoteste.Resultado.PASSOU, agoraMs)
+        autoteste = autoteste.copy(demoraMs = maxOf(0, agoraMs - enviadoMs))
+        return true
+    }
+
+    /** Fecha o teste que esperava, se o prazo passou sem a leitura ver. Devolve FALHOU nesse caso. */
+    fun fecharAutoteste(agoraMs: Long): Autoteste.Resultado? {
+        val enviado = autoteste.enviadoMs
+        if (enviado <= 0 || agoraMs - enviado < Autoteste.PRAZO_MS) return null
+        concluirAutoteste(Autoteste.Resultado.FALHOU, agoraMs)
+        return Autoteste.Resultado.FALHOU
+    }
+
+    /** Não deu para testar (sem acesso ou sem permissão). Não conta como falha da leitura. */
+    fun anotarAutotesteImpedido(motivo: Autoteste.Resultado, agoraMs: Long) {
+        autoteste = autoteste.copy(enviadoMs = 0, ultimoResultado = motivo, ultimoResultadoMs = agoraMs)
+    }
+
+    private fun concluirAutoteste(resultado: Autoteste.Resultado, agoraMs: Long) {
+        val a = autoteste
+        autoteste = when (resultado) {
+            Autoteste.Resultado.PASSOU -> a.copy(passou = a.passou + 1, falhasSeguidas = 0)
+            else -> a.copy(falhou = a.falhou + 1, falhasSeguidas = a.falhasSeguidas + 1)
+        }.copy(enviadoMs = 0, ultimoResultado = resultado, ultimoResultadoMs = agoraMs)
+    }
+
+    /** Anota a versão do sistema. Devolve true se ela mudou desde a última vista. */
+    fun anotarVersaoSistema(versao: String, agoraMs: Long): Boolean {
+        if (versao.isEmpty() || versao == sistema.versao) return false
+        val primeira = sistema.versao.isEmpty()
+        sistema = if (primeira) sistema.copy(versao = versao) else sistema.copy(versao = versao, mudouEmMs = agoraMs)
+        return !primeira
+    }
+
+    fun marcarConferido(agoraMs: Long) { sistema = sistema.copy(conferidoEmMs = agoraMs) }
+
+    /** Anota os ajustes vistos agora e devolve os que estavam ligados e caíram. */
+    fun anotarAjustes(acesso: Boolean, bateria: Boolean, agoraMs: Long): Set<Ajuste> {
+        val perdidos = buildSet {
+            if (sistema.acesso == 1 && !acesso) add(Ajuste.ACESSO)
+            if (sistema.bateria == 1 && !bateria) add(Ajuste.BATERIA)
+        }
+        sistema = sistema.copy(
+            acesso = if (acesso) 1 else 0,
+            bateria = if (bateria) 1 else 0,
+            alertaEmMs = if (perdidos.isEmpty()) sistema.alertaEmMs else agoraMs,
+        )
+        return perdidos
+    }
+
     fun anotarQueda(agoraMs: Long) { vigia = vigia.copy(ultimaQuedaMs = agoraMs) }
     fun anotarIconeRecusado(agoraMs: Long) { vigia = vigia.copy(iconeRecusadoMs = agoraMs) }
 
@@ -180,6 +247,18 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         vigia.let {
             appendLine(
                 listOf("vigia", it.ultimaMs, it.faltasSeguidas, it.religamentos, it.ultimoReligamentoMs, it.ultimaQuedaMs, it.iconeRecusadoMs)
+                    .joinToString("\t")
+            )
+        }
+        autoteste.let {
+            appendLine(
+                listOf("autoteste", it.enviadoMs, it.ultimoResultado?.name ?: "-", it.ultimoResultadoMs, it.demoraMs,
+                    it.falhasSeguidas, it.passou, it.falhou).joinToString("\t")
+            )
+        }
+        sistema.let {
+            appendLine(
+                listOf("sistema", b64(it.versao), it.mudouEmMs, it.conferidoEmMs, it.acesso, it.bateria, it.alertaEmMs)
                     .joinToString("\t")
             )
         }
@@ -234,6 +313,14 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
                         "conexao" -> r.ultimaConexaoMs = c[1].toLong()
                         "vigia" -> r.vigia = SituacaoVigia(
                             c[1].toLong(), c[2].toInt(), c[3].toInt(), c[4].toLong(), c[5].toLong(), c[6].toLong(),
+                        )
+                        "autoteste" -> r.autoteste = SituacaoAutoteste(
+                            c[1].toLong(),
+                            if (c[2] == "-") null else Autoteste.Resultado.valueOf(c[2]),
+                            c[3].toLong(), c[4].toLong(), c[5].toInt(), c[6].toInt(), c[7].toInt(),
+                        )
+                        "sistema" -> r.sistema = SituacaoSistema(
+                            de64(c[1]), c[2].toLong(), c[3].toLong(), c[4].toInt(), c[5].toInt(), c[6].toLong(),
                         )
                         "envio" -> {
                             r.ultimoContatoMs = c[1].toLong()

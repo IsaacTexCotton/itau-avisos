@@ -10,6 +10,11 @@
     <!-- Religar o ícone e o vigia depois que o celular reinicia. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Botão da tela de conferência que abre o app Segurança da Xiaomi (trava de apps). -->
+    <queries>
+        <package android:name="com.miui.securitycenter" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/sem_backup"
@@ -28,6 +33,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".TelaConferencia"
+            android:exported="false"
+            android:label="@string/nome_conferencia" />
 
         <service
             android:name=".OuvinteItau"

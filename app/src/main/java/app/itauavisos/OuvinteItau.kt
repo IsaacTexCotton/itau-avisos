@@ -24,7 +24,7 @@ class OuvinteItau : NotificationListenerService() {
         // Releitura da barra: pega o que chegou enquanto o app estava parado.
         val ativas = try { activeNotifications } catch (e: SecurityException) { null }
         // Um pedido de envio só no fim, e não um por aviso relido.
-        ativas?.forEach { tratar(it) }
+        ativas?.forEach { if (!AutotesteDiario.visto(this, it.packageName, it.tag, it.notification?.extras)) tratar(it) }
         Envio.garantirSinalDeVida(this)
         if (Caderno.ler(this).totalPendentes > 0) Envio.pedir(this)
     }
@@ -38,7 +38,10 @@ class OuvinteItau : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (sbn != null && tratar(sbn)) Envio.pedir(this)
+        if (sbn == null) return
+        // A notificação de autoteste do próprio app: anota que a leitura viu e para aqui.
+        if (AutotesteDiario.visto(this, sbn.packageName, sbn.tag, sbn.notification?.extras)) return
+        if (tratar(sbn)) Envio.pedir(this)
     }
 
     /** Devolve true se guardou um aviso novo. */

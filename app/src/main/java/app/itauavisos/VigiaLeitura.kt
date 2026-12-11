@@ -25,6 +25,7 @@ object VigiaLeitura {
     fun agendar(ctx: Context) {
         val periodico = PeriodicWorkRequest.Builder(TrabalhoVigia::class.java, 15, TimeUnit.MINUTES).build()
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(NOME, ExistingPeriodicWorkPolicy.KEEP, periodico)
+        AutotesteDiario.agendar(ctx)
     }
 
     fun componente(ctx: Context) = ComponentName(ctx, OuvinteItau::class.java)
@@ -38,6 +39,9 @@ object VigiaLeitura {
     /** Uma conferência. Devolve o que foi feito, para os testes. */
     fun conferir(ctx: Context, agoraMs: Long = System.currentTimeMillis()): Vigia.Acao {
         IconeFixo.garantir(ctx)
+        // Fecha o autoteste do dia, se passou do prazo, e confere versão do sistema e ajustes.
+        AutotesteDiario.concluir(ctx, agoraMs)
+        ConferirAjustes.conferir(ctx, agoraMs)
         val conectado = OuvinteItau.conectado
         val guarda = Caderno.guarda(ctx)
         val acesso = acessoLigado(ctx)
@@ -61,7 +65,7 @@ object VigiaLeitura {
     }
 
     /** Desliga e liga o serviço de leitura do app; a HyperOS costuma religar a leitura depois disso. */
-    private fun forcarReligar(ctx: Context) {
+    fun forcarReligar(ctx: Context) {
         val pm = ctx.packageManager
         val c = componente(ctx)
         try {
@@ -77,6 +81,8 @@ object VigiaLeitura {
     fun religarTudo(ctx: Context) {
         IconeFixo.garantir(ctx)
         agendar(ctx)
+        // Depois de uma atualização do sistema o celular sempre reinicia: é aqui que ela costuma ser vista.
+        ConferirAjustes.conferir(ctx)
         Envio.garantirSinalDeVida(ctx)
         if (Caderno.ler(ctx).totalPendentes > 0) Envio.pedir(ctx)
     }
@@ -89,7 +95,7 @@ class TrabalhoVigia(ctx: Context, params: WorkerParameters) : Worker(ctx, params
     }
 }
 
-/** Celular ligado de novo ou app atualizado pelo ADB: religa o ícone fixo e o vigia. */
+/** Celular ligado de novo ou app atualizado pelo ADB: religa o ícone fixo e o vigia e confere os ajustes. */
 class AoReiniciar : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.action) {

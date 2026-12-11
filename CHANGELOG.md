@@ -4,6 +4,22 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Adicionado (app 0.3.5: autoteste diário e aviso de sistema atualizado, fim da tarefa 3.3)
+- Autoteste diário: o app publica uma notificação própria, silenciosa e escondida, e a leitura precisa
+  vê-la em até 10 minutos. Se não vir, o app força a reconexão da leitura. Sem o acesso a notificações
+  ou sem a permissão de notificações, o teste não roda e o motivo fica anotado. O primeiro roda uma hora
+  depois da instalação; a tela tem o botão "Testar a leitura agora".
+- Sistema atualizado: o app guarda a versão do sistema e confere a cada reinício e a cada 15 minutos.
+  Se ela mudou, mostra um aviso no celular que abre a nova tela "Conferir os ajustes".
+- Ajuste perdido: se o acesso a notificações ou a liberação de bateria do Android estavam ligados e
+  caíram, o app mostra um aviso no celular (uma vez por queda).
+- Tela "Conferir os ajustes": os sete ajustes do plano, cada um com o seu botão, o estado dos que o app
+  confere sozinho e o botão "Conferi tudo".
+- Arquivo da fila: novas linhas `autoteste` e `sistema`, só com horas, contagens e a versão do sistema
+  (versões antigas as ignoram).
+- O resultado do autoteste no resumo diário e o e-mail de alerta ficam para a tarefa 3.4, porque mudam
+  o contrato do envio.
+
 ### Corrigido (revisão de 11/12/2026, app 0.3.4; cada achado provado contra 7cc8a55)
 - Vigia: se a leitura conectou depois da conferência anterior, a próxima falta conta como a primeira e
   o vigia só pede para religar. Antes ele forçava o religamento, que derruba a leitura por um instante,

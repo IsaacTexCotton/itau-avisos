@@ -4,6 +4,19 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Corrigido (revisão de 11/12/2026, app 0.3.4; cada achado provado contra 7cc8a55)
+- Vigia: se a leitura conectou depois da conferência anterior, a próxima falta conta como a primeira e
+  o vigia só pede para religar. Antes ele forçava o religamento, que derruba a leitura por um instante,
+  quando o Android tinha recriado o app pouco antes da conferência.
+- Vigia: com o acesso às notificações desligado, as faltas não se acumulam; quando o acesso volta, o
+  vigia começa pedindo, sem forçar.
+- Um aviso apagado que continua na barra renova a lembrança a cada releitura; antes, depois de 1 ano
+  ele voltava para a fila e era enviado de novo.
+- Ícone fixo: o serviço sempre entra em primeiro plano antes de se encerrar. Se o ícone fosse desligado
+  entre o pedido e o início do serviço, o Android encerraria o app com erro.
+- A tela pede a permissão de notificações só ao abrir e no botão do ícone. Antes ela pedia de novo logo
+  depois de um "não", porque a janela de permissão pausa e devolve a tela.
+
 ### Adicionado (app 0.3.3: proteção contra o desligamento pela HyperOS, tarefa 3.3)
 - Ícone fixo na barra: um serviço em primeiro plano, silencioso, que só existe para o Android não
   encerrar o app. Começa ligado e tem um botão na tela para desligar. No Android 13 em diante o app

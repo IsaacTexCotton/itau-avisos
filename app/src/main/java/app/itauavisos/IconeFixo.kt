@@ -89,16 +89,20 @@ class ServicoFixo : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!IconeFixo.ligado(this)) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
         return try {
+            // Quem chama startForegroundService precisa ver o serviço em primeiro plano logo; se ele
+            // parar antes disso, o Android encerra o app com erro. Por isso entra em primeiro plano
+            // sempre, e só depois sai, se o Isaac desligou o ícone nesse meio-tempo.
             val n = IconeFixo.notificacao(this)
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(IconeFixo.ID_NOTIFICACAO, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             } else {
                 startForeground(IconeFixo.ID_NOTIFICACAO, n)
+            }
+            if (!IconeFixo.ligado(this)) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
             }
             // Se o Android encerrar o processo, ele recria o serviço quando puder.
             START_STICKY

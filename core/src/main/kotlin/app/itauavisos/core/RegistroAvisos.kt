@@ -71,7 +71,13 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         check(!MascaraCartao.temDadoSensivel(aviso.texto) && !MascaraCartao.temDadoSensivel(aviso.titulo)) {
             "aviso com dado sensível não pode ser guardado"
         }
-        if (itens.containsKey(aviso.id) || foiApagado(aviso.id)) return false
+        if (itens.containsKey(aviso.id)) return false
+        val apagadoEm = apagados[curto(aviso.id)]
+        if (apagadoEm != null) {
+            // Ainda está na barra: a lembrança conta a partir de agora, para não vencer com ele à vista.
+            apagados[curto(aviso.id)] = maxOf(apagadoEm, aviso.horaChegadaMs)
+            return false
+        }
         itens[aviso.id] = ItemFila(aviso, proximaSequencia++, Situacao.PENDENTE)
         aparar()
         return true
@@ -112,11 +118,23 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     fun anotarPacoteParecido(pacote: String) { parecidos.add(pacote) }
     fun anotarConexao(ms: Long) { ultimaConexaoMs = ms }
 
-    /** Anota uma conferência do vigia. Devolve quantas faltas seguidas havia antes desta. */
-    fun anotarVigia(agoraMs: Long, conectado: Boolean): Int {
+    /**
+     * Anota uma conferência do vigia e devolve as faltas seguidas antes desta, para [Vigia.decidir].
+     * - Com o acesso desligado não há falta a contar: só o Isaac religa, e depois o vigia começa pedindo.
+     * - Se a leitura conectou depois da conferência anterior, a sequência de faltas foi quebrada (o Android
+     *   recriou o app e esta conferência roda antes da nova conexão): conta como primeira falta, e o vigia
+     *   só pede para religar, sem forçar (forçar derruba a leitura por um instante).
+     */
+    fun anotarVigia(agoraMs: Long, conectado: Boolean, acessoLigado: Boolean = true): Int {
         val antes = vigia.faltasSeguidas
-        vigia = vigia.copy(ultimaMs = agoraMs, faltasSeguidas = if (conectado) 0 else antes + 1)
-        return antes
+        val conectouDesdeAAnterior = ultimaConexaoMs > vigia.ultimaMs
+        val (faltas, devolve) = when {
+            !acessoLigado || conectado -> 0 to antes
+            conectouDesdeAAnterior -> 1 to 0
+            else -> (antes + 1) to antes
+        }
+        vigia = vigia.copy(ultimaMs = agoraMs, faltasSeguidas = faltas)
+        return devolve
     }
 
     fun anotarReligamento(agoraMs: Long) {

@@ -40,8 +40,9 @@ object VigiaLeitura {
         IconeFixo.garantir(ctx)
         val conectado = OuvinteItau.conectado
         val guarda = Caderno.guarda(ctx)
-        val faltasAntes = guarda.mudar { it.anotarVigia(agoraMs, conectado) }
-        val acao = Vigia.decidir(acessoLigado(ctx), conectado, faltasAntes)
+        val acesso = acessoLigado(ctx)
+        val faltasAntes = guarda.mudar { it.anotarVigia(agoraMs, conectado, acesso) }
+        val acao = Vigia.decidir(acesso, conectado, faltasAntes)
         when (acao) {
             Vigia.Acao.PEDIR_RELIGAR -> pedirReligar(ctx)
             Vigia.Acao.FORCAR_RELIGAR -> forcarReligar(ctx)

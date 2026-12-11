@@ -87,10 +87,23 @@ class ProtecaoTest {
         assertNull(canal.sound)
     }
 
-    @Test fun `servico com o icone desligado se encerra`() {
+    @Test fun `servico com o icone desligado entra em primeiro plano antes de se encerrar`() {
         IconeFixo.definir(app, false)
         val servico = Robolectric.buildService(ServicoFixo::class.java).create().startCommand(0, 1).get()
-        assertTrue(shadowOf(servico).isStoppedBySelf)
+        val sombra = shadowOf(servico)
+        // Entrou em primeiro plano (o Android exige depois de startForegroundService) e saiu.
+        assertEquals(IconeFixo.CANAL, sombra.lastForegroundNotification.channelId)
+        assertTrue(sombra.isForegroundStopped)
+        assertTrue(sombra.isStoppedBySelf)
+    }
+
+    @Test fun `a tela pede a permissao do icone uma vez, e nao de novo ao voltar`() {
+        val controle = Robolectric.buildActivity(TelaAvisos::class.java).setup()
+        val primeiro = shadowOf(controle.get()).lastRequestedPermission
+        assertEquals(listOf(android.Manifest.permission.POST_NOTIFICATIONS), primeiro.requestedPermissions.toList())
+        // A janela de permissão pausa a tela e a devolve; isso não pode pedir de novo.
+        controle.pause().resume()
+        assertTrue(primeiro === shadowOf(controle.get()).lastRequestedPermission)
     }
 
     @Test fun `vigia com a leitura conectada nao mexe em nada`() {
@@ -119,8 +132,12 @@ class ProtecaoTest {
 
     @Test fun `vigia sem o acesso as notificacoes so anota`() {
         assertEquals(Acao.ACESSO_DESLIGADO, VigiaLeitura.conferir(app, 1_000))
+        assertEquals(Acao.ACESSO_DESLIGADO, VigiaLeitura.conferir(app, 2_000))
         assertEquals(0, Caderno.ler(app).vigia.religamentos)
-        assertEquals(1, Caderno.ler(app).vigia.faltasSeguidas)
+        // Quando o Isaac religar o acesso, o vigia começa pedindo, sem forçar.
+        assertEquals(0, Caderno.ler(app).vigia.faltasSeguidas)
+        ligarAcesso()
+        assertEquals(Acao.PEDIR_RELIGAR, VigiaLeitura.conferir(app, 3_000))
     }
 
     @Test fun `vigia tambem religa o icone fixo`() {

@@ -34,6 +34,9 @@ class TelaAvisos : Activity() {
             fitsSystemWindows = true
             addView(conteudo)
         })
+        // Pede só ao abrir a tela e no botão do ícone. Pedir em onResume repetia o pedido logo depois de
+        // um "não", porque a janela de permissão pausa a tela e a devolve.
+        if (savedInstanceState == null) pedirPermissaoDoIcone()
     }
 
     override fun onResume() {
@@ -42,7 +45,6 @@ class TelaAvisos : Activity() {
         VigiaLeitura.agendar(this)
         // Com a tela aberta o Android sempre deixa ligar o ícone fixo.
         IconeFixo.garantir(this)
-        pedirPermissaoDoIcone()
         desenhar()
     }
 

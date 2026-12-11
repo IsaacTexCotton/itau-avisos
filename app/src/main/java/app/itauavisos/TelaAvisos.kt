@@ -111,11 +111,12 @@ class TelaAvisos : Activity() {
         }
 
         val a = r.autoteste
+        val resultado = a.ultimoResultado
         texto(
             when {
                 a.enviadoMs > 0 -> "Autoteste: em andamento desde " + Horas.curtaBrasil(a.enviadoMs) + ". Toque em Atualizar daqui a pouco."
-                a.ultimoResultado == null -> "Autoteste: ainda não rodou (roda uma vez por dia)."
-                else -> "Autoteste: " + explicarAutoteste(a.ultimoResultado) + " em " + Horas.curtaBrasil(a.ultimoResultadoMs) +
+                resultado == null -> "Autoteste: ainda não rodou (roda uma vez por dia)."
+                else -> "Autoteste: " + explicarAutoteste(resultado) + " em " + Horas.curtaBrasil(a.ultimoResultadoMs) +
                     " · passou ${a.passou}, falhou ${a.falhou}"
             },
             negrito = a.falhasSeguidas > 0,

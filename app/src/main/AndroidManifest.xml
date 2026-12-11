@@ -39,6 +39,11 @@
             android:exported="false"
             android:label="@string/nome_conferencia" />
 
+        <activity
+            android:name=".TelaDiagnostico"
+            android:exported="false"
+            android:label="@string/nome_diagnostico" />
+
         <service
             android:name=".OuvinteItau"
             android:exported="true"

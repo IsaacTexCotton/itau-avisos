@@ -117,13 +117,10 @@ class TelaConferencia : Activity() {
         }
     }
 
-    private fun naoPausar(): String {
-        if (Build.VERSION.SDK_INT < 30) return ""
-        return try {
-            if (packageManager.isAutoRevokeWhitelisted) " (desmarcado)" else " (MARCADO)"
-        } catch (e: RuntimeException) {
-            ""
-        }
+    private fun naoPausar(): String = when (ColetaDiagnostico.naoPausar(this)) {
+        true -> " (desmarcado)"
+        false -> " (MARCADO)"
+        null -> ""
     }
 
     private fun detalhesDoApp() = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))

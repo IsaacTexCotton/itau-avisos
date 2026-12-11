@@ -63,6 +63,7 @@ class TelaAvisos : Activity() {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
         botao("Atualizar") { desenhar() }
+        botao("Ver o diagnóstico") { startActivity(Intent(this, TelaDiagnostico::class.java)) }
 
         desenharProtecao(registro)
         desenharEnvio(registro)

@@ -4,6 +4,13 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Adicionado (app 0.3.9: tela de diagnóstico)
+- Botão "Ver o diagnóstico" na tela principal. A tela diz de cara se está tudo certo ou lista os problemas
+  (acesso, bateria, permissão de notificações, pausa por falta de uso, envio parado, script calado, aviso
+  esperando, vigia, autoteste, sistema atualizado).
+- Relatório de diagnóstico em linhas "chave: valor" para copiar ou compartilhar: versões, ajustes, horários
+  e contagens. Nunca leva texto, título ou ID de aviso, nem o endereço ou a chave do script.
+
 ### Corrigido (revisão de 11/12/2026, app 0.3.8 e script 0.3.1; cada achado provado contra 0.3.7 e 0.3.0)
 - Script: um alerta de aviso atrasado que o Gmail recusasse se perdia, porque o aviso já tinha virado
   e-mail. Agora alertas recusados ficam guardados e saem no envio seguinte.

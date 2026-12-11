@@ -10,3 +10,4 @@ por um script do Google Apps Script, com cartão, CPF e conta mascarados. Reposi
 O APK de teste de cada envio fica em Actions → Checagens → app-debug, por 14 dias.
 Instalação só pelo PC, com ADB (`adb install app-debug.apk`).
 Quando o contrato do envio muda (docs/contrato.md), publique o script novo antes de instalar o app novo.
+Depois de instalar, abra o app e toque em "Ver o diagnóstico": a tela diz se está tudo certo e tem o relatório para copiar.

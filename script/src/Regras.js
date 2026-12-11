@@ -308,6 +308,27 @@ var TEXTOS_ALERTA = {
   }
 };
 
+/**
+ * Junta aos alertas novos os que o Gmail recusou no envio anterior (um por tipo; o novo vale mais),
+ * para um alerta recusado não se perder. Os pendentes também respeitam o limite de um por tipo a cada 24 horas.
+ */
+function juntarAlertas(novos, pendentes, ultimos, agoraMs) {
+  var lista = novos.slice();
+  (pendentes || []).forEach(function (p) {
+    if (!p || !TEXTOS_ALERTA[p.tipo]) return;
+    if (lista.some(function (n) { return n.tipo === p.tipo; })) return;
+    var ultimo = ultimos && ultimos[p.tipo];
+    if (typeof ultimo === 'number' && agoraMs - ultimo < HORAS_ATRASO * UMA_HORA) return;
+    lista.push(p);
+  });
+  return lista;
+}
+
+/** Valor vindo do celular num campo do e-mail: uma linha só e tamanho limitado, para não criar campo falso. */
+function valorCampo(v) {
+  return umaLinha(String(v)).substr(0, 120);
+}
+
 /** E-mail [ITAU-ALERTA] de um alerta de decidirAlertas. registro é o envio que gerou o alerta. */
 function montarEmailAlerta(alerta, registro, agoraMs) {
   var t = TEXTOS_ALERTA[alerta.tipo];
@@ -315,11 +336,11 @@ function montarEmailAlerta(alerta, registro, agoraMs) {
   var linhas = [
     'tipo: ' + alerta.tipo,
     'hora: ' + horaBrasilIso(agoraMs),
-    'versao_app: ' + (registro && registro.versao_app || 'sem_informacao'),
-    'versao_sistema: ' + (s && s.versao_sistema || 'sem_informacao')
+    'versao_app: ' + (registro && registro.versao_app ? valorCampo(registro.versao_app) : 'sem_informacao'),
+    'versao_sistema: ' + (s && s.versao_sistema ? valorCampo(s.versao_sistema) : 'sem_informacao')
   ];
   Object.keys(alerta).forEach(function (k) {
-    if (k !== 'tipo') linhas.push(k + ': ' + alerta[k]);
+    if (k !== 'tipo') linhas.push(k + ': ' + valorCampo(alerta[k]));
   });
   linhas.push('', t.explicacao, t.fazer);
   return {
@@ -362,8 +383,8 @@ function montarEmailResumo(periodo, registro, agoraMs, versaoScript) {
     'autoteste: ' + (s ? s.autoteste : sem),
     'hora_autoteste: ' + (s ? (s.hora_autoteste || 'nenhuma') : sem),
     'falhas_seguidas_autoteste: ' + (s ? s.falhas_seguidas_autoteste : sem),
-    'versao_app: ' + (registro && registro.versao_app || sem),
-    'versao_sistema: ' + (s && s.versao_sistema || sem),
+    'versao_app: ' + (registro && registro.versao_app ? valorCampo(registro.versao_app) : sem),
+    'versao_sistema: ' + (s && s.versao_sistema ? valorCampo(s.versao_sistema) : sem),
     'versao_script: ' + versaoScript
   ];
   var olhar = [];
@@ -394,7 +415,7 @@ if (typeof module !== 'undefined') {
     montarMime: montarMime, limparIdsAntigos: limparIdsAntigos, caberNoBalde: caberNoBalde, chaveCurta: chaveCurta, emSilencio: emSilencio,
     umaLinha: umaLinha, mascarar: mascarar,
     registrarSituacao: registrarSituacao, chegaramAtrasados: chegaramAtrasados, decidirAlertas: decidirAlertas,
-    montarEmailAlerta: montarEmailAlerta, somarEntregues: somarEntregues, montarEmailResumo: montarEmailResumo,
+    montarEmailAlerta: montarEmailAlerta, juntarAlertas: juntarAlertas, somarEntregues: somarEntregues, montarEmailResumo: montarEmailResumo,
     diaBrasil: diaBrasil
   };
 }

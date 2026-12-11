@@ -4,6 +4,17 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Corrigido (revisão de 11/12/2026, app 0.3.8 e script 0.3.1; cada achado provado contra 0.3.7 e 0.3.0)
+- Script: um alerta de aviso atrasado que o Gmail recusasse se perdia, porque o aviso já tinha virado
+  e-mail. Agora alertas recusados ficam guardados e saem no envio seguinte.
+- Script: enquanto o Gmail recusava um alerta, a situação do celular não era guardada, e o resumo mostrava
+  a situação antiga (ou dizia que o celular não falava com o script). Agora ela é guardada sempre.
+- Script: uma quebra de linha na versão do app ou do sistema criava um campo falso no alerta e no resumo.
+  Agora cada valor fica numa linha só.
+- Ordem de instalação: o script 0.2.0 recusa o envio do app novo e o app para de enviar. A tela agora diz
+  para publicar o script novo e tocar em "Tentar de novo", e o contrato e o README dizem para publicar o
+  script antes de instalar o app.
+
 ### Adicionado (app 0.3.7 e script 0.3.0: resumo diário e e-mail de alerta, tarefa 3.4)
 - Contrato do envio no formato 2 (decisão registrada no plano): todo envio, inclusive o sinal de vida, leva a situação do celular
   (acesso a notificações, liberação de bateria, versão do sistema, último autoteste e o aviso mais antigo

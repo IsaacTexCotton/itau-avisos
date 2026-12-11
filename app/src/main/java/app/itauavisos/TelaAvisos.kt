@@ -206,18 +206,7 @@ class TelaAvisos : Activity() {
         }
     }
 
-    private fun explicar(codigo: String): String = when {
-        codigo == "chave_invalida" -> "o script recusou a chave. Cole a chave de novo e toque em Salvar."
-        codigo == "formato_invalido" -> "o script recusou o formato de um aviso. Me mande uma foto desta tela."
-        codigo == "lote_grande" -> "o script recusou o tamanho do lote."
-        codigo == "ocupado" -> "o script estava ocupado. Vou tentar de novo sozinho."
-        codigo == "falha_gmail" -> "o Gmail não aceitou criar um e-mail. Vou tentar de novo sozinho."
-        codigo == "resposta_ilegivel" -> "o endereço respondeu algo que não é o script. Confira se a implantação está com acesso \"Qualquer pessoa\"."
-        codigo == "resposta_incompleta" -> "o script não confirmou todos os avisos. Vou tentar de novo sozinho."
-        codigo == "chave_ilegivel" -> "não consegui ler a chave guardada. Cole a chave de novo e toque em Salvar."
-        codigo.startsWith("rede_") -> "sem conexão com o script. Vou tentar de novo sozinho."
-        else -> codigo
-    }
+    private fun explicar(codigo: String): String = explicarErroEnvio(codigo)
 
     private fun leituraLigada(): Boolean = VigiaLeitura.acessoLigado(this)
 
@@ -249,4 +238,20 @@ class TelaAvisos : Activity() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+}
+
+/** Texto para o Isaac de cada código de erro do envio. */
+internal fun explicarErroEnvio(codigo: String): String = when {
+    codigo == "chave_invalida" -> "o script recusou a chave. Cole a chave de novo e toque em Salvar."
+    // O script 0.2.0 ou anterior recusa o formato_envio 2 do app 0.3.7: é o caso mais provável.
+    codigo == "formato_invalido" -> "o script recusou o formato do envio. Se o script publicado é anterior ao 0.3.0, " +
+        "publique a versão nova e toque em Tentar de novo. Se não for isso, me mande uma foto desta tela."
+    codigo == "lote_grande" -> "o script recusou o tamanho do lote."
+    codigo == "ocupado" -> "o script estava ocupado. Vou tentar de novo sozinho."
+    codigo == "falha_gmail" -> "o Gmail não aceitou criar um e-mail. Vou tentar de novo sozinho."
+    codigo == "resposta_ilegivel" -> "o endereço respondeu algo que não é o script. Confira se a implantação está com acesso \"Qualquer pessoa\"."
+    codigo == "resposta_incompleta" -> "o script não confirmou todos os avisos. Vou tentar de novo sozinho."
+    codigo == "chave_ilegivel" -> "não consegui ler a chave guardada. Cole a chave de novo e toque em Salvar."
+    codigo.startsWith("rede_") -> "sem conexão com o script. Vou tentar de novo sozinho."
+    else -> codigo
 }

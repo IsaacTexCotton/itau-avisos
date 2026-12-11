@@ -196,7 +196,7 @@ test('envio do app guarda a situação e o resumo das 23h sai uma vez por dia, s
   assert.match(c, /^avisos_entregues: 2$/m);
   assert.match(c, /^sequencias: #000123 a #000124$/m);
   assert.match(c, /^versao_app: 0.3.7$/m);
-  assert.match(c, /^versao_script: 0.3.0$/m);
+  assert.match(c, /^versao_script: 0.3.1$/m);
   // O período recomeça: o resumo do dia seguinte não repete os dois avisos.
   amb.relogio.agora += 24 * HORA;
   amb.ctx.enviarResumo();
@@ -232,6 +232,52 @@ test('falha ao criar o alerta não estraga a entrega e o alerta sai no envio seg
   assert.strictEqual(amb.inseridos.length, 1);
   amb.post(envioExemplo2({ avisos: [] }, { acesso_notificacoes: false }));
   assert.deepStrictEqual(tipos(amb), [undefined, 'acesso_desligado']);
+  amb.post(envioExemplo2({ avisos: [] }, { acesso_notificacoes: false }));
+  assert.strictEqual(amb.inseridos.length, 2);
+});
+
+// Revisão de 11/12/2026: o alerta de atraso recusado pelo Gmail se perdia, porque o aviso já tinha virado e-mail.
+test('alerta de atraso recusado pelo Gmail sai no envio seguinte', () => {
+  const amb = ambiente({ falharNoInsert: 2 });
+  amb.post(envioExemplo2({ avisos: [avisoExemplo({ hora_chegada: '2026-12-09T08:00:00-03:00' })] }));
+  amb.relogio.agora += HORA;
+  amb.post(envioExemplo2({ avisos: [] }));
+  assert.deepStrictEqual(tipos(amb), [undefined, 'aviso_atrasado']);
+  assert.match(corpoDe(amb.inseridos[1]), /^entregues_com_atraso: 1$/m);
+});
+
+// Revisão de 11/12/2026: com alertas recusados, a situação do celular parava e o resumo mostrava a antiga.
+test('a situação do celular é guardada mesmo quando o Gmail recusa o alerta', () => {
+  const amb = ambiente();
+  const insert = amb.ctx.Gmail.Users.Messages.insert;
+  amb.ctx.Gmail.Users.Messages.insert = (m) => { if (m.labelIds.includes('INBOX')) throw new Error('falha simulada'); return insert(m); };
+  amb.post(envioExemplo2({ avisos: [] }, { acesso_notificacoes: false }));
+  amb.relogio.agora += 5 * HORA;
+  amb.post(envioExemplo2({ avisos: [], pendentes_no_celular: 7 }, { acesso_notificacoes: false }));
+  const guardada = JSON.parse(amb.props.SITUACAO);
+  assert.strictEqual(guardada.hora_ms, amb.relogio.agora);
+  assert.strictEqual(guardada.pendentes_no_celular, 7);
+  assert.deepStrictEqual(JSON.parse(amb.props.ALERTAS_FALHOS).map((a) => a.tipo), ['acesso_desligado']);
+});
+
+test('alertas pendentes: um por tipo, o novo vale mais, e respeitam o limite de 24 horas', () => {
+  const novos = [{ tipo: 'aviso_atrasado', entregues_com_atraso: 2 }];
+  const pendentes = [{ tipo: 'aviso_atrasado', entregues_com_atraso: 1 }, { tipo: 'acesso_desligado' }, { tipo: 'inventado' }];
+  assert.deepStrictEqual(R.juntarAlertas(novos, pendentes, {}, AGORA).map((a) => a.tipo + (a.entregues_com_atraso || '')),
+    ['aviso_atrasado2', 'acesso_desligado']);
+  assert.deepStrictEqual(R.juntarAlertas([], pendentes, { acesso_desligado: AGORA - HORA }, AGORA).map((a) => a.tipo), ['aviso_atrasado']);
+  assert.deepStrictEqual(R.juntarAlertas([], null, {}, AGORA), []);
+});
+
+// Revisão de 11/12/2026: uma quebra de linha num valor vindo do celular criava um campo falso no e-mail.
+test('valor do celular com quebra de linha fica numa linha só no alerta e no resumo', () => {
+  const r = registro(situacaoExemplo({ acesso_notificacoes: false, versao_sistema: 'OS1\ntipo: resumo' }), { versao_app: '0.3.7\nx: y' });
+  const alerta = R.montarEmailAlerta({ tipo: 'acesso_desligado' }, r, AGORA).corpo;
+  assert.strictEqual((alerta.match(/^tipo: /mg) || []).length, 1);
+  assert.match(alerta, /^versao_sistema: OS1 \/ tipo: resumo$/m);
+  const resumo = R.montarEmailResumo(null, r, AGORA, '0.3.1').corpo;
+  assert.strictEqual((resumo.match(/^tipo: /mg) || []).length, 1);
+  assert.match(resumo, /^versao_app: 0.3.7 \/ x: y$/m);
 });
 
 test('instalarGatilhos põe o resumo das 23h e o silêncio, sem duplicar', () => {

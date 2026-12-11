@@ -10,7 +10,7 @@ O app segue o redirecionamento 302 do Google como GET para ler a resposta.
 {
   "formato_envio": 2,
   "chave": "<chave do script>",
-  "versao_app": "0.3.7",
+  "versao_app": "0.3.8",
   "pendentes_no_celular": 0,
   "avisos": [
     {
@@ -67,14 +67,17 @@ para o alerta não esperar o sinal de vida de 12 horas.
 
 ### Versões aceitas
 
-O app 0.3.7 em diante manda o formato_envio 2. O script 0.3.0 aceita o 1 (sem `situacao`, como o app 0.3.6
+O app 0.3.7 em diante manda o formato_envio 2. O script 0.3.0 em diante aceita o 1 (sem `situacao`, como o app 0.3.6
 e anteriores) e o 2 (com `situacao` obrigatória e nos tipos acima). Outro número: `formato_invalido`.
+
+Ordem de instalação: publique o script novo antes de instalar o app novo. O script 0.2.0 recusa o formato 2 com
+`formato_invalido`, e o app para de enviar até alguém tocar em "Tentar de novo" (a tela explica isso).
 O formato 1 continua igual ao de antes; ver o histórico do repositório.
 
 ## Resposta
 
 ```json
-{ "ok": true, "versao_script": "0.3.0",
+{ "ok": true, "versao_script": "0.3.1",
   "resultados": [ { "id": "...", "situacao": "criado", "gmail_id": "..." } ] }
 ```
 

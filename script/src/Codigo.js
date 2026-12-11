@@ -9,6 +9,7 @@
  *   SITUACAO        último envio do celular: hora, versão do app, pendentes e situação (JSON)
  *   PERIODO         avisos entregues desde o último resumo: início, quantos e as sequências (JSON)
  *   ALERTAS         hora do último alerta de cada tipo (JSON), para no máximo um por tipo a cada 24 horas
+ *   ALERTAS_FALHOS  alertas que o Gmail recusou (JSON), tentados de novo no envio seguinte
  *   RESUMO_DIA      data do último resumo diário criado
  *   IDS_0 .. IDS_f  IDs já entregues, divididos pelo primeiro caractere (ver Regras.js)
  *
@@ -16,7 +17,7 @@
  */
 
 var NOME_MARCADOR = 'Itaú/Avisos';
-var VERSAO_SCRIPT = '0.3.0';
+var VERSAO_SCRIPT = '0.3.1';
 
 function doGet() {
   return ContentService.createTextOutput('');
@@ -88,25 +89,26 @@ function anotarPeriodo(props, criados, agora) {
 
 /**
  * Guarda a situação deste envio e cria os e-mails de alerta, na caixa de entrada. Um alerta que o Gmail
- * recusar não é anotado e volta no envio seguinte; a entrega dos avisos não depende dele.
+ * recusar fica guardado e é tentado de novo no envio seguinte; a entrega dos avisos não depende dele.
  */
 function cuidarDosAlertas(props, endereco, corpo, criados, agora) {
   var anterior = lerJson(props, 'SITUACAO');
   var atual = registrarSituacao(corpo, agora);
   var ultimos = lerJson(props, 'ALERTAS') || {};
-  var alertas = decidirAlertas(anterior, atual, chegaramAtrasados(criados, agora), ultimos, agora);
-  var falhou = false;
+  var novos = decidirAlertas(anterior, atual, chegaramAtrasados(criados, agora), ultimos, agora);
+  var alertas = juntarAlertas(novos, lerJson(props, 'ALERTAS_FALHOS'), ultimos, agora);
+  var falhos = [];
   alertas.forEach(function (a) {
     try {
       inserirComMarcador(endereco, montarEmailAlerta(a, atual, agora), agora, ['INBOX']);
       ultimos[a.tipo] = agora;
     } catch (err) {
-      falhou = true;
+      falhos.push(a);
     }
   });
   props.setProperty('ALERTAS', JSON.stringify(ultimos));
-  // Com um alerta recusado, a situação anterior fica guardada para a mudança ser vista de novo.
-  if (!falhou) props.setProperty('SITUACAO', JSON.stringify(atual));
+  props.setProperty('ALERTAS_FALHOS', JSON.stringify(falhos));
+  props.setProperty('SITUACAO', JSON.stringify(atual));
 }
 
 function responder(obj) {

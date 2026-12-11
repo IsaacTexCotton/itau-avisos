@@ -9,7 +9,7 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
 - `core/`: regras puras em Kotlin (filtro, máscara, ID, texto, fila com sequência, pedido e resposta do
   contrato, envio em lotes com OkHttp). Testes em `core/src/test`, inclusive contra um servidor falso
   que imita o redirecionamento do Google.
-- `app/`: app Android (minSdk 26, targetSdk 36). Lê os avisos, guarda a fila num arquivo privado e envia
+- `app/`: app Android (minSdk 26, targetSdk 36, compileSdk 37). Lê os avisos, guarda a fila num arquivo privado e envia
   pelo WorkManager ao script. A única saída de rede é o endereço do script (só `script.google.com/.../exec`).
 - `script/`: script do Google. `src/Regras.js` é puro e roda no Node; `src/Codigo.js` usa os serviços do Google.
 - `ferramentas/checagens.js`: trava de número de cartão e de segredos.

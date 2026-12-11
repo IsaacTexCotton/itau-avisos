@@ -10,6 +10,8 @@ Segue o formato Keep a Changelog e versões SemVer.
   para o core e o app usarem o mesmo Kotlin.
 - OkHttp 4.12.0 → 5.5.1; os testes passam a usar o `mockwebserver3`, que substitui o antigo.
 - WorkManager 2.11.0 → 2.12.0.
+- O app passa a compilar com as bibliotecas do Android 17 (compileSdk 37), exigido pelo OkHttp 5.5.1.
+  O comportamento segue o do Android 16 (targetSdk 36).
 - GitHub Actions nas versões atuais (checkout 7, setup-node 7, setup-java 6, upload-artifact 7,
   setup-gradle 6 com o cache comum do GitHub) e Node 26 nos testes do script.
 - `docs/formato-email.md` deixa claro que o resumo diário e a conferência ainda não existem.

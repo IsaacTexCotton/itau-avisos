@@ -18,11 +18,17 @@ data class ItemFila(
  *
  * - Cada aviso novo ganha a próxima sequência (1, 2, 3...), gravada junto com ele, sem buraco.
  * - O mesmo ID não entra duas vezes.
- * - Pendentes nunca são apagados. Quando passa do limite, saem os entregues mais antigos.
+ * - Pendentes nunca são apagados. Entregues saem 30 dias depois da entrega ([limpar]) e, se a lista
+ *   passar do limite, os entregues mais antigos saem antes disso.
+ * - De cada aviso apagado fica só o começo do ID, por um ano, para que a releitura da barra de
+ *   notificações não o guarde e envie de novo. O ID é um resumo (SHA-256): não dá para ler o aviso nele.
  */
 class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     private val itens = LinkedHashMap<String, ItemFila>()
     private val parecidos = sortedSetOf<String>()
+
+    /** Começo do ID de cada aviso apagado → quando foi apagado. */
+    private val apagados = LinkedHashMap<String, Long>()
 
     var proximaSequencia: Long = 1
         private set
@@ -52,15 +58,18 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     val pacotesParecidos: Set<String> get() = parecidos
     val totalPendentes: Int get() = itens.values.count { it.situacao == Situacao.PENDENTE }
     val totalEntregues: Int get() = itens.values.count { it.situacao == Situacao.ENTREGUE }
+    val totalApagados: Int get() = apagados.size
+
+    fun foiApagado(id: String): Boolean = apagados.containsKey(curto(id))
 
     fun item(id: String): ItemFila? = itens[id]
 
-    /** Devolve true se o aviso era novo. */
+    /** Devolve true se o aviso era novo. Um aviso já entregue e apagado não volta. */
     fun guardar(aviso: Aviso): Boolean {
         check(!MascaraCartao.temDadoSensivel(aviso.texto) && !MascaraCartao.temDadoSensivel(aviso.titulo)) {
             "aviso com dado sensível não pode ser guardado"
         }
-        if (itens.containsKey(aviso.id)) return false
+        if (itens.containsKey(aviso.id) || foiApagado(aviso.id)) return false
         itens[aviso.id] = ItemFila(aviso, proximaSequencia++, Situacao.PENDENTE)
         aparar()
         return true
@@ -101,12 +110,32 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     fun anotarPacoteParecido(pacote: String) { parecidos.add(pacote) }
     fun anotarConexao(ms: Long) { ultimaConexaoMs = ms }
 
+    /**
+     * Apaga os entregues há [DIAS_NO_CELULAR] dias ou mais (o histórico fica no Gmail) e esquece os IDs
+     * apagados há mais de [DIAS_LEMBRANDO_APAGADOS] dias. Devolve quantos avisos saíram.
+     */
+    fun limpar(agoraMs: Long): Int {
+        val corte = agoraMs - DIAS_NO_CELULAR * UM_DIA_MS
+        val velhos = itens.values.filter { it.situacao == Situacao.ENTREGUE && entregueEm(it) <= corte }
+        velhos.forEach { apagar(it, agoraMs) }
+        val corteLembranca = agoraMs - DIAS_LEMBRANDO_APAGADOS * UM_DIA_MS
+        apagados.entries.removeIf { it.value <= corteLembranca }
+        return velhos.size
+    }
+
+    private fun entregueEm(i: ItemFila) = if (i.entregueEmMs > 0) i.entregueEmMs else i.aviso.horaChegadaMs
+
+    private fun apagar(i: ItemFila, agoraMs: Long) {
+        itens.remove(i.aviso.id)
+        apagados[curto(i.aviso.id)] = agoraMs
+    }
+
     private fun aparar() {
         if (itens.size <= limite) return
         val entreguesAntigos = itens.values.filter { it.situacao == Situacao.ENTREGUE }.sortedBy { it.sequencia }
         for (e in entreguesAntigos) {
             if (itens.size <= limite) break
-            itens.remove(e.aviso.id)
+            apagar(e, maxOf(entregueEm(e), e.aviso.horaChegadaMs))
         }
     }
 
@@ -119,6 +148,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
                 .joinToString("\t")
         )
         parecidos.forEach { appendLine("parecido\t${b64(it)}") }
+        apagados.forEach { (id, ms) -> appendLine("apagado\t$id\t$ms") }
         itensFila.forEach {
             val a = it.aviso
             appendLine(
@@ -132,6 +162,13 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
 
     companion object {
         const val LIMITE_PADRAO = 1000
+        const val DIAS_NO_CELULAR = 30L
+        const val DIAS_LEMBRANDO_APAGADOS = 365L
+        private const val UM_DIA_MS = 86_400_000L
+
+        /** Mesmo tamanho que o script guarda: 32 caracteres do SHA-256 bastam para não repetir. */
+        private fun curto(id: String) = id.take(32)
+        private val idCurto = Regex("^[0-9a-f]{32}$")
 
         private val codigoSeguro = Regex("[^a-z0-9_]")
         private fun limparCodigo(c: String) = c.lowercase().replace(codigoSeguro, "_").take(40)
@@ -164,6 +201,10 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
                             r.parado = de64(c[6])
                         }
                         "parecido" -> r.anotarPacoteParecido(de64(c[1]))
+                        "apagado" -> {
+                            require(idCurto.matches(c[1]))
+                            r.apagados[c[1]] = c[2].toLong()
+                        }
                         "item" -> {
                             val a = Aviso(c[1], de64(c[2]), c[3].toLong(), c[4].toLong(), de64(c[5]), de64(c[6]))
                             val seq = c[7].toLong()
@@ -184,7 +225,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
             for (it in itensLidos.sortedBy { it.sequencia }) {
                 val a = it.aviso
                 if (MascaraCartao.temDadoSensivel(a.texto) || MascaraCartao.temDadoSensivel(a.titulo)) continue
-                if (r.itens.containsKey(a.id)) continue
+                if (r.itens.containsKey(a.id) || r.foiApagado(a.id)) continue
                 r.itens[a.id] = it
             }
             antigos.sortedBy { it.horaChegadaMs }.forEach {

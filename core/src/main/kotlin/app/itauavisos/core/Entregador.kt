@@ -38,6 +38,8 @@ class Entregador(
     fun enviar(guarda: GuardaRegistro, chave: String, sinal: Boolean = false, deveParar: () -> Boolean = { false }): Resultado {
         var tamanho = ContratoEnvio.LOTE_MAXIMO
         var falouComScript = false
+        // Todo envio (inclusive o sinal de vida, a cada 12 horas) tira do celular os entregues há 30 dias.
+        guarda.mudar { it.limpar(relogio()) }
         repeat(lotesPorVez) {
             if (deveParar()) return Resultado.TENTAR_DEPOIS
             val preparo = guarda.mudar { r ->

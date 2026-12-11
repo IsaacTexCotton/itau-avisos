@@ -4,6 +4,16 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Mudado (app 0.3.2: limpeza de 30 dias, decidida pelo Isaac em 11/12/2026)
+- O celular apaga os avisos já entregues 30 dias depois da entrega; o histórico fica no Gmail.
+  A limpeza roda a cada envio, inclusive no sinal de vida de 12 horas. Avisos na fila nunca são
+  apagados. O limite de 1.000 continua como segurança.
+- O celular lembra por 1 ano o começo do ID (32 caracteres) de cada aviso apagado, sem o texto.
+  Assim um aviso antigo que ainda está na barra, lido de novo quando o app religa, não volta para a
+  fila nem gasta um número da sequência. Sem isso, o script só barrava a repetição por 60 dias e a
+  sequência ganhava um buraco.
+- Arquivo da fila: nova linha `apagado` (versões antigas a ignoram).
+
 ### Mudado (ferramentas atualizadas em 11/12/2026; o app e o script fazem o mesmo de antes)
 - Gradle 8.14.3 → 9.9.4; plugin do Android 8.13.0 → 9.5.3, agora com o Kotlin embutido (sai o
   plugin `kotlin-android`); Kotlin 2.2.21 → 2.5.0. Os dois ficam juntos no `build.gradle.kts` da raiz,

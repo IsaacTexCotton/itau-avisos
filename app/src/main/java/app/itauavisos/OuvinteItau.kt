@@ -4,6 +4,7 @@ import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import app.itauavisos.core.FiltroItau
+import app.itauavisos.core.FormatoNotificacao
 import app.itauavisos.core.MontadorDeAviso
 import app.itauavisos.core.NotificacaoLida
 
@@ -55,6 +56,8 @@ class OuvinteItau : NotificationListenerService() {
         if (pacote != FiltroItau.PACOTE_ITAU) return false
 
         val n = sbn.notification ?: return false
+        // C1: só o jeito da notificação (estilo, nomes das chaves, resumo, canal); nunca título, texto ou valores.
+        Caderno.anotarFormato(this, formatoDe(n), System.currentTimeMillis())
         val extras = n.extras ?: return false
         val lida = NotificacaoLida(
             chave = sbn.key,
@@ -78,6 +81,17 @@ class OuvinteItau : NotificationListenerService() {
     }
 
     companion object {
+        /** O formato da notificação, sem nenhum conteúdo: só nomes de chaves, o estilo e o canal. */
+        internal fun formatoDe(n: Notification): FormatoNotificacao {
+            val extras = n.extras
+            return FormatoNotificacao.de(
+                template = extras?.getString(Notification.EXTRA_TEMPLATE),
+                chaves = extras?.keySet().orEmpty(),
+                resumoDeGrupo = (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0,
+                canal = n.channelId,
+            )
+        }
+
         /** Se a leitura está conectada neste processo. Some quando o Android encerra o app. */
         @Volatile var conectado = false
     }

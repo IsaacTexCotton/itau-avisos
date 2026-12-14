@@ -136,6 +136,14 @@ object Diagnostico {
         l("sistema_mudou_em", hora(s.mudouEmMs, "nunca"))
         l("ajustes_conferidos_em", hora(s.conferidoEmMs, "nunca"))
         l("conferir_ajustes", simNao(s.precisaConferir))
+        r.formatos.forEach {
+            val f = it.formato
+            l(
+                "formato_notificacao",
+                "template=${f.template}; extras=${f.chaves.joinToString(",")}; resumo=${if (f.resumoDeGrupo) "sim" else "nao"}; " +
+                    "canal=${f.canal}; lidas=${it.vezes}; primeira=${hora(it.primeiraMs)}; ultima=${hora(it.ultimaMs)}",
+            )
+        }
         l("outros_apps_itau", if (r.pacotesParecidos.isEmpty()) "nenhum" else r.pacotesParecidos.joinToString(", "))
         return linhas.joinToString("\n") + "\n"
     }

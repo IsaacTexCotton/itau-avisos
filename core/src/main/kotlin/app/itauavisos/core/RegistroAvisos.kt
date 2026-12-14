@@ -40,6 +40,11 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     var valorAlterado: Int = 0
         private set
 
+    private val vistos = LinkedHashMap<String, FormatoVisto>()
+
+    /** Formatos de notificação do Itaú já vistos (só o jeito, nunca o conteúdo). */
+    val formatos: List<FormatoVisto> get() = vistos.values.toList()
+
     /** Quantos avisos já guardados foram mascarados de novo ao carregar (a máscara de hoje pega mais que a de antes). */
     var remascarados: Int = 0
         private set
@@ -128,6 +133,13 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         itens[id] = item.copy(situacao = Situacao.ENTREGUE, gmailId = gmailId, entregueEmMs = agoraMs)
         aparar()
         return true
+    }
+
+    fun anotarFormato(f: FormatoNotificacao, agoraMs: Long) {
+        val antes = vistos[f.assinatura]
+        if (antes == null && vistos.size >= LIMITE_FORMATOS) return
+        vistos[f.assinatura] = if (antes == null) FormatoVisto(f, 1, agoraMs, agoraMs)
+        else antes.copy(vezes = antes.vezes + 1, ultimaMs = agoraMs)
     }
 
     fun anotarDescartadoSeguranca() { if (descartadosSeguranca < Int.MAX_VALUE) descartadosSeguranca++ }
@@ -324,6 +336,14 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
             listOf("envio", ultimoContatoMs, ultimaTentativaMs, b64(versaoScript), b64(ultimoErro), ultimoErroMs, b64(parado))
                 .joinToString("\t")
         )
+        vistos.values.forEach {
+            appendLine(
+                listOf(
+                    "formato", b64(it.formato.template), b64(it.formato.chaves.joinToString(",")),
+                    if (it.formato.resumoDeGrupo) 1 else 0, b64(it.formato.canal), it.vezes, it.primeiraMs, it.ultimaMs,
+                ).joinToString("\t")
+            )
+        }
         parecidos.forEach { appendLine("parecido\t${b64(it)}") }
         apagados.forEach { (id, ms) -> appendLine("apagado\t$id\t$ms") }
         itensFila.forEach {
@@ -339,6 +359,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
 
     companion object {
         const val LIMITE_PADRAO = 1000
+        const val LIMITE_FORMATOS = 30
         const val DIAS_NO_CELULAR = 30L
         const val DIAS_LEMBRANDO_APAGADOS = 365L
         private const val UM_DIA_MS = 86_400_000L
@@ -394,6 +415,13 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
                             r.parado = de64(c[6])
                         }
                         "parecido" -> r.anotarPacoteParecido(de64(c[1]))
+                        "formato" -> {
+                            val chaves = de64(c[2]).split(',').filter { k -> k.isNotEmpty() }
+                            val f = FormatoNotificacao(de64(c[1]), chaves, c[3] == "1", de64(c[4]))
+                            if (r.vistos.size < LIMITE_FORMATOS) {
+                                r.vistos[f.assinatura] = FormatoVisto(f, c[5].toInt(), c[6].toLong(), c[7].toLong())
+                            }
+                        }
                         "apagado" -> {
                             require(idCurto.matches(c[1]))
                             r.apagados[c[1]] = c[2].toLong()

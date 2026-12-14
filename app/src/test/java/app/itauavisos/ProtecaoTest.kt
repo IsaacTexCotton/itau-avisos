@@ -147,4 +147,27 @@ class ProtecaoTest {
         VigiaLeitura.conferir(app, 1_000)
         assertEquals(ServicoFixo::class.java.name, servicoIniciado())
     }
+
+    @Test fun `formato da notificacao do Itau guarda so nomes, nunca titulo, texto ou valores`() {
+        val segredo = "CONTEUDO-INVENTADO-DO-AVISO"
+        val n = Notification.Builder(app, "canal_avisos")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Titulo $segredo")
+            .setContentText("Texto $segredo")
+            .setStyle(Notification.BigTextStyle().bigText("Texto grande $segredo"))
+            .build()
+        n.extras.putString("chave.personalizada", "Valor $segredo")
+        val formato = OuvinteItau.formatoDe(n)
+        assertEquals("BigTextStyle", formato.template)
+        assertEquals("canal_avisos", formato.canal)
+        assertTrue(formato.chaves.contains("android.title"))
+        assertTrue(formato.chaves.contains("chave.personalizada"))
+        Caderno.anotarFormato(app, formato, 1_000)
+        val guardado = Caderno.ler(app)
+        assertEquals(1, guardado.formatos.size)
+        assertFalse(guardado.paraTexto().contains(segredo))
+        val arquivo = java.io.File(app.filesDir, "avisos.txt").readText()
+        assertFalse(arquivo.contains(segredo))
+        assertFalse(formato.toString().contains(segredo))
+    }
 }

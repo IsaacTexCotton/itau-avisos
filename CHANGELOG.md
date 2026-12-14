@@ -22,6 +22,14 @@ Segue o formato Keep a Changelog e versões SemVer.
 - O registro guarda só um contador, `descartados_seguranca`; o texto barrado não é gravado em lugar nenhum.
 - `exemplos/seguranca.tsv`: frases inventadas (entra ou barra), usadas pelo teste do app e, na A2, pelo script.
 
+### Adicionado (C1, formato das notificações do Itaú, sem conteúdo)
+- Para cada notificação do pacote do Itaú (inclusive resumos de grupo e avisos barrados pela segurança), o
+  diagnóstico guarda só o jeito dela: estilo (BigTextStyle, InboxStyle...), os NOMES das chaves de extras, se é
+  resumo de grupo e o id do canal. Nunca título, texto ou valores. Nomes passam por limpeza (só letras, números e
+  `._:-`, até 60 caracteres). Até 30 formatos diferentes, cada um com quantas vezes foi lido e primeira/última vez.
+- O relatório do diagnóstico ganha linhas `formato_notificacao: template=...; extras=...; resumo=...; canal=...`.
+- Depois de 1 a 2 semanas de uso, o Isaac manda o relatório; a C2 (ler `EXTRA_TEXT_LINES` etc.) depende dele.
+
 ### Corrigido (B3, item ruim não trava a fila)
 - Um pendente que não pode sair (dado sensível que a máscara não resolveu, ID ou hora inválidos, origem vazia)
   fazia o envio falhar e travava todos os seguintes. Agora ele ganha a nova situação RETIDO, com um motivo

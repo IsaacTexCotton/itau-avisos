@@ -122,4 +122,13 @@ class RegistroAvisosTest {
         assertEquals(r.proximaSequencia, volta.proximaSequencia)
         assertFalse(volta.guardar(aviso(1, "Seu código de verificação é 482913.")))
     }
+
+    @Test fun `contador valor_alterado soma so aviso novo e sobrevive a recarga`() {
+        val r = RegistroAvisos()
+        assertTrue(r.guardar(aviso(1), valorAlterado = true))
+        assertFalse(r.guardar(aviso(1), valorAlterado = true)) // releitura: não soma de novo
+        assertTrue(r.guardar(aviso(2)))
+        assertEquals(1, r.valorAlterado)
+        assertEquals(1, RegistroAvisos.deTexto(r.paraTexto()).valorAlterado)
+    }
 }

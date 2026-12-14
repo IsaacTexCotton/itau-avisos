@@ -27,7 +27,8 @@ object Caderno {
     fun ler(ctx: Context): RegistroAvisos = guarda(ctx).ler()
 
     /** Devolve true se o aviso era novo. */
-    fun guardar(ctx: Context, aviso: Aviso): Boolean = guarda(ctx).mudar { it.guardar(aviso) }
+    fun guardar(ctx: Context, aviso: Aviso, valorAlterado: Boolean = false): Boolean =
+        guarda(ctx).mudar { it.guardar(aviso, valorAlterado) }
     fun anotarDescartadoSeguranca(ctx: Context) = guarda(ctx).mudar { it.anotarDescartadoSeguranca() }
     fun anotarPacoteParecido(ctx: Context, pacote: String) = guarda(ctx).mudar { it.anotarPacoteParecido(pacote) }
     fun anotarConexao(ctx: Context, ms: Long) = guarda(ctx).mudar { it.anotarConexao(ms) }

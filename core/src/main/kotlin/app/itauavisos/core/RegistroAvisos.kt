@@ -33,6 +33,10 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     var proximaSequencia: Long = 1
         private set
 
+    /** Quantos avisos guardados tiveram um valor em reais mexido pela máscara (a máscara valeu). */
+    var valorAlterado: Int = 0
+        private set
+
     /** Quantos avisos de segurança foram barrados no celular (só o número; o texto nunca é guardado). */
     var descartadosSeguranca: Int = 0
         private set
@@ -75,7 +79,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     fun item(id: String): ItemFila? = itens[id]
 
     /** Devolve true se o aviso era novo. Um aviso já entregue e apagado não volta. */
-    fun guardar(aviso: Aviso): Boolean {
+    fun guardar(aviso: Aviso, valorAlterado: Boolean = false): Boolean {
         check(!MascaraCartao.temDadoSensivel(aviso.texto) && !MascaraCartao.temDadoSensivel(aviso.titulo)) {
             "aviso com dado sensível não pode ser guardado"
         }
@@ -87,6 +91,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
             return false
         }
         itens[aviso.id] = ItemFila(aviso, proximaSequencia++, Situacao.PENDENTE)
+        if (valorAlterado && this.valorAlterado < Int.MAX_VALUE) this.valorAlterado++
         aparar()
         return true
     }
@@ -266,7 +271,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         appendLine("formato\t2")
         appendLine("sequencia\t$proximaSequencia")
         appendLine("conexao\t$ultimaConexaoMs")
-        appendLine("contadores\t$descartadosSeguranca")
+        appendLine("contadores\t$descartadosSeguranca\t$valorAlterado")
         vigia.let {
             appendLine(
                 listOf("vigia", it.ultimaMs, it.faltasSeguidas, it.religamentos, it.ultimoReligamentoMs, it.ultimaQuedaMs, it.iconeRecusadoMs)
@@ -334,7 +339,10 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
                     when (c[0]) {
                         "sequencia" -> seqGravada = c[1].toLong()
                         "conexao" -> r.ultimaConexaoMs = c[1].toLong()
-                        "contadores" -> r.descartadosSeguranca = c[1].toInt().coerceAtLeast(0)
+                        "contadores" -> {
+                            r.descartadosSeguranca = c[1].toInt().coerceAtLeast(0)
+                            r.valorAlterado = (c.getOrNull(2)?.toInt() ?: 0).coerceAtLeast(0)
+                        }
                         "vigia" -> r.vigia = SituacaoVigia(
                             c[1].toLong(), c[2].toInt(), c[3].toInt(), c[4].toLong(), c[5].toLong(), c[6].toLong(),
                         )

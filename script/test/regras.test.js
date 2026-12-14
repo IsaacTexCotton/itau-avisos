@@ -159,3 +159,15 @@ test('aviso comum não muda com a segunda trava', () => {
   assert.ok(email.corpo.includes('PADARIA CENTRAL'));
   assert.ok(!email.corpo.includes(R.TEXTO_OMITIDO));
 });
+
+test('máscara: valores em reais iguais antes e depois, em todos os exemplos', () => {
+  const linhas = fs.readFileSync(path.join(__dirname, '..', '..', 'exemplos', 'mascara.tsv'), 'utf8')
+    .split('\n').filter((l) => l.trim() && !l.startsWith('#'));
+  for (const l of linhas) {
+    const [entrada] = l.split('\t');
+    assert.deepStrictEqual(R.listaValores(R.mascarar(entrada)), R.listaValores(entrada), 'entrada: ' + entrada);
+    assert.strictEqual(R.valorAlterado(entrada), false, 'entrada: ' + entrada);
+  }
+  const grupos = ['4000', '0000', '0000', '0001'].join(' ');
+  assert.strictEqual(R.valorAlterado('Compra de R$ ' + grupos + ' em LOJA'), true);
+});

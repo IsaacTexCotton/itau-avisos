@@ -74,7 +74,7 @@ class OuvinteItau : NotificationListenerService() {
             return false
         }
         val aviso = avaliacao.aviso ?: return false
-        return Caderno.guardar(this, aviso)
+        return Caderno.guardar(this, aviso, avaliacao.valorAlterado)
     }
 
     companion object {

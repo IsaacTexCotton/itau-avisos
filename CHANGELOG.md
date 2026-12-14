@@ -22,6 +22,17 @@ Segue o formato Keep a Changelog e versões SemVer.
 - O registro guarda só um contador, `descartados_seguranca`; o texto barrado não é gravado em lugar nenhum.
 - `exemplos/seguranca.tsv`: frases inventadas (entra ou barra), usadas pelo teste do app e, na A2, pelo script.
 
+### Corrigido (B1, máscara não toca em dinheiro; app e script)
+- "Débito na conta 1.234,56" virava "conta ****,56" e "cartão 1500,00" virava "cartão ****,00": agência/conta e
+  final do cartão não casam mais quando o número vem seguido de ",dd" ou ".ddd".
+- "em 10 12 2026 14 32 05 99" virava "em ****": número com ESPAÇO só é cartão em grupos de cartão (4-4-4-4, com 1 a 3
+  dígitos no fim, ou 4-6-4 e 4-6-5). Com ponto ou hífen continua valendo como antes. Cartão "dddd dddd dddd dddd"
+  continua mascarado.
+- Nova trava nos dois lados: a lista de valores "R$ ..." do texto tem de ser igual antes e depois da máscara
+  (testado sobre todos os exemplos de `exemplos/mascara.tsv`, que ganhou os casos acima e o boleto). No app, se
+  mudar, a máscara vale e o registro soma o contador `valor_alterado` (só para aviso novo). O contador entra no
+  contrato do envio na tarefa D2.
+
 ### Corrigido (A4, script 0.3.3)
 - `gerarChave` escrevia a chave inteira no registro de execuções do Google. Agora só grava nas Propriedades do
   script e mostra os 4 últimos caracteres. O README diz como copiar a chave, gerar uma nova e apagar as

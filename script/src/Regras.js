@@ -94,11 +94,11 @@ function seisDigitos(n) {
 // Mesma máscara do app (core/.../MascaraCartao.kt), aplicada de novo aqui como segunda trava.
 // Exemplos comuns aos dois: exemplos/mascara.tsv.
 var MASCARA = '****';
-var RE_NUMERO_COMPLETO = /(?<![\d,])\d(?:[ .-]?\d){12,18}(?![\d,])/g;
+var RE_NUMERO_COMPLETO = /(?<![\d,])(?:\d(?:[.-]?\d){12,18}|\d{4}(?: \d{4}){3}(?: \d{1,3})?|\d{4} \d{6} \d{4,5})(?![\d,])/g;
 var RE_CPF_FORMATADO = /(?<![\d*.])[\d*]{3}\.[\d*]{3}\.[\d*]{3}-[\d*]{2}(?![\d*])/g;
 var RE_CPF_SEM_PONTOS = /\b(CPF\s*:?\s*)\d{11}(?!\d)/gi;
-var RE_AGENCIA_CONTA = /\b(ag[eê]ncia|ag\.?|conta(?:\s+corrente)?|c\/c|cc)(\s*:?\s*(?:n[º°o]\.?\s*)?)(\d[\d.-]{2,}\d)(?![\d\/])/gi;
-var RE_FINAL_CARTAO = /\b(final|terminad[oa] em|termina[çc][ãa]o|cart[ãa]o)(\s*:?\s*)(\d{4})(?![\dA-Za-z])/gi;
+var RE_AGENCIA_CONTA = /\b(ag[eê]ncia|ag\.?|conta(?:\s+corrente)?|c\/c|cc)(\s*:?\s*(?:n[º°o]\.?\s*)?)(\d[\d.-]{2,}\d)(?![\d\/]|,\d\d|\.\d{3})/gi;
+var RE_FINAL_CARTAO = /\b(final|terminad[oa] em|termina[çc][ãa]o|cart[ãa]o)(\s*:?\s*)(\d{4})(?![\dA-Za-z])(?!,\d\d|\.\d{3})/gi;
 
 function mascarar(texto) {
   return String(texto)
@@ -136,6 +136,16 @@ function ehAvisoDeSeguranca(titulo, texto) {
     if (RE_SEG_PEDIDO.test(s.substring(de, ate))) return true;
   }
   return false;
+}
+
+// Trava de valores: a lista de "R$ ..." do texto tem de ser a mesma antes e depois da máscara.
+var RE_VALOR_REAIS = /R\$\s?\d[\d.]*(?:,\d{1,2})?/g;
+
+function listaValores(texto) { return String(texto).match(RE_VALOR_REAIS) || []; }
+
+/** Verdadeiro se a máscara mudou algum valor em reais (a máscara vale mesmo assim). */
+function valorAlterado(texto) {
+  return JSON.stringify(listaValores(texto)) !== JSON.stringify(listaValores(mascarar(texto)));
 }
 
 /** Quebras de linha viram " / " para cada campo caber numa linha. Nada mais muda. */
@@ -442,6 +452,7 @@ if (typeof module !== 'undefined') {
     montarEmailAviso: montarEmailAviso, montarEmailSilencio: montarEmailSilencio,
     montarMime: montarMime, limparIdsAntigos: limparIdsAntigos, caberNoBalde: caberNoBalde, chaveCurta: chaveCurta, emSilencio: emSilencio,
     umaLinha: umaLinha, mascarar: mascarar,
+    listaValores: listaValores, valorAlterado: valorAlterado,
     ehAvisoDeSeguranca: ehAvisoDeSeguranca, TEXTO_OMITIDO: TEXTO_OMITIDO,
     registrarSituacao: registrarSituacao, chegaramAtrasados: chegaramAtrasados, decidirAlertas: decidirAlertas,
     montarEmailAlerta: montarEmailAlerta, juntarAlertas: juntarAlertas, somarEntregues: somarEntregues, montarEmailResumo: montarEmailResumo,

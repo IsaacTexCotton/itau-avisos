@@ -29,7 +29,7 @@ class MontadorDeAviso(private val filtro: FiltroItau = FiltroItau()) {
     enum class Resultado { AVISO, IGNORADO, BARRADO_SEGURANCA }
 
     /** O que aconteceu com a notificação: o aviso pronto, ou o motivo de não ter virado aviso. */
-    class Avaliacao(val motivo: Resultado, val aviso: Aviso? = null)
+    class Avaliacao(val motivo: Resultado, val aviso: Aviso? = null, val valorAlterado: Boolean = false)
 
     /** Devolve o aviso pronto, ou null se a notificação não é um aviso do Itaú (ou é de segurança). */
     fun montar(n: NotificacaoLida): Aviso? = avaliar(n).aviso
@@ -39,8 +39,10 @@ class MontadorDeAviso(private val filtro: FiltroItau = FiltroItau()) {
         if (!filtro.deveCapturar(n.pacote, n.ehResumoDeGrupo, n.titulo, texto)) return Avaliacao(Resultado.IGNORADO)
         // Antes de mascarar e de gravar: um aviso de segurança não deixa rastro além de um contador.
         if (FiltroSeguranca.ehAvisoDeSeguranca(n.titulo, texto)) return Avaliacao(Resultado.BARRADO_SEGURANCA)
-        val titulo = MascaraCartao.mascarar(n.titulo?.trim().orEmpty())
-        val textoMascarado = MascaraCartao.mascarar(texto)
+        val tituloConferido = MascaraCartao.mascararConferindoValores(n.titulo?.trim().orEmpty())
+        val textoConferido = MascaraCartao.mascararConferindoValores(texto)
+        val titulo = tituloConferido.texto
+        val textoMascarado = textoConferido.texto
         val horaItau = escolherHora(n)
         return Avaliacao(
             Resultado.AVISO,
@@ -52,6 +54,7 @@ class MontadorDeAviso(private val filtro: FiltroItau = FiltroItau()) {
                 titulo = titulo,
                 texto = textoMascarado,
             ),
+            valorAlterado = tituloConferido.valorAlterado || textoConferido.valorAlterado,
         )
     }
 

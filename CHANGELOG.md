@@ -4,6 +4,9 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Adicionado (tarefa 3.6, etapa 1)
+- GitHub Actions: job `emulador` (Android 14, API 34) que instala o APK de teste, abre o app e guarda o registro e uma foto da tela. O workflow também roda a cada envio nas branches `claude/**`.
+
 ### Adicionado
 - `docs/roteiro-redmi.md`: passo a passo para publicar o script, instalar o app e testar no Redmi (tarefas 1.4, 1.5 e 3.5).
 

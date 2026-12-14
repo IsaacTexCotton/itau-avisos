@@ -4,6 +4,10 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Corrigido
+- Emulador: o modo avião agora espera a rede cair (e voltar) de verdade, em vez de um tempo fixo; numa rodada o
+  aviso saiu antes de a rede cair e o teste falhou à toa.
+
 ### Adicionado (tarefa 3.6, etapa 4: reinício e fila durante a atualização, no emulador)
 - Dois casos novos no roteiro do emulador: aviso preso no modo avião durante a atualização por cima, e aviso
   preso durante um reinício do emulador, com a volta do ícone fixo e da leitura.

@@ -66,15 +66,25 @@ conferir_vigia() { # faz a conferência do vigia agora e mostra a resposta
   done
   adb logcat -d -s EmuladorTeste:I | grep "vigia acao=" | tail -1 | sed 's/^.*EmuladorTeste: /  /'
 }
-modo_aviao() { # on|off
+rede_ativa() { # linha "Active default network" do Android: "none" quando não há rede
+  adb shell dumpsys connectivity 2>/dev/null | grep -m1 "Active default network" | tr -d '\r'
+}
+modo_aviao() { # on|off; espera a rede mudar de verdade (nunca um tempo fixo)
   local v=0 cmd=disable
   [ "$1" = on ] && { v=1; cmd=enable; }
   adb shell cmd connectivity airplane-mode $cmd >/dev/null 2>&1 || {
     adb shell settings put global airplane_mode_on $v
     adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state $([ $v = 1 ] && echo true || echo false) >/dev/null
   }
-  sleep 6
-  echo "  modo avião: $(adb shell settings get global airplane_mode_on | tr -d '\r')"
+  local fim=$((SECONDS + 60)) l
+  while [ "$SECONDS" -lt "$fim" ]; do
+    l=$(rede_ativa)
+    if [ "$1" = on ]; then case "$l" in *none*|"") break;; esac
+    else case "$l" in *none*|"") ;; *) break;; esac; fi
+    sleep 2
+  done
+  sleep 3
+  echo "  modo avião: $(adb shell settings get global airplane_mode_on | tr -d '\r') | ${l:-sem linha de rede}"
 }
 ok_ou_falha() { # descrição, condição (0 = ok)
   if [ "$2" -eq 0 ]; then echo "OK: $1"; else echo "FALHA: $1"; falhou=1; fi

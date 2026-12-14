@@ -22,6 +22,12 @@ Segue o formato Keep a Changelog e versões SemVer.
 - O registro guarda só um contador, `descartados_seguranca`; o texto barrado não é gravado em lugar nenhum.
 - `exemplos/seguranca.tsv`: frases inventadas (entra ou barra), usadas pelo teste do app e, na A2, pelo script.
 
+### Adicionado (A3, app 0.3.11)
+- Ao carregar a lista, os avisos já ENTREGUES que o filtro de segurança barraria saem do celular. O começo do ID
+  fica lembrado, para a releitura da barra não trazê-los de volta. Pendentes nunca são apagados (seguem a B2).
+- `docs/apagar-emails-antigos.md`: passo a passo para apagar à mão, no Gmail, os e-mails antigos com código ou
+  token. O Claude não lê esses e-mails.
+
 ### Adicionado (A2, aplicação da D2 no script, versão 0.3.2)
 - Segunda trava no script: `Regras.js` aplica a mesma regra de segurança (mesmos exemplos de
   `exemplos/seguranca.tsv`). Se o aviso for de segurança, o e-mail e o json saem com título e texto

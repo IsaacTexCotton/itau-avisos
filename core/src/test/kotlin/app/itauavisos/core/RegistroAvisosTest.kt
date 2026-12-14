@@ -102,4 +102,24 @@ class RegistroAvisosTest {
         r.anotarErro("rede_Unknown Host: script.google.com/x", 1)
         assertEquals("rede_unknown_host__script_google_com_x", r.ultimoErro)
     }
+
+    @Test fun `ao carregar, entregue que o filtro de seguranca barraria e apagado e pendente fica`() {
+        val r = RegistroAvisos()
+        r.guardar(aviso(1, "Seu código de verificação é 482913."))
+        r.guardar(aviso(2, "Token Itaú: 829104"))
+        r.guardar(aviso(3, "Compra de R\$ 45,90 aprovada"))
+        r.guardar(aviso(4, "Compra de R\$ 10,00 aprovada"))
+        r.marcarEntregue(id(1), "g1", 1)
+        r.marcarEntregue(id(3), "g3", 3)
+        val volta = RegistroAvisos.deTexto(r.paraTexto())
+        // Entregue de segurança sai; entregue comum fica; pendente (mesmo de segurança) nunca é apagado aqui.
+        assertEquals(null, volta.item(id(1)))
+        assertEquals(Situacao.ENTREGUE, volta.item(id(3))?.situacao)
+        assertEquals(Situacao.PENDENTE, volta.item(id(2))?.situacao)
+        assertEquals(Situacao.PENDENTE, volta.item(id(4))?.situacao)
+        // O ID fica lembrado, para a releitura da barra não trazê-lo de volta, e a sequência não anda para trás.
+        assertTrue(volta.foiApagado(id(1)))
+        assertEquals(r.proximaSequencia, volta.proximaSequencia)
+        assertFalse(volta.guardar(aviso(1, "Seu código de verificação é 482913.")))
+    }
 }

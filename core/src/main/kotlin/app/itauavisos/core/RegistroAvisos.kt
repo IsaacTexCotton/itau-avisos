@@ -381,6 +381,11 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
                 if (MascaraCartao.temDadoSensivel(a.texto) || MascaraCartao.temDadoSensivel(a.titulo)) continue
                 if (r.itens.containsKey(a.id) || r.foiApagado(a.id)) continue
                 r.itens[a.id] = it
+                // Entregue que a regra de segurança de hoje barraria: sai do celular (o e-mail é apagado à mão no
+                // Gmail). Pendente nunca é apagado aqui.
+                if (it.situacao == Situacao.ENTREGUE && FiltroSeguranca.ehAvisoDeSeguranca(a.titulo, a.texto)) {
+                    r.apagar(it, r.entregueEm(it))
+                }
             }
             antigos.sortedBy { it.horaChegadaMs }.forEach {
                 try { r.guardar(it) } catch (e: RuntimeException) { /* aviso antigo recusado pela regra de hoje: fica de fora */ }

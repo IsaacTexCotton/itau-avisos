@@ -17,7 +17,7 @@ const { ambiente, assuntoDe } = require(path.join(__dirname, '..', 'script', 'te
 const [certArq, chaveArq, logArq] = process.argv.slice(2);
 const CHAVE = process.env.CHAVE_TESTE;
 if (!certArq || !chaveArq || !logArq || !CHAVE) {
-  console.error('uso: CHAVE_TESTE=... node servidor-falso.js cert.pem chave.pem registro.log');
+  console.error('uso errado: veja a linha "Uso" no começo deste arquivo');
   process.exit(2);
 }
 const PORTA_TLS = 8443;

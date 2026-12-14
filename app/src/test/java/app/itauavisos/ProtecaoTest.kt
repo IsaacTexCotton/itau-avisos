@@ -9,6 +9,8 @@ import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
+import app.itauavisos.core.FormatoNotificacao
+import app.itauavisos.core.NotificacaoLida
 import app.itauavisos.core.Vigia.Acao
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -174,9 +176,9 @@ class ProtecaoTest {
     @Test fun `50 notificacoes seguidas sao todas gravadas, na ordem, fora da thread principal`() {
         val ouvinte = Robolectric.buildService(OuvinteItau::class.java).create().get()
         val hora = 1_796_923_925_000L
-        val formato = app.itauavisos.core.FormatoNotificacao.de("android.app.Notification\$BigTextStyle", listOf("android.title"), false, "avisos")
+        val formato = FormatoNotificacao.de("android.app.Notification\$BigTextStyle", listOf("android.title"), false, "avisos")
         for (i in 1..50) {
-            val lida = app.itauavisos.core.NotificacaoLida(
+            val lida = NotificacaoLida(
                 chave = "k$i", pacote = "com.itau", ehResumoDeGrupo = false,
                 horaItauMs = hora + i * 1000L, horaChegadaMs = hora + i * 1000L + 500,
                 titulo = "Compra aprovada", textoCurto = "Compra numero $i de R$ 10,00", textoExpandido = null,

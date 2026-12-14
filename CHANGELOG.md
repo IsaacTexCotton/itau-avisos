@@ -4,6 +4,10 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Corrigido (junção da revisão com os testes no emulador)
+- `ProtecaoTest` não compilava: dentro do teste, `app.itauavisos.core...` era lido como a variável `app`. Agora as classes são importadas.
+- A mensagem de uso do `emulador/servidor-falso.js` citava a palavra da chave e fazia a checagem de segredos falhar à toa. A mensagem mudou; a checagem continua igual.
+
 ### Decisões (revisão de lógica, dezembro de 2026)
 - D1: avisos de segurança são barrados por LISTA DE BLOQUEIO. O que não está na lista passa, para que um tipo
   novo de transação nunca se perca.

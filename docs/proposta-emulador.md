@@ -97,6 +97,12 @@ emulador exige root e não vale o custo).
    - Sem emulador aqui: cada passo é uma rodada no GitHub; vale a regra de recomeçar do zero se a mesma
      correção falhar duas vezes.
 3. Os demais casos, um por vez, com o teste primeiro.
+   **Feitos em 14/12/2026, na primeira rodada (commit `cf31834`):** modo avião (nada sai sem internet; ao
+   voltar, um único e-mail), acesso a notificações retirado (e-mail `[ITAU-ALERTA] ... perdeu o acesso a
+   notificações`) e devolvido (volta a ler), e atualização por cima com `adb install -r` (configuração e
+   leitura continuam). Sequência dos avisos #000001 a #000004, sem buraco e sem repetição.
+   **Faltam:** reinício, golpes estilo HyperOS (`force-stop`, appops, standby `restricted`, doze) e autoteste.
+   Também falta o caso "fila e atualização juntas" (aviso preso no modo avião, atualização, depois internet).
 4. Registrar no plano (quadro: tarefa 3.6; decisões: "emulador AOSP no lugar de HyperOS", com data),
    no `CLAUDE.md` (comando novo, que só roda no GitHub), no README e no CHANGELOG.
 Cada etapa é um envio ao GitHub e uma leitura dos logs; conte com algumas rodadas por etapa.

@@ -170,4 +170,25 @@ class ProtecaoTest {
         assertFalse(arquivo.contains(segredo))
         assertFalse(formato.toString().contains(segredo))
     }
+
+    @Test fun `50 notificacoes seguidas sao todas gravadas, na ordem, fora da thread principal`() {
+        val ouvinte = Robolectric.buildService(OuvinteItau::class.java).create().get()
+        val hora = 1_796_923_925_000L
+        val formato = app.itauavisos.core.FormatoNotificacao.de("android.app.Notification\$BigTextStyle", listOf("android.title"), false, "avisos")
+        for (i in 1..50) {
+            val lida = app.itauavisos.core.NotificacaoLida(
+                chave = "k$i", pacote = "com.itau", ehResumoDeGrupo = false,
+                horaItauMs = hora + i * 1000L, horaChegadaMs = hora + i * 1000L + 500,
+                titulo = "Compra aprovada", textoCurto = "Compra numero $i de R$ 10,00", textoExpandido = null,
+            )
+            ouvinte.receber(lida, formato, pedirEnvio = false)
+        }
+        ouvinte.aguardarGravacoes()
+        val fila = Caderno.ler(app).itensFila
+        assertEquals(50, fila.size)
+        assertEquals((1L..50L).toList(), fila.map { it.sequencia })
+        assertEquals((1..50).map { "Compra numero $it de R$ 10,00" }, fila.map { it.aviso.texto })
+        assertEquals("gravador-avisos", ouvinte.threadDaUltimaGravacao)
+        assertEquals(50, Caderno.ler(app).formatos.single().vezes)
+    }
 }

@@ -22,6 +22,13 @@ Segue o formato Keep a Changelog e versões SemVer.
 - O registro guarda só um contador, `descartados_seguranca`; o texto barrado não é gravado em lugar nenhum.
 - `exemplos/seguranca.tsv`: frases inventadas (entra ou barra), usadas pelo teste do app e, na A2, pelo script.
 
+### Corrigido (C3, gravar fora da thread principal)
+- A gravação do arquivo (com fsync) rodava na thread principal a cada notificação. Agora o `OuvinteItau` copia o
+  que importa da notificação na hora e entrega a gravação a um executor de uma thread só, que mantém a ordem de
+  chegada (a sequência continua sem buraco). Uma falha numa gravação não derruba o app nem as seguintes: fica só
+  o código do erro. Ao encerrar o serviço, o que já está na fila termina de gravar.
+- O pedido de envio e a conferência dos pendentes da releitura também saem da thread principal.
+
 ### Adicionado (C1, formato das notificações do Itaú, sem conteúdo)
 - Para cada notificação do pacote do Itaú (inclusive resumos de grupo e avisos barrados pela segurança), o
   diagnóstico guarda só o jeito dela: estilo (BigTextStyle, InboxStyle...), os NOMES das chaves de extras, se é

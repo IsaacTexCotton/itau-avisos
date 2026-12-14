@@ -101,8 +101,12 @@ emulador exige root e não vale o custo).
    voltar, um único e-mail), acesso a notificações retirado (e-mail `[ITAU-ALERTA] ... perdeu o acesso a
    notificações`) e devolvido (volta a ler), e atualização por cima com `adb install -r` (configuração e
    leitura continuam). Sequência dos avisos #000001 a #000004, sem buraco e sem repetição.
-   **Faltam:** reinício, golpes estilo HyperOS (`force-stop`, appops, standby `restricted`, doze) e autoteste.
-   Também falta o caso "fila e atualização juntas" (aviso preso no modo avião, atualização, depois internet).
+   **Também feitos (commit `0b9a855`, tudo verde):** aviso preso no modo avião durante a atualização por cima
+   (chega uma vez só depois) e reinício do emulador (aviso da fila sobrevive, o ícone fixo volta sozinho e a
+   leitura volta: aviso seguinte vira e-mail). 7 avisos, sequência #000001 a #000007, sem repetição.
+   O modo avião espera a rede mudar de verdade (`Active default network: none`); uma rodada falhou porque a
+   espera era um tempo fixo.
+   **Faltam:** golpes estilo HyperOS (`force-stop`, appops, standby `restricted`, doze) e autoteste.
 4. Registrar no plano (quadro: tarefa 3.6; decisões: "emulador AOSP no lugar de HyperOS", com data),
    no `CLAUDE.md` (comando novo, que só roda no GitHub), no README e no CHANGELOG.
 Cada etapa é um envio ao GitHub e uma leitura dos logs; conte com algumas rodadas por etapa.

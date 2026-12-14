@@ -22,6 +22,12 @@ Segue o formato Keep a Changelog e versões SemVer.
 - O registro guarda só um contador, `descartados_seguranca`; o texto barrado não é gravado em lugar nenhum.
 - `exemplos/seguranca.tsv`: frases inventadas (entra ou barra), usadas pelo teste do app e, na A2, pelo script.
 
+### Corrigido (A4, script 0.3.3)
+- `gerarChave` escrevia a chave inteira no registro de execuções do Google. Agora só grava nas Propriedades do
+  script e mostra os 4 últimos caracteres. O README diz como copiar a chave, gerar uma nova e apagar as
+  execuções antigas.
+- `ferramentas/checagens.js` passa a recusar `Logger.log`/`console.log` com "chave" na mesma linha.
+
 ### Adicionado (A3, app 0.3.11)
 - Ao carregar a lista, os avisos já ENTREGUES que o filtro de segurança barraria saem do celular. O começo do ID
   fica lembrado, para a releitura da barra não trazê-los de volta. Pendentes nunca são apagados (seguem a B2).

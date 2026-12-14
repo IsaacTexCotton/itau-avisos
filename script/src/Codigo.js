@@ -17,7 +17,7 @@
  */
 
 var NOME_MARCADOR = 'Itaú/Avisos';
-var VERSAO_SCRIPT = '0.3.2';
+var VERSAO_SCRIPT = '0.3.3';
 
 function doGet() {
   return ContentService.createTextOutput('');
@@ -206,13 +206,18 @@ function enviarResumo() {
   }
 }
 
-/** Rode uma vez no editor: cria a chave e mostra no registro de execução. */
+/**
+ * Rode uma vez no editor: cria a chave e a grava nas Propriedades do script. O registro de execuções mostra só os
+ * 4 últimos caracteres, para conferir; a chave inteira nunca vai para o registro (ele fica guardado no Google).
+ * Para copiar a chave: Configurações do projeto → Propriedades do script → CHAVE.
+ */
 function gerarChave() {
   var bytes = [];
   for (var i = 0; i < 4; i++) bytes.push(Utilities.getUuid().replace(/-/g, ''));
   var chave = bytes.join('');
   PropertiesService.getScriptProperties().setProperty('CHAVE', chave);
-  Logger.log('Chave do app (copie para a tela de configuração do app): ' + chave);
+  var final4 = chave.slice(-4);
+  Logger.log('Gravada nas Propriedades do script. Últimos 4 caracteres: ' + final4);
 }
 
 /** Rode uma vez no editor (de novo a cada versão): instala o gatilho de silêncio e o do resumo das 23h. */

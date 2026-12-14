@@ -11,3 +11,12 @@ O APK de teste de cada envio fica em Actions → Checagens → app-debug, por 14
 Instalação só pelo PC, com ADB (`adb install app-debug.apk`).
 Quando o contrato do envio muda (docs/contrato.md), publique o script novo antes de instalar o app novo.
 Depois de instalar, abra o app e toque em "Ver o diagnóstico": a tela diz se está tudo certo e tem o relatório para copiar.
+
+## Chave do script
+- Rode `gerarChave` uma vez no editor do script. Ela grava a chave nas Propriedades do script e mostra no registro
+  só os 4 últimos caracteres, para conferir.
+- Para copiar a chave: Configurações do projeto → Propriedades do script → `CHAVE`. Cole na tela de configuração do app.
+- Se uma versão antiga do script (0.3.1 ou anterior) já mostrou a chave inteira no registro de execuções:
+  rode `gerarChave` de novo (chave nova), copie a nova das Propriedades para o app e apague as execuções antigas
+  (Execuções → selecionar → Excluir). A chave antiga deixa de valer assim que a nova é gravada.
+- `ferramentas/checagens.js` recusa `Logger.log`/`console.log` que citem a chave.

@@ -42,7 +42,7 @@ O app segue o redirecionamento 302 do Google como GET para ler a resposta.
 
 - `id`: SHA-256 de `v1`, chave da notificação no Android, hora do Itaú em milissegundos
   (se vier vazia ou absurda, antes de 2000 ou mais de um dia depois da chegada: a hora em que o Android
-  recebeu a notificação, e por último a hora de chegada), título e texto mascarados, unidos por quebra
+  recebeu a notificação, e por último a hora de chegada), título e texto mascarados com `****` (o ID não usa o apelido do cartão, para não mudar com o segredo), unidos por quebra
   de linha. A mesma hora vai em `hora_itau`.
 - `sequencia`: número crescente por aparelho, a partir de 1, gravado junto com o aviso (sem buraco depois de reiniciar).
 - O script guarda e compara só os 32 primeiros caracteres do `id`. Com o SHA-256 isso não repete na prática;
@@ -53,6 +53,9 @@ O app segue o redirecionamento 302 do Google como GET para ler a resposta.
 - `pendentes_no_celular`: quantos avisos continuam na fila depois deste lote.
 - Exemplo exato do que o app manda: `exemplos/pedido-app.json` (testado nos dois lados).
 - O script esconde de novo cartão, CPF, agência e conta no título e no texto antes de criar o e-mail.
+- Apelido do cartão (decisão D3): o final de 4 dígitos chega como `#xxxx` (4 caracteres hexadecimais de um HMAC-SHA256 do
+  final, com segredo guardado só no Android Keystore) ou, sem o segredo, como `****`. O script aceita `#xxxx` e não o mascara
+  de novo. O contrato não muda: só o conteúdo do texto.
 
 ### Situação do celular (`situacao`, desde o formato_envio 2; os contadores, desde o 3)
 

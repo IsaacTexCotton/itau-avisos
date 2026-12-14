@@ -26,7 +26,11 @@ data class NotificacaoLida(
     val horaPostagemMs: Long? = null,
 )
 
-class MontadorDeAviso(private val filtro: FiltroItau = FiltroItau()) {
+class MontadorDeAviso(
+    private val filtro: FiltroItau = FiltroItau(),
+    /** Apelido do final do cartão; null: o final vira "****". */
+    private val apelido: ApelidoDoFinal? = null,
+) {
 
     enum class Resultado { AVISO, IGNORADO, BARRADO_SEGURANCA }
 
@@ -41,15 +45,20 @@ class MontadorDeAviso(private val filtro: FiltroItau = FiltroItau()) {
         if (!filtro.deveCapturar(n.pacote, n.ehResumoDeGrupo, n.titulo, texto)) return Avaliacao(Resultado.IGNORADO)
         // Antes de mascarar e de gravar: um aviso de segurança não deixa rastro além de um contador.
         if (FiltroSeguranca.ehAvisoDeSeguranca(n.titulo, texto)) return Avaliacao(Resultado.BARRADO_SEGURANCA)
-        val tituloConferido = MascaraCartao.mascararConferindoValores(n.titulo?.trim().orEmpty())
-        val textoConferido = MascaraCartao.mascararConferindoValores(texto)
+        val tituloOriginal = n.titulo?.trim().orEmpty()
+        val tituloConferido = MascaraCartao.mascararConferindoValores(tituloOriginal, apelido)
+        val textoConferido = MascaraCartao.mascararConferindoValores(texto, apelido)
         val titulo = tituloConferido.texto
         val textoMascarado = textoConferido.texto
         val horaItau = escolherHora(n)
+        // O ID sai do texto com "****", sem o apelido: assim ele não muda com a versão do app nem com o segredo estar
+        // ou não disponível, e a releitura da barra não cria e-mail repetido.
+        val tituloParaId = MascaraCartao.mascarar(tituloOriginal)
+        val textoParaId = MascaraCartao.mascarar(texto)
         return Avaliacao(
             Resultado.AVISO,
             Aviso(
-                id = IdAviso.calcular(n.chave, horaItau, n.horaChegadaMs, titulo, textoMascarado),
+                id = IdAviso.calcular(n.chave, horaItau, n.horaChegadaMs, tituloParaId, textoParaId),
                 origem = n.pacote,
                 horaItauMs = horaItau,
                 horaChegadaMs = n.horaChegadaMs,

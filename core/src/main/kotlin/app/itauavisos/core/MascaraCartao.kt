@@ -3,7 +3,8 @@ package app.itauavisos.core
 /**
  * Esconde dados sensíveis no texto do aviso antes de gravar qualquer coisa no celular:
  * dígitos do cartão, CPF e números de agência e conta. Valores, datas, nomes e
- * estabelecimentos não mudam. O script do Google aplica a mesma máscara de novo,
+ * estabelecimentos não mudam. O final de 4 dígitos do cartão vira um apelido fixo ("#a3f9", ver [Apelido]) quando
+ * o celular tem o segredo, e "****" quando não tem. O script do Google aplica a mesma máscara de novo,
  * como segunda trava (script/src/Regras.js). Exemplos comuns: exemplos/mascara.tsv.
  */
 object MascaraCartao {
@@ -38,22 +39,28 @@ object MascaraCartao {
     /** [texto] já mascarado; [valorAlterado] é verdadeiro se a máscara mudou algum valor em reais (a máscara vale mesmo assim). */
     class Conferido(val texto: String, val valorAlterado: Boolean)
 
-    fun mascararConferindoValores(texto: String): Conferido {
-        val mascarado = mascarar(texto)
+    fun mascararConferindoValores(texto: String, apelido: ApelidoDoFinal? = null): Conferido {
+        val mascarado = mascarar(texto, apelido)
         val alterado = valores(texto) != valores(mascarado)
         return Conferido(mascarado, alterado)
     }
 
     private fun valores(t: String): List<String> = valorEmReais.findAll(t).map { it.value }.toList()
 
-    fun mascarar(texto: String): String {
+    /** [apelido] troca o final de 4 dígitos por "#xxxx"; sem ele, ou se ele falhar, o final vira "****". */
+    fun mascarar(texto: String, apelido: ApelidoDoFinal? = null): String {
         var t = numeroCompleto.replace(texto, MASCARA)
         t = cpfFormatado.replace(t) { m -> if (m.value.any { it.isDigit() }) "***.***.***-**" else m.value }
         t = cpfSemPontos.replace(t) { m -> m.groupValues[1] + "*".repeat(11) }
         t = agenciaConta.replace(t) { m -> m.groupValues[1] + m.groupValues[2] + MASCARA }
-        t = finalDoCartao.replace(t) { m -> m.groupValues[1] + m.groupValues[2] + MASCARA }
+        t = finalDoCartao.replace(t) { m -> m.groupValues[1] + m.groupValues[2] + apelidoOuMascara(apelido, m.groupValues[3]) }
         return t
     }
+
+    private fun apelidoOuMascara(apelido: ApelidoDoFinal?, final4: String): String =
+        (try { apelido?.de(final4) } catch (e: Exception) { null })
+            ?.takeIf { Regex("^#[0-9a-f]{4}$").matches(it) }
+            ?: MASCARA
 
     /** Verdadeiro se ainda sobrou algo que a máscara esconderia. Usado como trava antes de gravar. */
     fun temDadoSensivel(texto: String): Boolean = mascarar(texto) != texto

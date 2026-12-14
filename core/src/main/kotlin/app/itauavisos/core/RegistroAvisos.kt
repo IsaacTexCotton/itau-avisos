@@ -299,14 +299,16 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     }
 
     /** Devolve o item com título e texto mascarados pela regra de hoje; soma [remascarados] se algo mudou. */
+    private var apelido: ApelidoDoFinal? = null
+
     private fun remascarar(i: ItemFila): ItemFila {
         val novo = remascararAviso(i.aviso)
         return if (novo === i.aviso) i else i.copy(aviso = novo)
     }
 
     private fun remascararAviso(a: Aviso): Aviso {
-        val titulo = MascaraCartao.mascarar(a.titulo)
-        val texto = MascaraCartao.mascarar(a.texto)
+        val titulo = MascaraCartao.mascarar(a.titulo, apelido)
+        val texto = MascaraCartao.mascarar(a.texto, apelido)
         if (titulo == a.titulo && texto == a.texto) return a
         if (remascarados < Int.MAX_VALUE) remascarados++
         return a.copy(titulo = titulo, texto = texto)
@@ -399,8 +401,9 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
          * Também lê o arquivo da fase 1 (formato 1): esses avisos entram como pendentes,
          * na ordem em que chegaram.
          */
-        fun deTexto(texto: String, limite: Int = LIMITE_PADRAO): RegistroAvisos {
+        fun deTexto(texto: String, limite: Int = LIMITE_PADRAO, apelido: ApelidoDoFinal? = null): RegistroAvisos {
             val r = RegistroAvisos(limite)
+            r.apelido = apelido
             val itensLidos = ArrayList<ItemFila>()
             val antigos = ArrayList<Aviso>()
             var seqGravada = 1L

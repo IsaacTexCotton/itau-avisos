@@ -165,4 +165,14 @@ class RegistroAvisosTest {
         assertEquals("Cartão final ****", volta.item(id(1))!!.aviso.titulo)
         assertEquals(1, volta.remascarados)
     }
+
+    @Test fun `remascarar ao carregar usa o apelido quando ele existe`() {
+        val quatro = "7" + "3".repeat(3)
+        val apelido = Apelido.comSegredo("segredo-so-de-teste".toByteArray())
+        val r = RegistroAvisos()
+        r.guardar(aviso(1, "Compra no cartão final XXXX"))
+        val antigo = r.paraTexto().replace(b64("Compra no cartão final XXXX"), b64("Compra no cartão final $quatro"))
+        assertEquals("Compra no cartão final #907e", RegistroAvisos.deTexto(antigo, apelido = apelido).item(id(1))!!.aviso.texto)
+        assertEquals("Compra no cartão final ****", RegistroAvisos.deTexto(antigo).item(id(1))!!.aviso.texto)
+    }
 }

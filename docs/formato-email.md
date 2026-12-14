@@ -26,6 +26,11 @@ json: {"formato":1,"sequencia":123,...}
 - Quebras de linha dentro do título ou do texto viram " / ". A linha `json:` guarda o texto original.
 - O texto do aviso não muda além disso. Cartão, CPF, agência e conta já chegam escondidos do celular,
   e o script esconde de novo, como segunda trava.
+- O final do cartão aparece como um apelido fixo, `final #a3f9` (decisão D3): o mesmo cartão dá sempre o mesmo apelido,
+  então compra e estorno se casam, mas o final de verdade nunca sai do celular. Sem o segredo no celular, o final
+  aparece como `****`. O apelido muda se o app for desinstalado. O formato do e-mail continua 1: só o conteúdo do texto.
+- Avisos de segurança (código, token, senha...) não chegam; se um chegar, o título e o texto saem como
+  `[aviso de segurança omitido]` (decisão D2).
 
 Outros tipos de e-mail usam o mesmo estilo de campos: um por linha, `tipo:` primeiro, uma linha em
 branco e depois a explicação em português. Quem lê ignora um tipo ou um campo que não conhece.

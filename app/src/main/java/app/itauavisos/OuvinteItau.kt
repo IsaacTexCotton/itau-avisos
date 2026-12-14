@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
  */
 class OuvinteItau : NotificationListenerService() {
     private val filtro = FiltroItau()
-    private val montador = MontadorDeAviso(filtro)
+    private val montador = MontadorDeAviso(filtro, ApelidoKeystore)
     private val gravador = Executors.newSingleThreadExecutor { r -> Thread(r, NOME_THREAD) }
 
     /** Nome da thread da última gravação. Só para os testes provarem que não foi a principal. */

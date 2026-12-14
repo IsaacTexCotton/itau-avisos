@@ -19,7 +19,7 @@ object Caderno {
 
     fun guarda(ctx: Context): GuardaRegistro =
         guarda ?: synchronized(this) {
-            guarda ?: ArquivoRegistro(File(ctx.applicationContext.filesDir, ARQUIVO)).also { guarda = it }
+            guarda ?: ArquivoRegistro(File(ctx.applicationContext.filesDir, ARQUIVO), ApelidoKeystore).also { guarda = it }
         }
 
     /** Só para os testes do app: cada teste tem a sua pasta de arquivos. */

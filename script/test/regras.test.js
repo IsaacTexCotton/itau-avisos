@@ -171,3 +171,16 @@ test('máscara: valores em reais iguais antes e depois, em todos os exemplos', (
   const grupos = ['4000', '0000', '0000', '0001'].join(' ');
   assert.strictEqual(R.valorAlterado('Compra de R$ ' + grupos + ' em LOJA'), true);
 });
+
+test('F - apelido do cartão que veio do celular passa sem mascarar de novo, e o e-mail o mantém', () => {
+  const texto = 'Compra de R$ 45,90 aprovada no cartão final #907e, em PADARIA CENTRAL.';
+  assert.strictEqual(R.mascarar(texto), texto);
+  assert.strictEqual(R.ehAvisoDeSeguranca(null, texto), false);
+  assert.strictEqual(R.valorAlterado(texto), false);
+  const email = R.montarEmailAviso(avisoExemplo({ texto }), '2026-12-10T17:33:10Z', 0);
+  assert.ok(email.corpo.includes('texto: ' + texto));
+  // Um final com dígitos que ainda chegue ao script continua escondido (segunda trava).
+  assert.strictEqual(R.mascarar('cartão final ' + '7' + '3'.repeat(3)), 'cartão final ****');
+  // Apelido todo de dígitos ("#6003") também não é mexido.
+  assert.strictEqual(R.mascarar('Cartão #6003 usado'), 'Cartão #6003 usado');
+});

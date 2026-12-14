@@ -22,6 +22,18 @@ Segue o formato Keep a Changelog e versões SemVer.
 - O registro guarda só um contador, `descartados_seguranca`; o texto barrado não é gravado em lugar nenhum.
 - `exemplos/seguranca.tsv`: frases inventadas (entra ou barra), usadas pelo teste do app e, na A2, pelo script.
 
+### Adicionado (F, apelido do cartão: aplicação da D3; app 0.4.1)
+- O final de 4 dígitos do cartão agora vira um apelido fixo, `#xxxx` (4 caracteres hexadecimais de um HMAC-SHA256 do
+  final), com um segredo aleatório que nasce e fica só no Android Keystore. Nenhum dígito do cartão sai do celular. O mesmo
+  cartão dá sempre o mesmo apelido, então o Claude casa compra e estorno. Sem o segredo (Keystore falhou), o final continua
+  virando `****`. O número de cartão inteiro continua `****`.
+- O ID do aviso continua sendo calculado com `****` (sem o apelido), para não mudar com a versão do app nem com o segredo:
+  assim a releitura da barra depois de atualizar não cria e-mail repetido.
+- Avisos já guardados são mascarados de novo ao carregar com o apelido, se tiverem dígitos de cartão (B2).
+- O script aceita `#xxxx` e não o mascara de novo (testado com `exemplos/mascara.tsv`, que ganhou uma terceira coluna com o
+  resultado com o segredo fixo de teste). O formato do e-mail continua 1: só muda o conteúdo do texto.
+- O apelido muda se o app for desinstalado (o segredo vai junto).
+
 ### Alterado (D2 + E1 + E2 + E3: contrato do envio versão 3, app 0.4.0 e script 0.4.0)
 - Decisão: `formato_envio` 3 = o 2 mais cinco contadores dentro de `situacao`: `descartados_seguranca`, `valor_alterado`,
   `remascarados`, `retidos`, `repetidos_ignorados` (docs/contrato.md; `exemplos/pedido-app.json` testado nos dois lados).

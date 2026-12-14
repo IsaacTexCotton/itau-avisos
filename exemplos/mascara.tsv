@@ -35,3 +35,13 @@ Boleto de R$ 350,00 pago, código de barras 237933812860007827136950000633059755
 cartão 4000 0000 0000 0001 em LOJA	cartão **** em LOJA
 cartão 4000 0000 0000 0001 123	cartão ****
 cartão 3782 822463 10006	cartão ****
+# Apelido do cartão (decisão D3). Terceira coluna, só para o app: o resultado com o segredo FIXO DE TESTE do core
+# (HMAC-SHA256 de "segredo-so-de-teste", 4 caracteres hexadecimais do final). O script não tem segredo: a segunda
+# coluna vale para ele, e um apelido "#xxxx" que já veio do celular passa sem mudar.
+Compra de R$ 45,90 aprovada no cartão final 7333, em LOJA	Compra de R$ 45,90 aprovada no cartão final ****, em LOJA	Compra de R$ 45,90 aprovada no cartão final #907e, em LOJA
+cartão terminado em 1234	cartão terminado em ****	cartão terminado em #cbdd
+final: 0001	final: ****	final: #4a8a
+Cartão 0003 usado	Cartão **** usado	Cartão #6003 usado
+Compra no cartão final #907e, em LOJA	Compra no cartão final #907e, em LOJA	Compra no cartão final #907e, em LOJA
+Cartão #6003 usado	Cartão #6003 usado	Cartão #6003 usado
+final #6003 e final 7333	final #6003 e final ****	final #6003 e final #907e

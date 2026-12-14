@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Só da variante "emulador" (testes no GitHub Actions). O APK que o Isaac instala (debug) não tem nada disto. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:networkSecurityConfig="@xml/rede_emulador">
+        <receiver
+            android:name=".ConfigurarPeloTeste"
+            android:exported="true" />
+    </application>
+</manifest>

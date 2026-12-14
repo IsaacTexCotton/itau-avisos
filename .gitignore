@@ -24,3 +24,6 @@ node_modules/
 
 # Sistema
 .DS_Store
+
+# Certificado de teste do emulador (gerado na hora pelo workflow)
+.teste-emulador/

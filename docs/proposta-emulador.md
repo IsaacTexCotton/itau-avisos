@@ -73,7 +73,24 @@ emulador exige root e não vale o custo).
    com `google_apis` x86_64 no API 34 funciona. Ainda não confirmados: API 36 e `airplane-mode`.
    Obs.: daqui não consigo baixar os artefatos (host de blobs do GitHub bloqueado), só ler o log do job;
    por isso o script deve imprimir no log o que importa.
-2. Servidor falso, rota por hosts, avisos falsos e o caso "leitura real".
+2. Servidor falso, rota, avisos falsos e o caso "leitura real". **Planejamento da etapa 2 (14/12/2026):**
+   - **Variante `emulador` do app** (`app/src/emulador/`, nunca no APK do Isaac): confia num certificado de
+     teste só para `script.google.com` e tem um receptor que grava endereço e chave por `adb` (a tela só
+     entra por digitação e a chave fica no Keystore). O APK `debug` que o Isaac instala não muda.
+   - **Rota por proxy, não por hosts:** `settings put global http_proxy 10.0.2.2:8888`. Um proxy em Node leva
+     `script.google.com` ao servidor falso e repassa o resto de verdade (o Android valida a rede por ele).
+     Dispensa `adb root` e `remount`.
+   - **Servidor falso em Node** (`emulador/servidor-falso.js`) que roda o próprio `Codigo.js` e `Regras.js` do
+     script, com o Gmail imitado de `script/test/ambiente.js`: valida, mascara e monta o e-mail como o
+     script real, e responde POST 302 e GET como o Google. Certificado e chave de teste gerados na hora, nunca
+     no repositório; a chave do script também é sorteada na hora.
+   - **Avisos falsos** (`emulador/avisos-falsos`, pacote `com.itau`): uma tela invisível que publica a
+     notificação recebida por `am start --es`.
+   - **Caso "leitura real"** (`ferramentas/emulador-leitura.sh`): instala os dois apps, dá `pm grant`,
+     `allow_listener`, configura o app, publica um aviso e espera o servidor registrar `criado` uma vez.
+     Em falha, imprime no log do job o que importa (daqui só leio o log, não os artefatos).
+   - Sem emulador aqui: cada passo é uma rodada no GitHub; vale a regra de recomeçar do zero se a mesma
+     correção falhar duas vezes.
 3. Os demais casos, um por vez, com o teste primeiro.
 4. Registrar no plano (quadro: tarefa 3.6; decisões: "emulador AOSP no lugar de HyperOS", com data),
    no `CLAUDE.md` (comando novo, que só roda no GitHub), no README e no CHANGELOG.

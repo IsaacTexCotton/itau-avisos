@@ -17,6 +17,12 @@ android {
 
     buildTypes {
         release { isMinifyEnabled = false }
+        // Só para os testes no emulador do GitHub Actions (src/emulador): confia num certificado de teste e
+        // aceita endereço e chave por adb. O APK que o Isaac instala continua sendo o debug.
+        create("emulador") {
+            initWith(getByName("debug"))
+            matchingFallbacks += listOf("debug")
+        }
     }
 
     compileOptions {

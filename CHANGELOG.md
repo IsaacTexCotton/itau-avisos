@@ -4,6 +4,15 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Adicionado (tarefa 3.6, etapa 2: aviso lido de verdade no emulador)
+- Variante `emulador` do app (`app/src/emulador/`), só para o GitHub Actions: confia num certificado de teste
+  apenas para `script.google.com` e aceita endereço e chave por `adb`. O APK `debug` que o Isaac instala
+  não muda. Nada em `app/src/main` mudou, nem a versão do app.
+- `emulador/avisos-falsos`: app de teste com o pacote `com.itau` que publica avisos inventados.
+- `emulador/servidor-falso.js`: roda o `Codigo.js` e o `Regras.js` verdadeiros com o Gmail imitado, responde
+  como o Google (POST, 302, GET) e leva `script.google.com` até ele por um proxy.
+- `ferramentas/emulador-leitura.sh`: caso "leitura real": o aviso é lido, enviado e vira um único e-mail.
+
 ### Adicionado (tarefa 3.6, etapa 1)
 - GitHub Actions: job `emulador` (Android 14, API 34) que instala o APK de teste, abre o app e guarda o registro e uma foto da tela. O workflow também roda a cada envio nas branches `claude/**`.
 

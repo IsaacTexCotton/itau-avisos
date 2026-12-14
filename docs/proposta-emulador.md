@@ -106,7 +106,18 @@ emulador exige root e não vale o custo).
    leitura volta: aviso seguinte vira e-mail). 7 avisos, sequência #000001 a #000007, sem repetição.
    O modo avião espera a rede mudar de verdade (`Active default network: none`); uma rodada falhou porque a
    espera era um tempo fixo.
-   **Faltam:** golpes estilo HyperOS (`force-stop`, appops, standby `restricted`, doze) e autoteste.
+   **Etapa 5 (commit `06dcaec`, tudo verde, 11 avisos #000001 a #000011, sem repetição):**
+   - **Autoteste:** sem acesso, o envio seguinte leva `sem_acesso`; com a leitura ligada, leva `passou`
+     (a leitura viu a notificação de teste). Prova de verdade.
+   - **`force-stop` e segundo plano restrito (appops `RUN_IN_BACKGROUND ignore`, standby `restricted`, doze
+     forçado):** o app passou, mas **o golpe não impediu nada no Android puro**: o aviso foi entregue
+     mesmo com o app parado (10 entregues) e mesmo sob doze (11 entregues), antes de as restrições
+     saírem. Ou seja, estes dois casos só provam que o app não quebra nem repete com esses golpes; **não
+     provam que ele se recupera de um encerramento que de fato derrube a leitura**, que é o que a
+     Xiaomi faz. Isso continua só no Redmi (3.5).
+   - Para derrubar a leitura de verdade no emulador seria preciso matar o processo sem religar o
+     serviço (por exemplo `am kill` com o serviço de leitura desligado pelo sistema); fica como ideia, não
+     como pendência.
 4. Registrar no plano (quadro: tarefa 3.6; decisões: "emulador AOSP no lugar de HyperOS", com data),
    no `CLAUDE.md` (comando novo, que só roda no GitHub), no README e no CHANGELOG.
 Cada etapa é um envio ao GitHub e uma leitura dos logs; conte com algumas rodadas por etapa.

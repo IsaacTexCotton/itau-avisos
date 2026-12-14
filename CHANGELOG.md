@@ -4,6 +4,9 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Corrigido (contador de avisos de segurança)
+- Ao reconectar, a leitura relê a barra, e um aviso de segurança que ainda estava lá era contado de novo em `descartados_seguranca`. Agora o barrado só conta quando o aviso chega na hora. Achado do revisor automático no PR #1.
+
 ### Corrigido (junção da revisão com os testes no emulador)
 - `ProtecaoTest` não compilava: dentro do teste, `app.itauavisos.core...` era lido como a variável `app`. Agora as classes são importadas.
 - A mensagem de uso do `emulador/servidor-falso.js` citava a palavra da chave e fazia a checagem de segredos falhar à toa. A mensagem mudou; a checagem continua igual.

@@ -109,8 +109,9 @@ class OuvinteItau : NotificationListenerService() {
         if (lida == null) return
         val avaliacao = montador.avaliar(lida)
         if (avaliacao.motivo == MontadorDeAviso.Resultado.BARRADO_SEGURANCA) {
-            // Aviso de segurança: não é gravado; só soma o contador.
-            Caderno.anotarDescartadoSeguranca(this)
+            // Aviso de segurança: não é gravado; só soma o contador, e só quando chega na hora. Na releitura da
+            // barra (ao reconectar) o mesmo aviso ainda está lá e seria contado de novo.
+            if (aoVivo) Caderno.anotarDescartadoSeguranca(this)
             return
         }
         val aviso = avaliacao.aviso ?: return

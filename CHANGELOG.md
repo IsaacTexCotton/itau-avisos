@@ -4,6 +4,12 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Adicionado (tarefa 3.6, etapa 3: mais casos no emulador)
+- O roteiro do emulador agora também testa modo avião (nada sai sem internet; ao voltar, um único e-mail),
+  acesso a notificações retirado e devolvido (e-mail de alerta; depois volta a ler) e atualização por cima
+  (a configuração e a leitura continuam). A variante `emulador` ganhou um receptor que faz a conferência do
+  vigia na hora, pelo mesmo código; `app/src/main` não mudou.
+
 ### Adicionado (tarefa 3.6, etapa 2: aviso lido de verdade no emulador)
 - Variante `emulador` do app (`app/src/emulador/`), só para o GitHub Actions: confia num certificado de teste
   apenas para `script.google.com` e aceita endereço e chave por `adb`. O APK `debug` que o Isaac instala

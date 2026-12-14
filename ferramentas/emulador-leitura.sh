@@ -45,25 +45,84 @@ done
 adb logcat -d -s EmuladorTeste:I | grep -q "configurado=true" && echo "app configurado" \
   || { echo "O app não ficou configurado"; adb logcat -d -s EmuladorTeste:I | tail -3; falhou=1; }
 
-passo "Publicar um aviso inventado como se fosse do Itaú"
-adb shell 'am start -n com.itau/app.itauavisos.falso.Postar --es tag teste1 --es titulo "Compra aprovada" --es texto "Compra de R\$ 12,34 aprovada em LOJA DE TESTE"' >/dev/null || falhou=1
+# ---------- apoio ----------
+postar() { # tag, título, texto (inventados)
+  adb shell "am start -n com.itau/app.itauavisos.falso.Postar --es tag $1 --es titulo '$2' --es texto '$3'" >/dev/null || falhou=1
+}
+entregues() { awk -F'avisos_criados=' 'NF>1{split($2,a," ");s+=a[1]}END{print s+0}' "$REGISTRO"; }
+esperar_entregues() { # quantos, segundos
+  local fim=$((SECONDS + $2))
+  while [ "$(entregues)" -lt "$1" ] && [ "$SECONDS" -lt "$fim" ]; do sleep 2; done
+  [ "$(entregues)" -ge "$1" ]
+}
+conferir_vigia() { # faz a conferência do vigia agora e mostra a resposta
+  local antes depois
+  antes=$(adb logcat -d -s EmuladorTeste:I | grep -c "vigia acao=")
+  adb shell am broadcast -n "$APP/.VigiarPeloTeste" >/dev/null
+  for _ in $(seq 1 15); do
+    depois=$(adb logcat -d -s EmuladorTeste:I | grep -c "vigia acao=")
+    [ "$depois" -gt "$antes" ] && break
+    sleep 1
+  done
+  adb logcat -d -s EmuladorTeste:I | grep "vigia acao=" | tail -1 | sed 's/^.*EmuladorTeste: /  /'
+}
+modo_aviao() { # on|off
+  local v=0 cmd=disable
+  [ "$1" = on ] && { v=1; cmd=enable; }
+  adb shell cmd connectivity airplane-mode $cmd >/dev/null 2>&1 || {
+    adb shell settings put global airplane_mode_on $v
+    adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state $([ $v = 1 ] && echo true || echo false) >/dev/null
+  }
+  sleep 6
+  echo "  modo avião: $(adb shell settings get global airplane_mode_on | tr -d '\r')"
+}
+ok_ou_falha() { # descrição, condição (0 = ok)
+  if [ "$2" -eq 0 ]; then echo "OK: $1"; else echo "FALHA: $1"; falhou=1; fi
+}
 
-passo "Esperar o servidor registrar o e-mail (até 3 minutos)"
-for _ in $(seq 1 90); do
-  grep -q "avisos=1 ok=true erro=- avisos_criados=1" "$REGISTRO" && break
-  sleep 2
-done
-echo "--- registro do servidor falso"; cat "$REGISTRO"
-if grep -q "avisos=1 ok=true erro=- avisos_criados=1" "$REGISTRO"; then
-  echo "OK: o aviso foi lido, enviado e virou e-mail"
-else
-  echo "FALHA: nenhum e-mail criado para o aviso"; falhou=1
-fi
-
-passo "Sem repetição: esperar mais um pouco e contar de novo"
+# ---------- caso 1: leitura real ----------
+passo "Caso 1 - leitura real: aviso inventado vira e-mail, uma vez só"
+postar t1 "Compra aprovada" 'Compra de R$ 12,34 aprovada em LOJA DE TESTE'
+esperar_entregues 1 180; ok_ou_falha "o aviso 1 virou e-mail" $?
 sleep 20
-total=$(grep -c "avisos_criados=1" "$REGISTRO")
-[ "$total" -eq 1 ] && echo "OK: um único e-mail de aviso (e-mails de alerta, se houver, aparecem no registro acima)" || { echo "FALHA: $total envios criaram e-mail de aviso"; falhou=1; }
+ok_ou_falha "sem repetição ($(entregues) entregue(s))" $([ "$(entregues)" -eq 1 ] && echo 0 || echo 1)
+echo "--- registro do servidor falso"; cat "$REGISTRO"
+
+# ---------- caso 2: modo avião ----------
+passo "Caso 2 - modo avião: aviso espera a internet e chega uma vez só"
+modo_aviao on
+postar t2 "Pix recebido" 'Pix recebido de FULANO DE TESTE no valor de R$ 50,00'
+sleep 25
+ok_ou_falha "com o modo avião ligado nada foi enviado" $([ "$(entregues)" -eq 1 ] && echo 0 || echo 1)
+modo_aviao off
+esperar_entregues 2 180; ok_ou_falha "depois da internet voltar o aviso 2 virou e-mail" $?
+sleep 20
+ok_ou_falha "sem repetição ($(entregues) entregue(s))" $([ "$(entregues)" -eq 2 ] && echo 0 || echo 1)
+
+# ---------- caso 3: acesso retirado e devolvido ----------
+passo "Caso 3 - acesso a notificações retirado de propósito gera o alerta; devolvido, volta a ler"
+echo "vigia com o acesso ligado:"; conferir_vigia
+adb shell cmd notification disallow_listener "$APP/$APP.OuvinteItau" || falhou=1
+sleep 3
+echo "vigia com o acesso desligado:"; conferir_vigia
+for _ in $(seq 1 60); do grep -q "perdeu o acesso a notificações" "$REGISTRO" && break; sleep 2; done
+grep -q "perdeu o acesso a notificações" "$REGISTRO"; ok_ou_falha "e-mail de alerta de acesso perdido" $?
+adb shell cmd notification allow_listener "$APP/$APP.OuvinteItau" || falhou=1
+sleep 5
+echo "vigia com o acesso devolvido:"; conferir_vigia
+postar t3 "Compra aprovada" 'Compra de R$ 8,90 aprovada em PADARIA DE TESTE'
+esperar_entregues 3 180; ok_ou_falha "devolvido o acesso, o aviso 3 virou e-mail" $?
+
+# ---------- caso 4: atualização por cima ----------
+passo "Caso 4 - atualização por cima (adb install -r): configuração e leitura continuam"
+adb install -r "$APK_APP" || falhou=1
+sleep 10
+postar t4 "Compra aprovada" 'Compra de R$ 21,00 aprovada em MERCADO DE TESTE'
+esperar_entregues 4 180; ok_ou_falha "depois da atualização o aviso 4 virou e-mail, sem configurar de novo" $?
+sleep 20
+ok_ou_falha "sem repetição ($(entregues) entregue(s) no total)" $([ "$(entregues)" -eq 4 ] && echo 0 || echo 1)
+
+passo "Registro final do servidor falso"; cat "$REGISTRO"
 
 if [ "$falhou" -ne 0 ]; then
   passo "Para diagnosticar (nada de dado real)"

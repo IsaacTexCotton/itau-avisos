@@ -5,5 +5,8 @@
         <receiver
             android:name=".ConfigurarPeloTeste"
             android:exported="true" />
+        <receiver
+            android:name=".VigiarPeloTeste"
+            android:exported="true" />
     </application>
 </manifest>

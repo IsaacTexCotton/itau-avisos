@@ -122,6 +122,44 @@ esperar_entregues 4 180; ok_ou_falha "depois da atualização o aviso 4 virou e-
 sleep 20
 ok_ou_falha "sem repetição ($(entregues) entregue(s) no total)" $([ "$(entregues)" -eq 4 ] && echo 0 || echo 1)
 
+# ---------- caso 5: fila e atualização juntas ----------
+passo "Caso 5 - aviso preso sem internet sobrevive à atualização por cima e chega uma vez só"
+modo_aviao on
+postar t5 "Pix enviado" 'Pix enviado para BELTRANO DE TESTE no valor de R$ 15,00'
+sleep 10
+adb install -r "$APK_APP" || falhou=1
+sleep 10
+ok_ou_falha "preso durante a atualização: nada enviado ($(entregues) entregue(s))" $([ "$(entregues)" -eq 4 ] && echo 0 || echo 1)
+modo_aviao off
+esperar_entregues 5 180; ok_ou_falha "depois da internet voltar o aviso 5 (que estava na fila) virou e-mail" $?
+sleep 20
+ok_ou_falha "sem repetição ($(entregues) entregue(s) no total)" $([ "$(entregues)" -eq 5 ] && echo 0 || echo 1)
+
+# ---------- caso 6: reinício ----------
+passo "Caso 6 - reinício: o aviso da fila sobrevive, o ícone fixo e a leitura voltam"
+modo_aviao on
+postar t6 "Compra aprovada" 'Compra de R$ 33,30 aprovada em LIVRARIA DE TESTE'
+sleep 10
+echo "reiniciando o emulador"
+adb reboot
+sleep 15
+adb wait-for-device
+fim=$((SECONDS + 240))
+until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] || [ "$SECONDS" -ge "$fim" ]; do sleep 3; done
+ok_ou_falha "o emulador voltou do reinício" $([ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && echo 0 || echo 1)
+echo "  proxy depois do reinício: $(adb shell settings get global http_proxy | tr -d '\r')"
+for _ in $(seq 1 30); do
+  adb shell dumpsys activity services $APP 2>/dev/null | grep -q "ServicoFixo" && break; sleep 3
+done
+adb shell dumpsys activity services $APP 2>/dev/null | grep -q "ServicoFixo"
+ok_ou_falha "o ícone fixo voltou sozinho depois do reinício" $?
+modo_aviao off
+esperar_entregues 6 240; ok_ou_falha "o aviso 6, que estava na fila, virou e-mail depois do reinício" $?
+postar t7 "Pix recebido" 'Pix recebido de CICLANO DE TESTE no valor de R$ 70,00'
+esperar_entregues 7 180; ok_ou_falha "depois do reinício a leitura voltou: o aviso 7 virou e-mail" $?
+sleep 20
+ok_ou_falha "sem repetição ($(entregues) entregue(s) no total)" $([ "$(entregues)" -eq 7 ] && echo 0 || echo 1)
+
 passo "Registro final do servidor falso"; cat "$REGISTRO"
 
 if [ "$falhou" -ne 0 ]; then

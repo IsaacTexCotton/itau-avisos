@@ -4,6 +4,10 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Adicionado (tarefa 3.6, etapa 4: reinício e fila durante a atualização, no emulador)
+- Dois casos novos no roteiro do emulador: aviso preso no modo avião durante a atualização por cima, e aviso
+  preso durante um reinício do emulador, com a volta do ícone fixo e da leitura.
+
 ### Adicionado (tarefa 3.6, etapa 3: mais casos no emulador)
 - O roteiro do emulador agora também testa modo avião (nada sai sem internet; ao voltar, um único e-mail),
   acesso a notificações retirado e devolvido (e-mail de alerta; depois volta a ler) e atualização por cima

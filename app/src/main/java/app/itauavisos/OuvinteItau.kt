@@ -67,7 +67,13 @@ class OuvinteItau : NotificationListenerService() {
             textoExpandido = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
             horaPostagemMs = sbn.postTime.takeIf { it > 0 },
         )
-        val aviso = montador.montar(lida) ?: return false
+        val avaliacao = montador.avaliar(lida)
+        if (avaliacao.motivo == MontadorDeAviso.Resultado.BARRADO_SEGURANCA) {
+            // Aviso de segurança: não é gravado; só soma o contador.
+            Caderno.anotarDescartadoSeguranca(this)
+            return false
+        }
+        val aviso = avaliacao.aviso ?: return false
         return Caderno.guardar(this, aviso)
     }
 

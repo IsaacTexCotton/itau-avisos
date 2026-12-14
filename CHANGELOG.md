@@ -4,6 +4,24 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Decisões (revisão de lógica, dezembro de 2026)
+- D1: avisos de segurança são barrados por LISTA DE BLOQUEIO. O que não está na lista passa, para que um tipo
+  novo de transação nunca se perca.
+- D2: se o script receber um aviso de segurança, cria o e-mail normalmente, mas com título e texto trocados por
+  "[aviso de segurança omitido]" (contrato não muda, sequência sem buraco). É exceção registrada à regra "o
+  texto do aviso não muda". (Entra na tarefa A2.)
+- D3: o final do cartão vira um apelido fixo gerado no celular ("final #a3f9"): 4 caracteres hex de um
+  HMAC-SHA256 do final, com segredo aleatório guardado só no Android Keystore. (Entra na tarefa F.)
+- D4: alerta "sem avisos do Itaú" depois de 72 horas sem nenhum aviso criado. (Entra na tarefa D2/E1.)
+
+### Adicionado (A1, aplicação da D1 no celular)
+- Filtro de segurança no celular (`FiltroSeguranca`, em `core`): avisos com código, token, senha,
+  verificação, "novo acesso", autorize/autorizar, confirmar identidade, número de 4 a 8 dígitos junto de um
+  pedido (use, digite, informe, confirme...) ou telefone não são guardados. Roda antes da máscara e da
+  gravação. Compras comuns passam, inclusive "autorizada" e "código de barras" de boleto.
+- O registro guarda só um contador, `descartados_seguranca`; o texto barrado não é gravado em lugar nenhum.
+- `exemplos/seguranca.tsv`: frases inventadas (entra ou barra), usadas pelo teste do app e, na A2, pelo script.
+
 ### Corrigido (revisão da tela de diagnóstico, 11/12/2026, app 0.3.10; cada achado provado contra 0.3.9)
 - Com a leitura solta (a Xiaomi encerrou o app) e o vigia ainda sem perceber, a tela dizia "Tudo certo".
   Agora isso aparece como problema.

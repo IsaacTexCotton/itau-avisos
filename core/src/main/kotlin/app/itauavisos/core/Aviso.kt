@@ -26,20 +26,32 @@ data class NotificacaoLida(
 
 class MontadorDeAviso(private val filtro: FiltroItau = FiltroItau()) {
 
-    /** Devolve o aviso pronto, ou null se a notificação não é um aviso do Itaú. */
-    fun montar(n: NotificacaoLida): Aviso? {
+    enum class Resultado { AVISO, IGNORADO, BARRADO_SEGURANCA }
+
+    /** O que aconteceu com a notificação: o aviso pronto, ou o motivo de não ter virado aviso. */
+    class Avaliacao(val motivo: Resultado, val aviso: Aviso? = null)
+
+    /** Devolve o aviso pronto, ou null se a notificação não é um aviso do Itaú (ou é de segurança). */
+    fun montar(n: NotificacaoLida): Aviso? = avaliar(n).aviso
+
+    fun avaliar(n: NotificacaoLida): Avaliacao {
         val texto = TextoAviso.escolher(n.textoCurto, n.textoExpandido)
-        if (!filtro.deveCapturar(n.pacote, n.ehResumoDeGrupo, n.titulo, texto)) return null
+        if (!filtro.deveCapturar(n.pacote, n.ehResumoDeGrupo, n.titulo, texto)) return Avaliacao(Resultado.IGNORADO)
+        // Antes de mascarar e de gravar: um aviso de segurança não deixa rastro além de um contador.
+        if (FiltroSeguranca.ehAvisoDeSeguranca(n.titulo, texto)) return Avaliacao(Resultado.BARRADO_SEGURANCA)
         val titulo = MascaraCartao.mascarar(n.titulo?.trim().orEmpty())
         val textoMascarado = MascaraCartao.mascarar(texto)
         val horaItau = escolherHora(n)
-        return Aviso(
-            id = IdAviso.calcular(n.chave, horaItau, n.horaChegadaMs, titulo, textoMascarado),
-            origem = n.pacote,
-            horaItauMs = horaItau,
-            horaChegadaMs = n.horaChegadaMs,
-            titulo = titulo,
-            texto = textoMascarado,
+        return Avaliacao(
+            Resultado.AVISO,
+            Aviso(
+                id = IdAviso.calcular(n.chave, horaItau, n.horaChegadaMs, titulo, textoMascarado),
+                origem = n.pacote,
+                horaItauMs = horaItau,
+                horaChegadaMs = n.horaChegadaMs,
+                titulo = titulo,
+                texto = textoMascarado,
+            ),
         )
     }
 

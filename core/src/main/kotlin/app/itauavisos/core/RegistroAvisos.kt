@@ -32,6 +32,10 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
 
     var proximaSequencia: Long = 1
         private set
+
+    /** Quantos avisos de segurança foram barrados no celular (só o número; o texto nunca é guardado). */
+    var descartadosSeguranca: Int = 0
+        private set
     var ultimaConexaoMs: Long = 0
         private set
     var vigia = SituacaoVigia()
@@ -104,6 +108,8 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         aparar()
         return true
     }
+
+    fun anotarDescartadoSeguranca() { if (descartadosSeguranca < Int.MAX_VALUE) descartadosSeguranca++ }
 
     fun anotarTentativa(agoraMs: Long) { ultimaTentativaMs = agoraMs }
 
@@ -260,6 +266,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         appendLine("formato\t2")
         appendLine("sequencia\t$proximaSequencia")
         appendLine("conexao\t$ultimaConexaoMs")
+        appendLine("contadores\t$descartadosSeguranca")
         vigia.let {
             appendLine(
                 listOf("vigia", it.ultimaMs, it.faltasSeguidas, it.religamentos, it.ultimoReligamentoMs, it.ultimaQuedaMs, it.iconeRecusadoMs)
@@ -327,6 +334,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
                     when (c[0]) {
                         "sequencia" -> seqGravada = c[1].toLong()
                         "conexao" -> r.ultimaConexaoMs = c[1].toLong()
+                        "contadores" -> r.descartadosSeguranca = c[1].toInt().coerceAtLeast(0)
                         "vigia" -> r.vigia = SituacaoVigia(
                             c[1].toLong(), c[2].toInt(), c[3].toInt(), c[4].toLong(), c[5].toLong(), c[6].toLong(),
                         )

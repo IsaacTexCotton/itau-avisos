@@ -23,4 +23,9 @@ include(":core")
 val temSdkAndroid = System.getenv("ANDROID_HOME") != null ||
     System.getenv("ANDROID_SDK_ROOT") != null ||
     file("local.properties").exists()
-if (temSdkAndroid) include(":app")
+if (temSdkAndroid) {
+    include(":app")
+    // App de teste com o pacote do Itaú, só para o emulador (nunca vai para o celular do Isaac).
+    include(":avisos-falsos")
+    project(":avisos-falsos").projectDir = file("emulador/avisos-falsos")
+}

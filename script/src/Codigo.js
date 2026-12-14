@@ -5,6 +5,8 @@
  * Propriedades do script:
  *   CHAVE           chave secreta do app (gerada por gerarChave)
  *   ULTIMO_CONTATO  ms do último envio recebido do celular
+ *   ULTIMO_AVISO    ms do último aviso que virou e-mail (no primeiro contato, a hora dele, para contar as 72 horas do alerta sem_avisos)
+ *   CONTADORES_RESUMO contadores do celular vistos no último resumo diário (JSON), para o resumo mostrar só o que mudou no dia
  *   ALERTA_SILENCIO ms do último alerta de silêncio criado
  *   SITUACAO        último envio do celular: hora, versão do app, pendentes e situação (JSON)
  *   PERIODO         avisos entregues desde o último resumo: início, quantos e as sequências (JSON)
@@ -17,7 +19,7 @@
  */
 
 var NOME_MARCADOR = 'Itaú/Avisos';
-var VERSAO_SCRIPT = '0.3.1';
+var VERSAO_SCRIPT = '0.4.0';
 
 function doGet() {
   return ContentService.createTextOutput('');
@@ -45,28 +47,34 @@ function doPost(e) {
     var horaEntrega = new Date(agora).toISOString();
     var criados = [];
 
-    for (var i = 0; i < corpo.avisos.length; i++) {
-      var aviso = corpo.avisos[i];
-      var k = chaveCurta(aviso.id);
-      if (ids[k]) {
-        resultados.push({ id: aviso.id, situacao: 'ja_existia', gmail_id: ids[k][0] });
-        continue;
-      }
-      var email = montarEmailAviso(aviso, horaEntrega, corpo.pendentes_no_celular);
-      var gmailId;
-      try {
-        gmailId = inserirComMarcador(endereco, email, agora);
-      } catch (err) {
+    try {
+      for (var i = 0; i < corpo.avisos.length; i++) {
+        var aviso = corpo.avisos[i];
+        var k = chaveCurta(aviso.id);
+        if (ids[k]) {
+          resultados.push({ id: aviso.id, situacao: 'ja_existia', gmail_id: ids[k][0] });
+          continue;
+        }
+        var email = montarEmailAviso(aviso, horaEntrega, corpo.pendentes_no_celular);
+        var gmailId = inserirComMarcador(endereco, email, agora);
+        ids[k] = [gmailId, Math.floor(agora / 60000)];
+        resultados.push({ id: aviso.id, situacao: 'criado', gmail_id: gmailId });
+        criados.push(aviso);
+        // O ID vai para as Propriedades logo depois do e-mail, não só no fim do laço: se o script morrer
+        // aqui, o reenvio acha o ID e não cria o e-mail de novo.
         gravarIds(props, ids, agora);
-        anotarPeriodo(props, criados, agora);
-        return responder({ ok: false, erro: 'falha_gmail', resultados: resultados });
       }
-      ids[k] = [gmailId, Math.floor(agora / 60000)];
-      resultados.push({ id: aviso.id, situacao: 'criado', gmail_id: gmailId });
-      criados.push(aviso);
+    } catch (err) {
+      // Qualquer exceção no laço (Gmail ou não): guarda o que já foi criado e devolve os resultados, para
+      // o app marcar esses como entregues e reenviar só o resto.
+      try { gravarIds(props, ids, agora); } catch (e1) { /* o ID de cada e-mail já foi gravado ao criá-lo */ }
+      try { anotarPeriodo(props, criados, agora); } catch (e2) { /* o resumo do dia pode ficar sem estes avisos */ }
+      try { anotarUltimoAviso(props, criados, agora); } catch (e3) { /* só atrasa o alerta sem_avisos */ }
+      return responder({ ok: false, erro: 'falha_gmail', resultados: resultados });
     }
     gravarIds(props, ids, agora);
     anotarPeriodo(props, criados, agora);
+    anotarUltimoAviso(props, criados, agora);
     cuidarDosAlertas(props, endereco, corpo, criados, agora);
     return responder({ ok: true, versao_script: VERSAO_SCRIPT, resultados: resultados });
   } finally {
@@ -87,6 +95,11 @@ function anotarPeriodo(props, criados, agora) {
   props.setProperty('PERIODO', JSON.stringify(somarEntregues(lerJson(props, 'PERIODO'), seqs, agora)));
 }
 
+/** Hora do último aviso que virou e-mail. Sem nenhum registro ainda, começa a contar no primeiro contato. */
+function anotarUltimoAviso(props, criados, agora) {
+  if (criados.length > 0 || !props.getProperty('ULTIMO_AVISO')) props.setProperty('ULTIMO_AVISO', String(agora));
+}
+
 /**
  * Guarda a situação deste envio e cria os e-mails de alerta, na caixa de entrada. Um alerta que o Gmail
  * recusar fica guardado e é tentado de novo no envio seguinte; a entrega dos avisos não depende dele.
@@ -95,7 +108,7 @@ function cuidarDosAlertas(props, endereco, corpo, criados, agora) {
   var anterior = lerJson(props, 'SITUACAO');
   var atual = registrarSituacao(corpo, agora);
   var ultimos = lerJson(props, 'ALERTAS') || {};
-  var novos = decidirAlertas(anterior, atual, chegaramAtrasados(criados, agora), ultimos, agora);
+  var novos = decidirAlertas(anterior, atual, chegaramAtrasados(criados, agora), ultimos, agora, Number(props.getProperty('ULTIMO_AVISO')) || 0);
   var alertas = juntarAlertas(novos, lerJson(props, 'ALERTAS_FALHOS'), ultimos, agora);
   var falhos = [];
   alertas.forEach(function (a) {
@@ -197,22 +210,30 @@ function enviarResumo() {
     var props = PropertiesService.getScriptProperties();
     var agora = Date.now();
     if (props.getProperty('RESUMO_DIA') === diaBrasil(agora)) return;
-    var email = montarEmailResumo(lerJson(props, 'PERIODO'), lerJson(props, 'SITUACAO'), agora, VERSAO_SCRIPT);
+    var registro = lerJson(props, 'SITUACAO');
+    var email = montarEmailResumo(lerJson(props, 'PERIODO'), registro, agora, VERSAO_SCRIPT, lerJson(props, 'CONTADORES_RESUMO'));
     inserirComMarcador(Session.getEffectiveUser().getEmail(), email, agora);
     props.setProperty('RESUMO_DIA', diaBrasil(agora));
+    var contadores = contadoresDe(registro && registro.situacao);
+    if (contadores) props.setProperty('CONTADORES_RESUMO', JSON.stringify(contadores));
     props.setProperty('PERIODO', JSON.stringify(somarEntregues(null, [], agora)));
   } finally {
     trava.releaseLock();
   }
 }
 
-/** Rode uma vez no editor: cria a chave e mostra no registro de execução. */
+/**
+ * Rode uma vez no editor: cria a chave e a grava nas Propriedades do script. O registro de execuções mostra só os
+ * 4 últimos caracteres, para conferir; a chave inteira nunca vai para o registro (ele fica guardado no Google).
+ * Para copiar a chave: Configurações do projeto → Propriedades do script → CHAVE.
+ */
 function gerarChave() {
   var bytes = [];
   for (var i = 0; i < 4; i++) bytes.push(Utilities.getUuid().replace(/-/g, ''));
   var chave = bytes.join('');
   PropertiesService.getScriptProperties().setProperty('CHAVE', chave);
-  Logger.log('Chave do app (copie para a tela de configuração do app): ' + chave);
+  var final4 = chave.slice(-4);
+  Logger.log('Gravada nas Propriedades do script. Últimos 4 caracteres: ' + final4);
 }
 
 /** Rode uma vez no editor (de novo a cada versão): instala o gatilho de silêncio e o do resumo das 23h. */

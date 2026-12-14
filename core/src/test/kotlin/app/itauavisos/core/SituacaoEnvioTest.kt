@@ -4,11 +4,11 @@ import app.itauavisos.core.Apoio.aviso
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** Situação do celular que vai em cada envio (formato_envio 2), para o resumo diário e os alertas do script. */
+/** Situação do celular que vai em cada envio (formato_envio 3: a do formato 2 mais os contadores), para o resumo diário e os alertas do script. */
 class SituacaoEnvioTest {
     private fun situacao(pedido: String) = (Json.ler(pedido) as Map<*, *>)["situacao"] as Map<*, *>
 
-    @Test fun `pedido vai no formato 2 com a situacao do celular`() {
+    @Test fun `pedido vai no formato 3 com a situacao do celular`() {
         val s = SituacaoEnvio(
             acessoNotificacoes = false,
             bateriaLiberada = true,
@@ -17,7 +17,7 @@ class SituacaoEnvioTest {
             maisAntigoEsperandoMs = Apoio.HORA + 1000,
         )
         val p = ContratoEnvio.montarPedido(Apoio.CHAVE, "0.3.7", 0, emptyList(), s)
-        assertEquals(2.0, (Json.ler(p) as Map<*, *>)["formato_envio"])
+        assertEquals(3.0, (Json.ler(p) as Map<*, *>)["formato_envio"])
         val m = situacao(p)
         assertEquals(false, m["acesso_notificacoes"])
         assertEquals(true, m["bateria_liberada"])
@@ -70,5 +70,54 @@ class SituacaoEnvioTest {
         assertEquals("sem_permissao", primeiro["autoteste"])
         assertEquals(Horas.isoBrasil(Apoio.HORA + 51_000L), primeiro["mais_antigo_esperando"])
         assertEquals("", (script.pedidos[1]["situacao"] as Map<*, *>)["mais_antigo_esperando"])
+    }
+
+    @Test fun `os cinco contadores vao na situacao, zerados por padrao`() {
+        val zero = situacao(ContratoEnvio.montarPedido(Apoio.CHAVE, "0.4.0", 0, emptyList(), SituacaoEnvio()))
+        for (k in CONTADORES) assertEquals(0.0, zero[k], k)
+        val s = SituacaoEnvio(descartadosSeguranca = 3, valorAlterado = 1, remascarados = 2, retidos = 5, repetidosIgnorados = 4)
+        val m = situacao(ContratoEnvio.montarPedido(Apoio.CHAVE, "0.4.0", 0, emptyList(), s))
+        assertEquals(3.0, m["descartados_seguranca"])
+        assertEquals(1.0, m["valor_alterado"])
+        assertEquals(2.0, m["remascarados"])
+        assertEquals(5.0, m["retidos"])
+        assertEquals(4.0, m["repetidos_ignorados"])
+    }
+
+    @Test fun `o entregador manda os contadores do registro`() {
+        val g = RegistroNaMemoria().apply {
+            mudar { r ->
+                r.anotarDescartadoSeguranca(); r.anotarDescartadoSeguranca()
+                r.guardar(aviso(1), valorAlterado = true)
+                r.guardar(aviso(2).copy(origem = ""))
+            }
+        }
+        val script = ScriptFalso()
+        Entregador(script, "0.4.0").enviar(g, Apoio.CHAVE)
+        val m = script.pedidos.single()["situacao"] as Map<*, *>
+        assertEquals(2.0, m["descartados_seguranca"])
+        assertEquals(1.0, m["valor_alterado"])
+        assertEquals(1.0, m["retidos"])
+        assertEquals(0.0, m["repetidos_ignorados"])
+    }
+
+    @Test fun `repetido ao vivo com outra hora de postagem soma, releitura e mesma hora nao`() {
+        fun a(post: Long) = aviso(1).copy(horaPostagemMs = post)
+        val r = RegistroAvisos()
+        assertEquals(true, r.guardar(a(1_000), aoVivo = true))
+        assertEquals(false, r.guardar(a(1_000), aoVivo = true))   // mesma postagem: é o mesmo evento
+        assertEquals(0, r.repetidosIgnorados)
+        assertEquals(false, r.guardar(a(9_000), aoVivo = false))  // releitura da barra: não conta
+        assertEquals(0, r.repetidosIgnorados)
+        assertEquals(false, r.guardar(a(9_000), aoVivo = true))   // ao vivo, outra postagem: conta
+        assertEquals(1, r.repetidosIgnorados)
+        assertEquals(1, RegistroAvisos.deTexto(r.paraTexto()).repetidosIgnorados)
+        // A hora de postagem guardada sobrevive à gravação.
+        assertEquals(1_000L, RegistroAvisos.deTexto(r.paraTexto()).item(Apoio.id(1))?.aviso?.horaPostagemMs)
+        assertEquals(1, r.itensFila.size)
+    }
+
+    private companion object {
+        val CONTADORES = listOf("descartados_seguranca", "valor_alterado", "remascarados", "retidos", "repetidos_ignorados")
     }
 }

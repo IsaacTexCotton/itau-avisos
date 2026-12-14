@@ -4,6 +4,153 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Corrigido (junção da revisão com os testes no emulador)
+- `ProtecaoTest` não compilava: dentro do teste, `app.itauavisos.core...` era lido como a variável `app`. Agora as classes são importadas.
+- A mensagem de uso do `emulador/servidor-falso.js` citava a palavra da chave e fazia a checagem de segredos falhar à toa. A mensagem mudou; a checagem continua igual.
+
+### Decisões (revisão de lógica, dezembro de 2026)
+- D1: avisos de segurança são barrados por LISTA DE BLOQUEIO. O que não está na lista passa, para que um tipo
+  novo de transação nunca se perca.
+- D2: se o script receber um aviso de segurança, cria o e-mail normalmente, mas com título e texto trocados por
+  "[aviso de segurança omitido]" (contrato não muda, sequência sem buraco). É exceção registrada à regra "o
+  texto do aviso não muda". (Entra na tarefa A2.)
+- D3: o final do cartão vira um apelido fixo gerado no celular ("final #a3f9"): 4 caracteres hex de um
+  HMAC-SHA256 do final, com segredo aleatório guardado só no Android Keystore. (Entra na tarefa F.)
+- D4: alerta "sem avisos do Itaú" depois de 72 horas sem nenhum aviso criado. (Entra na tarefa D2/E1.)
+
+### Adicionado (A1, aplicação da D1 no celular)
+- Filtro de segurança no celular (`FiltroSeguranca`, em `core`): avisos com código, token, senha,
+  verificação, "novo acesso", autorize/autorizar, confirmar identidade, número de 4 a 8 dígitos junto de um
+  pedido (use, digite, informe, confirme...) ou telefone não são guardados. Roda antes da máscara e da
+  gravação. Compras comuns passam, inclusive "autorizada" e "código de barras" de boleto.
+- O registro guarda só um contador, `descartados_seguranca`; o texto barrado não é gravado em lugar nenhum.
+- `exemplos/seguranca.tsv`: frases inventadas (entra ou barra), usadas pelo teste do app e, na A2, pelo script.
+
+### Adicionado (F, apelido do cartão: aplicação da D3; app 0.4.1)
+- O final de 4 dígitos do cartão agora vira um apelido fixo, `#xxxx` (4 caracteres hexadecimais de um HMAC-SHA256 do
+  final), com um segredo aleatório que nasce e fica só no Android Keystore. Nenhum dígito do cartão sai do celular. O mesmo
+  cartão dá sempre o mesmo apelido, então o Claude casa compra e estorno. Sem o segredo (Keystore falhou), o final continua
+  virando `****`. O número de cartão inteiro continua `****`.
+- O ID do aviso continua sendo calculado com `****` (sem o apelido), para não mudar com a versão do app nem com o segredo:
+  assim a releitura da barra depois de atualizar não cria e-mail repetido.
+- Avisos já guardados são mascarados de novo ao carregar com o apelido, se tiverem dígitos de cartão (B2).
+- O script aceita `#xxxx` e não o mascara de novo (testado com `exemplos/mascara.tsv`, que ganhou uma terceira coluna com o
+  resultado com o segredo fixo de teste). O formato do e-mail continua 1: só muda o conteúdo do texto.
+- O apelido muda se o app for desinstalado (o segredo vai junto).
+
+### Alterado (D2 + E1 + E2 + E3: contrato do envio versão 3, app 0.4.0 e script 0.4.0)
+- Decisão: `formato_envio` 3 = o 2 mais cinco contadores dentro de `situacao`: `descartados_seguranca`, `valor_alterado`,
+  `remascarados`, `retidos`, `repetidos_ignorados` (docs/contrato.md; `exemplos/pedido-app.json` testado nos dois lados).
+  O script 0.4.0 aceita os formatos 1, 2 e 3. O formato do e-mail do aviso (formato 1) não muda.
+  Ordem de instalação: publique o script antes do app.
+- `repetidos_ignorados`: um aviso com ID já guardado que chega AO VIVO (não na releitura da barra) com hora de postagem
+  diferente da guardada. O celular passa a guardar a hora de postagem de cada aviso (não vai no envio).
+- E1 (D4): o script guarda a hora do último aviso criado (`ULTIMO_AVISO`; sem nenhum, a do primeiro contato) e cria o
+  alerta `sem_avisos` depois de 72 horas, no máximo um a cada 24 horas.
+- E2: o `[ITAU-RESUMO]` mostra os cinco contadores. Os quatro que somam aparecem como o que mudou desde o resumo anterior;
+  `retidos` é o de agora. Qualquer um acima de zero entra em "Para olhar".
+- E3: o celular mostra uma notificação local no canal "alertas" quando o script fica mais de 24 horas sem responder (ou,
+  se nunca respondeu, quando há aviso esperando há mais de 24 horas), no máximo uma por dia, e a tira quando o script volta.
+  O diagnóstico mostra os contadores e a hora do último desses alertas.
+
+### Corrigido (D1, script 0.3.4)
+- O script só gravava os IDs depois do laço. Se ele morresse entre criar um e-mail e gravar o ID (erro que não
+  fosse do Gmail), o reenvio criava e-mail repetido. Agora o ID é gravado logo depois de cada e-mail criado, e
+  qualquer exceção no laço salva os IDs já criados e responde `falha_gmail` com os resultados (o contrato não
+  muda). Testes com Gmail falso: falha no meio do lote e ID gravado antes do aviso seguinte.
+
+### Corrigido (C3, gravar fora da thread principal)
+- A gravação do arquivo (com fsync) rodava na thread principal a cada notificação. Agora o `OuvinteItau` copia o
+  que importa da notificação na hora e entrega a gravação a um executor de uma thread só, que mantém a ordem de
+  chegada (a sequência continua sem buraco). Uma falha numa gravação não derruba o app nem as seguintes: fica só
+  o código do erro. Ao encerrar o serviço, o que já está na fila termina de gravar.
+- O pedido de envio e a conferência dos pendentes da releitura também saem da thread principal.
+
+### Adicionado (C1, formato das notificações do Itaú, sem conteúdo)
+- Para cada notificação do pacote do Itaú (inclusive resumos de grupo e avisos barrados pela segurança), o
+  diagnóstico guarda só o jeito dela: estilo (BigTextStyle, InboxStyle...), os NOMES das chaves de extras, se é
+  resumo de grupo e o id do canal. Nunca título, texto ou valores. Nomes passam por limpeza (só letras, números e
+  `._:-`, até 60 caracteres). Até 30 formatos diferentes, cada um com quantas vezes foi lido e primeira/última vez.
+- O relatório do diagnóstico ganha linhas `formato_notificacao: template=...; extras=...; resumo=...; canal=...`.
+- Depois de 1 a 2 semanas de uso, o Isaac manda o relatório; a C2 (ler `EXTRA_TEXT_LINES` etc.) depende dele.
+
+### Corrigido (B3, item ruim não trava a fila)
+- Um pendente que não pode sair (dado sensível que a máscara não resolveu, ID ou hora inválidos, origem vazia)
+  fazia o envio falhar e travava todos os seguintes. Agora ele ganha a nova situação RETIDO, com um motivo
+  curto (`dado_sensivel`, `id_invalido`, `origem_vazia`, `sequencia_invalida`, `hora_invalida`), sai do lote e
+  a fila segue. Retido nunca é apagado (nem pela limpeza) e fica gravado no arquivo.
+- O diagnóstico mostra o número de retidos e os motivos (só códigos, nunca texto) e lista os retidos como
+  problema. O contador `retidos` entra no contrato do envio na tarefa D2.
+
+### Corrigido (B2, remascarar em vez de descartar)
+- Ao carregar o arquivo, um aviso gravado com texto que a máscara de hoje esconderia era DESCARTADO em silêncio,
+  inclusive pendente (contra "pendentes nunca são apagados"). Agora título e texto são mascarados de novo, e o
+  item fica como estava (ID, sequência, situação). O registro soma o contador `remascarados` (vai para o contrato
+  na tarefa D2).
+
+### Corrigido (B1, máscara não toca em dinheiro; app e script)
+- "Débito na conta 1.234,56" virava "conta ****,56" e "cartão 1500,00" virava "cartão ****,00": agência/conta e
+  final do cartão não casam mais quando o número vem seguido de ",dd" ou ".ddd".
+- "em 10 12 2026 14 32 05 99" virava "em ****": número com ESPAÇO só é cartão em grupos de cartão (4-4-4-4, com 1 a 3
+  dígitos no fim, ou 4-6-4 e 4-6-5). Com ponto ou hífen continua valendo como antes. Cartão "dddd dddd dddd dddd"
+  continua mascarado.
+- Nova trava nos dois lados: a lista de valores "R$ ..." do texto tem de ser igual antes e depois da máscara
+  (testado sobre todos os exemplos de `exemplos/mascara.tsv`, que ganhou os casos acima e o boleto). No app, se
+  mudar, a máscara vale e o registro soma o contador `valor_alterado` (só para aviso novo). O contador entra no
+  contrato do envio na tarefa D2.
+
+### Corrigido (A4, script 0.3.3)
+- `gerarChave` escrevia a chave inteira no registro de execuções do Google. Agora só grava nas Propriedades do
+  script e mostra os 4 últimos caracteres. O README diz como copiar a chave, gerar uma nova e apagar as
+  execuções antigas.
+- `ferramentas/checagens.js` passa a recusar `Logger.log`/`console.log` com "chave" na mesma linha.
+
+### Adicionado (A3, app 0.3.11)
+- Ao carregar a lista, os avisos já ENTREGUES que o filtro de segurança barraria saem do celular. O começo do ID
+  fica lembrado, para a releitura da barra não trazê-los de volta. Pendentes nunca são apagados (seguem a B2).
+- `docs/apagar-emails-antigos.md`: passo a passo para apagar à mão, no Gmail, os e-mails antigos com código ou
+  token. O Claude não lê esses e-mails.
+
+### Adicionado (A2, aplicação da D2 no script, versão 0.3.2)
+- Segunda trava no script: `Regras.js` aplica a mesma regra de segurança (mesmos exemplos de
+  `exemplos/seguranca.tsv`). Se o aviso for de segurança, o e-mail e o json saem com título e texto
+  "[aviso de segurança omitido]". O e-mail é criado normalmente, com id e sequência, sem buraco. O contrato
+  do envio e o formato do e-mail (formato 1) não mudam.
+
+### Adicionado (tarefa 3.6, etapa 5: autoteste e golpes estilo HyperOS no emulador)
+- Casos novos: autoteste (sem acesso e passou, conferidos no envio seguinte), app encerrado à força (abrir o app
+  recupera o aviso) e segundo plano restrito (appops, standby restrito e doze; o aviso espera e chega depois).
+  A variante `emulador` ganhou um receptor que roda o autoteste pelo mesmo código do botão.
+
+### Corrigido
+- Emulador: o modo avião agora espera a rede cair (e voltar) de verdade, em vez de um tempo fixo; numa rodada o
+  aviso saiu antes de a rede cair e o teste falhou à toa.
+
+### Adicionado (tarefa 3.6, etapa 4: reinício e fila durante a atualização, no emulador)
+- Dois casos novos no roteiro do emulador: aviso preso no modo avião durante a atualização por cima, e aviso
+  preso durante um reinício do emulador, com a volta do ícone fixo e da leitura.
+
+### Adicionado (tarefa 3.6, etapa 3: mais casos no emulador)
+- O roteiro do emulador agora também testa modo avião (nada sai sem internet; ao voltar, um único e-mail),
+  acesso a notificações retirado e devolvido (e-mail de alerta; depois volta a ler) e atualização por cima
+  (a configuração e a leitura continuam). A variante `emulador` ganhou um receptor que faz a conferência do
+  vigia na hora, pelo mesmo código; `app/src/main` não mudou.
+
+### Adicionado (tarefa 3.6, etapa 2: aviso lido de verdade no emulador)
+- Variante `emulador` do app (`app/src/emulador/`), só para o GitHub Actions: confia num certificado de teste
+  apenas para `script.google.com` e aceita endereço e chave por `adb`. O APK `debug` que o Isaac instala
+  não muda. Nada em `app/src/main` mudou, nem a versão do app.
+- `emulador/avisos-falsos`: app de teste com o pacote `com.itau` que publica avisos inventados.
+- `emulador/servidor-falso.js`: roda o `Codigo.js` e o `Regras.js` verdadeiros com o Gmail imitado, responde
+  como o Google (POST, 302, GET) e leva `script.google.com` até ele por um proxy.
+- `ferramentas/emulador-leitura.sh`: caso "leitura real": o aviso é lido, enviado e vira um único e-mail.
+
+### Adicionado (tarefa 3.6, etapa 1)
+- GitHub Actions: job `emulador` (Android 14, API 34) que instala o APK de teste, abre o app e guarda o registro e uma foto da tela. O workflow também roda a cada envio nas branches `claude/**`.
+
+### Adicionado
+- `docs/roteiro-redmi.md`: passo a passo para publicar o script, instalar o app e testar no Redmi (tarefas 1.4, 1.5 e 3.5).
+
 ### Corrigido (revisão da tela de diagnóstico, 11/12/2026, app 0.3.10; cada achado provado contra 0.3.9)
 - Com a leitura solta (a Xiaomi encerrou o app) e o vigia ainda sem perceber, a tela dizia "Tudo certo".
   Agora isso aparece como problema.

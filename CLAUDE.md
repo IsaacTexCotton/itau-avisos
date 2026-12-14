@@ -22,7 +22,15 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
 - App completo: `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug` (testes com Robolectric) (precisa do SDK; roda no GitHub Actions).
 - Script: `cd script && npm test`.
 - Checagens: `node ferramentas/checagens.js`.
-Antes de dizer que uma tarefa está pronta, os quatro passam.
+- Emulador (quinto passo, só no GitHub): job `emulador` do `checagens.yml`, roda `ferramentas/emulador-leitura.sh`
+  num Android puro (AOSP) com 9 casos: leitura real, modo avião, acesso retirado e devolvido, atualização por cima,
+  fila durante a atualização, reinício, autoteste, force-stop e segundo plano restrito. Não cobre: HyperOS, o início
+  automático da Xiaomi, travar o app nem o app real do Itaú; isso é a tarefa 3.5, só no Redmi. Os casos de
+  force-stop e segundo plano restrito passaram sem o golpe impedir a entrega no Android puro: não provam recuperação.
+  Detalhes em `docs/proposta-emulador.md`.
+- A variante `emulador` do app (`app/src/emulador`) e o app de pacote `com.itau` (`emulador/avisos-falsos`) são só de
+  teste. O APK que o Isaac instala é o debug.
+Antes de dizer que uma tarefa está pronta, os quatro passam (e, se mexer no app, o emulador no GitHub fica verde).
 
 Versões: Gradle 9.9.4 (wrapper), plugin do Android 9.5.3 com o Kotlin embutido e Kotlin 2.5.0 (os dois
 no `build.gradle.kts` da raiz, juntos, para o core e o app usarem o mesmo Kotlin), Java 17, OkHttp 5.5.1

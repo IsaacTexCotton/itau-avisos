@@ -153,3 +153,41 @@ test('sinal de vida do app (lote vazio) é aceito e só registra o contato', () 
   assert.strictEqual(amb.inseridos.length, 0);
   assert.ok(Number(amb.props.ULTIMO_CONTATO) > 0);
 });
+
+test('D1 - exceção no meio do lote salva os IDs já criados e responde falha_gmail com os resultados', () => {
+  const amb = ambiente();
+  const a1 = avisoExemplo({ id: 'a'.repeat(64), sequencia: 1 });
+  const a2 = avisoExemplo({ id: 'b'.repeat(64), sequencia: 2 });
+  const a3 = avisoExemplo({ id: 'c'.repeat(64), sequencia: 3 });
+  // Falha que não é do Gmail, no meio do laço (o e-mail do segundo aviso não consegue ser montado).
+  const original = amb.ctx.montarEmailAviso;
+  amb.ctx.montarEmailAviso = (aviso, ...resto) => {
+    if (aviso.sequencia === 2) throw new Error('falha que não é do Gmail');
+    return original(aviso, ...resto);
+  };
+  const r1 = amb.post(envioExemplo({ avisos: [a1, a2, a3] }));
+  assert.strictEqual(r1.erro, 'falha_gmail');
+  assert.deepStrictEqual(r1.resultados.map((x) => x.situacao), ['criado']);
+  assert.strictEqual(amb.inseridos.length, 1);
+  // Reenvio com a falha resolvida: o primeiro não é criado de novo.
+  amb.ctx.montarEmailAviso = original;
+  const r2 = amb.post(envioExemplo({ avisos: [a1, a2, a3] }));
+  assert.deepStrictEqual(r2.resultados.map((x) => x.situacao), ['ja_existia', 'criado', 'criado']);
+  assert.strictEqual(amb.inseridos.length, 3);
+});
+
+test('D1 - o ID é gravado logo depois de cada e-mail criado, antes do próximo aviso', () => {
+  const amb = ambiente();
+  const original = amb.ctx.montarEmailAviso;
+  const idsNaHoraDoSegundo = [];
+  amb.ctx.montarEmailAviso = (aviso, ...resto) => {
+    if (aviso.sequencia === 2) {
+      for (const k of Object.keys(amb.props)) if (k.startsWith('IDS_')) idsNaHoraDoSegundo.push(amb.props[k]);
+    }
+    return original(aviso, ...resto);
+  };
+  const a1 = avisoExemplo({ id: 'a'.repeat(64), sequencia: 1 });
+  const a2 = avisoExemplo({ id: 'b'.repeat(64), sequencia: 2 });
+  assert.strictEqual(amb.post(envioExemplo({ avisos: [a1, a2] })).ok, true);
+  assert.ok(idsNaHoraDoSegundo.some((v) => v.includes('a'.repeat(32))), 'o ID do primeiro já estava gravado');
+});

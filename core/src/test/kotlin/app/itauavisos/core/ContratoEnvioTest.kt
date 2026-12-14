@@ -12,7 +12,7 @@ class ContratoEnvioTest {
 
     @Test fun `pedido segue o contrato`() {
         val p = Json.ler(ContratoEnvio.montarPedido(Apoio.CHAVE, "0.3.0", 7, itens(1))) as Map<*, *>
-        assertEquals(2.0, p["formato_envio"])
+        assertEquals(3.0, p["formato_envio"])
         assertEquals(Apoio.CHAVE, p["chave"])
         assertEquals("0.3.0", p["versao_app"])
         assertEquals(7.0, p["pendentes_no_celular"])
@@ -32,6 +32,7 @@ class ContratoEnvioTest {
         val situacao = SituacaoEnvio(
             versaoSistema = "OS1.0.11.0.UNQMIXM",
             autoteste = SituacaoAutoteste(ultimoResultado = Autoteste.Resultado.PASSOU, ultimoResultadoMs = Apoio.HORA, passou = 1),
+            descartadosSeguranca = 3, valorAlterado = 1, remascarados = 2, retidos = 1, repetidosIgnorados = 4,
         )
         assertEquals(exemplo, ContratoEnvio.montarPedido(Apoio.CHAVE, "0.3.0", 0, itens(1, 2), situacao))
     }

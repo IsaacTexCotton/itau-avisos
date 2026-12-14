@@ -2,7 +2,8 @@ package app.itauavisos.core
 
 import java.util.Base64
 
-enum class Situacao { PENDENTE, ENTREGUE }
+/** RETIDO: o item não pode sair do celular como está (motivo no [ItemFila.motivo]); nunca é apagado e não trava a fila. */
+enum class Situacao { PENDENTE, ENTREGUE, RETIDO }
 
 /** Um aviso na fila do celular, com a sua sequência e se já foi entregue ao script. */
 data class ItemFila(
@@ -11,6 +12,8 @@ data class ItemFila(
     val situacao: Situacao,
     val gmailId: String? = null,
     val entregueEmMs: Long = 0,
+    /** Só para RETIDO: código curto do motivo (nunca texto de aviso). */
+    val motivo: String = "",
 )
 
 /**
@@ -32,6 +35,27 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
 
     var proximaSequencia: Long = 1
         private set
+
+    /** Quantos avisos guardados tiveram um valor em reais mexido pela máscara (a máscara valeu). */
+    var valorAlterado: Int = 0
+        private set
+
+    private val vistos = LinkedHashMap<String, FormatoVisto>()
+
+    /** Formatos de notificação do Itaú já vistos (só o jeito, nunca o conteúdo). */
+    val formatos: List<FormatoVisto> get() = vistos.values.toList()
+
+    /** Quantas vezes um aviso com ID já guardado chegou AO VIVO com outra hora de postagem (um repetido que foi ignorado). */
+    var repetidosIgnorados: Int = 0
+        private set
+
+    /** Quantos avisos já guardados foram mascarados de novo ao carregar (a máscara de hoje pega mais que a de antes). */
+    var remascarados: Int = 0
+        private set
+
+    /** Quantos avisos de segurança foram barrados no celular (só o número; o texto nunca é guardado). */
+    var descartadosSeguranca: Int = 0
+        private set
     var ultimaConexaoMs: Long = 0
         private set
     var vigia = SituacaoVigia()
@@ -45,6 +69,10 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     var ultimoContatoMs: Long = 0
         private set
     var ultimaTentativaMs: Long = 0
+        private set
+
+    /** Última vez que o celular mostrou a notificação de "script sem resposta" (E3). */
+    var alertaLocalMs: Long = 0
         private set
     var versaoScript: String = ""
         private set
@@ -64,6 +92,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     val pacotesParecidos: Set<String> get() = parecidos
     val totalPendentes: Int get() = itens.values.count { it.situacao == Situacao.PENDENTE }
     val totalEntregues: Int get() = itens.values.count { it.situacao == Situacao.ENTREGUE }
+    val totalRetidos: Int get() = itens.values.count { it.situacao == Situacao.RETIDO }
     val totalApagados: Int get() = apagados.size
 
     fun foiApagado(id: String): Boolean = apagados.containsKey(curto(id))
@@ -71,11 +100,20 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     fun item(id: String): ItemFila? = itens[id]
 
     /** Devolve true se o aviso era novo. Um aviso já entregue e apagado não volta. */
-    fun guardar(aviso: Aviso): Boolean {
+    fun guardar(aviso: Aviso, valorAlterado: Boolean = false, aoVivo: Boolean = false): Boolean {
         check(!MascaraCartao.temDadoSensivel(aviso.texto) && !MascaraCartao.temDadoSensivel(aviso.titulo)) {
             "aviso com dado sensível não pode ser guardado"
         }
-        if (itens.containsKey(aviso.id)) return false
+        val existente = itens[aviso.id]
+        if (existente != null) {
+            // Mesmo ID, ao vivo (não é releitura da barra) e com outra hora de postagem: o Itaú postou de novo um aviso
+            // igual. Pode ser um repetido de verdade ou duas ocorrências iguais; só se conta, para olhar com dados.
+            val antes = existente.aviso.horaPostagemMs
+            if (aoVivo && antes > 0 && aviso.horaPostagemMs > 0 && antes != aviso.horaPostagemMs && repetidosIgnorados < Int.MAX_VALUE) {
+                repetidosIgnorados++
+            }
+            return false
+        }
         val apagadoEm = apagados[curto(aviso.id)]
         if (apagadoEm != null) {
             // Ainda está na barra: a lembrança conta a partir de agora, para não vencer com ele à vista.
@@ -83,6 +121,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
             return false
         }
         itens[aviso.id] = ItemFila(aviso, proximaSequencia++, Situacao.PENDENTE)
+        if (valorAlterado && this.valorAlterado < Int.MAX_VALUE) this.valorAlterado++
         aparar()
         return true
     }
@@ -96,6 +135,14 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         itens.values.filter { it.situacao == Situacao.PENDENTE && it.aviso.id !in noLote }
             .minOfOrNull { it.aviso.horaChegadaMs } ?: 0L
 
+    /** Tira um pendente da fila de envio sem apagá-lo. Só vale para pendente. */
+    fun reter(id: String, motivo: String): Boolean {
+        val item = itens[id] ?: return false
+        if (item.situacao != Situacao.PENDENTE) return false
+        itens[id] = item.copy(situacao = Situacao.RETIDO, motivo = limparCodigo(motivo))
+        return true
+    }
+
     /** Marca como entregue. Só aceita um aviso que está na fila e um número de mensagem do Gmail não vazio. */
     fun marcarEntregue(id: String, gmailId: String, agoraMs: Long): Boolean {
         val item = itens[id] ?: return false
@@ -104,6 +151,17 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         aparar()
         return true
     }
+
+    fun anotarFormato(f: FormatoNotificacao, agoraMs: Long) {
+        val antes = vistos[f.assinatura]
+        if (antes == null && vistos.size >= LIMITE_FORMATOS) return
+        vistos[f.assinatura] = if (antes == null) FormatoVisto(f, 1, agoraMs, agoraMs)
+        else antes.copy(vezes = antes.vezes + 1, ultimaMs = agoraMs)
+    }
+
+    fun anotarDescartadoSeguranca() { if (descartadosSeguranca < Int.MAX_VALUE) descartadosSeguranca++ }
+
+    fun anotarAlertaLocal(agoraMs: Long) { alertaLocalMs = agoraMs }
 
     fun anotarTentativa(agoraMs: Long) { ultimaTentativaMs = agoraMs }
 
@@ -240,6 +298,22 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         return velhos.size
     }
 
+    /** Devolve o item com título e texto mascarados pela regra de hoje; soma [remascarados] se algo mudou. */
+    private var apelido: ApelidoDoFinal? = null
+
+    private fun remascarar(i: ItemFila): ItemFila {
+        val novo = remascararAviso(i.aviso)
+        return if (novo === i.aviso) i else i.copy(aviso = novo)
+    }
+
+    private fun remascararAviso(a: Aviso): Aviso {
+        val titulo = MascaraCartao.mascarar(a.titulo, apelido)
+        val texto = MascaraCartao.mascarar(a.texto, apelido)
+        if (titulo == a.titulo && texto == a.texto) return a
+        if (remascarados < Int.MAX_VALUE) remascarados++
+        return a.copy(titulo = titulo, texto = texto)
+    }
+
     private fun entregueEm(i: ItemFila) = if (i.entregueEmMs > 0) i.entregueEmMs else i.aviso.horaChegadaMs
 
     private fun apagar(i: ItemFila, agoraMs: Long) {
@@ -260,6 +334,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         appendLine("formato\t2")
         appendLine("sequencia\t$proximaSequencia")
         appendLine("conexao\t$ultimaConexaoMs")
+        appendLine("contadores\t$descartadosSeguranca\t$valorAlterado\t$remascarados\t$repetidosIgnorados")
         vigia.let {
             appendLine(
                 listOf("vigia", it.ultimaMs, it.faltasSeguidas, it.religamentos, it.ultimoReligamentoMs, it.ultimaQuedaMs, it.iconeRecusadoMs)
@@ -282,6 +357,15 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
             listOf("envio", ultimoContatoMs, ultimaTentativaMs, b64(versaoScript), b64(ultimoErro), ultimoErroMs, b64(parado))
                 .joinToString("\t")
         )
+        appendLine("alertalocal\t$alertaLocalMs")
+        vistos.values.forEach {
+            appendLine(
+                listOf(
+                    "formato", b64(it.formato.template), b64(it.formato.chaves.joinToString(",")),
+                    if (it.formato.resumoDeGrupo) 1 else 0, b64(it.formato.canal), it.vezes, it.primeiraMs, it.ultimaMs,
+                ).joinToString("\t")
+            )
+        }
         parecidos.forEach { appendLine("parecido\t${b64(it)}") }
         apagados.forEach { (id, ms) -> appendLine("apagado\t$id\t$ms") }
         itensFila.forEach {
@@ -289,7 +373,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
             appendLine(
                 listOf(
                     "item", a.id, b64(a.origem), a.horaItauMs, a.horaChegadaMs, b64(a.titulo), b64(a.texto),
-                    it.sequencia, it.situacao.name, b64(it.gmailId.orEmpty()), it.entregueEmMs,
+                    it.sequencia, it.situacao.name, b64(it.gmailId.orEmpty()), it.entregueEmMs, b64(it.motivo), a.horaPostagemMs,
                 ).joinToString("\t")
             )
         }
@@ -297,6 +381,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
 
     companion object {
         const val LIMITE_PADRAO = 1000
+        const val LIMITE_FORMATOS = 30
         const val DIAS_NO_CELULAR = 30L
         const val DIAS_LEMBRANDO_APAGADOS = 365L
         private const val UM_DIA_MS = 86_400_000L
@@ -316,8 +401,9 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
          * Também lê o arquivo da fase 1 (formato 1): esses avisos entram como pendentes,
          * na ordem em que chegaram.
          */
-        fun deTexto(texto: String, limite: Int = LIMITE_PADRAO): RegistroAvisos {
+        fun deTexto(texto: String, limite: Int = LIMITE_PADRAO, apelido: ApelidoDoFinal? = null): RegistroAvisos {
             val r = RegistroAvisos(limite)
+            r.apelido = apelido
             val itensLidos = ArrayList<ItemFila>()
             val antigos = ArrayList<Aviso>()
             var seqGravada = 1L
@@ -327,6 +413,12 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
                     when (c[0]) {
                         "sequencia" -> seqGravada = c[1].toLong()
                         "conexao" -> r.ultimaConexaoMs = c[1].toLong()
+                        "contadores" -> {
+                            r.descartadosSeguranca = c[1].toInt().coerceAtLeast(0)
+                            r.valorAlterado = (c.getOrNull(2)?.toInt() ?: 0).coerceAtLeast(0)
+                            r.remascarados = (c.getOrNull(3)?.toInt() ?: 0).coerceAtLeast(0)
+                            r.repetidosIgnorados = (c.getOrNull(4)?.toInt() ?: 0).coerceAtLeast(0)
+                        }
                         "vigia" -> r.vigia = SituacaoVigia(
                             c[1].toLong(), c[2].toInt(), c[3].toInt(), c[4].toLong(), c[5].toLong(), c[6].toLong(),
                         )
@@ -347,6 +439,14 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
                             r.parado = de64(c[6])
                         }
                         "parecido" -> r.anotarPacoteParecido(de64(c[1]))
+                        "alertalocal" -> r.alertaLocalMs = c[1].toLong()
+                        "formato" -> {
+                            val chaves = de64(c[2]).split(',').filter { k -> k.isNotEmpty() }
+                            val f = FormatoNotificacao(de64(c[1]), chaves, c[3] == "1", de64(c[4]))
+                            if (r.vistos.size < LIMITE_FORMATOS) {
+                                r.vistos[f.assinatura] = FormatoVisto(f, c[5].toInt(), c[6].toLong(), c[7].toLong())
+                            }
+                        }
                         "apagado" -> {
                             require(idCurto.matches(c[1]))
                             r.apagados[c[1]] = c[2].toLong()
@@ -357,8 +457,10 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
                             require(seq >= 1)
                             val sit = Situacao.valueOf(c[8])
                             val gmail = de64(c[9]).ifEmpty { null }
-                            require(sit == Situacao.PENDENTE || gmail != null)
-                            itensLidos.add(ItemFila(a, seq, sit, gmail, c[10].toLong()))
+                            require(sit != Situacao.ENTREGUE || gmail != null)
+                            val motivo = c.getOrNull(11)?.let { m -> de64(m) }.orEmpty()
+                            val postagem = c.getOrNull(12)?.toLongOrNull() ?: 0L
+                            itensLidos.add(ItemFila(a.copy(horaPostagemMs = postagem), seq, sit, gmail, c[10].toLong(), motivo))
                         }
                         "aviso" -> antigos.add(Aviso(c[1], de64(c[2]), c[3].toLong(), c[4].toLong(), de64(c[5]), de64(c[6])))
                     }
@@ -368,14 +470,21 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
             }
             val maiorLida = itensLidos.maxOfOrNull { it.sequencia } ?: 0
             r.proximaSequencia = maxOf(seqGravada, maiorLida + 1)
-            for (it in itensLidos.sortedBy { it.sequencia }) {
+            for (lido in itensLidos.sortedBy { it.sequencia }) {
+                // Máscara de hoje sobre o que foi gravado antes: mascara de novo em vez de descartar. O item
+                // (ID, sequência, situação) não muda; um pendente nunca some por causa da máscara.
+                val it = r.remascarar(lido)
                 val a = it.aviso
-                if (MascaraCartao.temDadoSensivel(a.texto) || MascaraCartao.temDadoSensivel(a.titulo)) continue
                 if (r.itens.containsKey(a.id) || r.foiApagado(a.id)) continue
                 r.itens[a.id] = it
+                // Entregue que a regra de segurança de hoje barraria: sai do celular (o e-mail é apagado à mão no
+                // Gmail). Pendente nunca é apagado aqui.
+                if (it.situacao == Situacao.ENTREGUE && FiltroSeguranca.ehAvisoDeSeguranca(a.titulo, a.texto)) {
+                    r.apagar(it, r.entregueEm(it))
+                }
             }
             antigos.sortedBy { it.horaChegadaMs }.forEach {
-                try { r.guardar(it) } catch (e: RuntimeException) { /* aviso antigo recusado pela regra de hoje: fica de fora */ }
+                try { r.guardar(r.remascararAviso(it)) } catch (e: RuntimeException) { /* linha do arquivo da fase 1 que não vale: fica de fora */ }
             }
             r.aparar()
             return r

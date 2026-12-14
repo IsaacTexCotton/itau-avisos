@@ -2,7 +2,7 @@ name: Checagens
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
   pull_request:
 
 permissions:
@@ -68,4 +68,67 @@ jobs:
           path: |
             core/build/reports/
             app/build/reports/
+          retention-days: 7
+
+  # Tarefa 3.6 (docs/proposta-emulador.md): Android puro no emulador; a HyperOS não tem emulador. O app de teste
+  # (variante "emulador") e o certificado de teste só existem aqui; o APK que o Isaac instala é o debug.
+  emulador:
+    name: Emulador Android (API 34)
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      PASTA_TESTE: ${{ github.workspace }}/.teste-emulador
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      - name: Gerar o certificado de teste (sorteado agora, nunca vai para o repositório)
+        run: |
+          mkdir -p "$PASTA_TESTE" app/src/emulador/res/raw
+          openssl req -x509 -nodes -newkey rsa:2048 -days 2 \
+            -keyout "$PASTA_TESTE/chave-cert.pem" -out "$PASTA_TESTE/cert.pem" \
+            -subj "/CN=script.google.com" -addext "subjectAltName=DNS:script.google.com"
+          cp "$PASTA_TESTE/cert.pem" app/src/emulador/res/raw/ca_emulador.pem
+      - name: Compilar o app de teste (variante emulador) e o app de avisos falsos
+        run: ./gradlew :app:assembleEmulador :avisos-falsos:assembleDebug
+      - name: Liberar o KVM para o emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Caso "leitura real" no emulador
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APK_APP: app/build/outputs/apk/emulador/app-emulador.apk
+          APK_FALSO: emulador/avisos-falsos/build/outputs/apk/debug/avisos-falsos-debug.apk
+          CERT: ${{ github.workspace }}/.teste-emulador/cert.pem
+          CHAVE_CERT: ${{ github.workspace }}/.teste-emulador/chave-cert.pem
+          REGISTRO: ${{ github.workspace }}/.teste-emulador/servidor.log
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          force-avd-creation: true
+          script: bash ferramentas/emulador-leitura.sh
+      - name: Guardar o registro, a tela e o log do servidor falso
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: emulador
+          path: |
+            logcat.txt
+            tela.png
+            servidor.log
+          if-no-files-found: warn
           retention-days: 7

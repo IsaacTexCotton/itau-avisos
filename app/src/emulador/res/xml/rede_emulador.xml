@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Variante "emulador": além das autoridades do sistema, confia no certificado de teste (gerado na hora pelo
+  workflow, em res/raw/ca_emulador.pem, que não vai para o repositório) e só para script.google.com.
+-->
+<network-security-config>
+    <domain-config>
+        <domain includeSubdomains="false">script.google.com</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/ca_emulador" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

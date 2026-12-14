@@ -52,6 +52,7 @@ object Diagnostico {
             if (r.ultimoContatoMs == 0L) add("O script ainda não respondeu: toque em \"Enviar agora e testar o script\" na tela principal.")
             else if (passou(r.ultimoContatoMs, HORAS_SEM_SCRIPT)) add("O script não responde há mais de $HORAS_SEM_SCRIPT horas.")
         }
+        if (r.totalRetidos > 0) add("${r.totalRetidos} aviso(s) retido(s) no celular: não puderam sair (motivo no relatório). Nenhum foi apagado.")
         val esperando = r.maisAntigoEsperandoFora(emptySet())
         if (esperando > 0 && passou(esperando, HORAS_ESPERANDO)) add("Há aviso esperando no celular há mais de $HORAS_ESPERANDO horas.")
         val v = r.vigia
@@ -97,10 +98,18 @@ object Diagnostico {
         l("ultima_resposta_script", hora(r.ultimoContatoMs))
         l("versao_script", r.versaoScript.ifEmpty { "sem_informacao" })
         l("ultima_tentativa_envio", hora(r.ultimaTentativaMs))
+        l("ultimo_alerta_script_sem_resposta", hora(r.alertaLocalMs, "nunca"))
 
         l("avisos_guardados", itens.size)
         l("pendentes", r.totalPendentes)
         l("entregues", r.totalEntregues)
+        l("retidos", r.totalRetidos)
+        itens.filter { it.situacao == Situacao.RETIDO }.map { it.motivo }.groupingBy { it }.eachCount().toSortedMap()
+            .forEach { (m, n) -> l("motivo_retido", "$m ($n)") }
+        l("descartados_seguranca", r.descartadosSeguranca)
+        l("valor_alterado", r.valorAlterado)
+        l("remascarados", r.remascarados)
+        l("repetidos_ignorados", r.repetidosIgnorados)
         l("apagados_pela_limpeza", r.totalApagados)
         l("sequencias_guardadas", if (itens.isEmpty()) "nenhuma" else "${itens.first().sequencia} a ${itens.last().sequencia}")
         l("proxima_sequencia", r.proximaSequencia)
@@ -132,6 +141,14 @@ object Diagnostico {
         l("sistema_mudou_em", hora(s.mudouEmMs, "nunca"))
         l("ajustes_conferidos_em", hora(s.conferidoEmMs, "nunca"))
         l("conferir_ajustes", simNao(s.precisaConferir))
+        r.formatos.forEach {
+            val f = it.formato
+            l(
+                "formato_notificacao",
+                "template=${f.template}; extras=${f.chaves.joinToString(",")}; resumo=${if (f.resumoDeGrupo) "sim" else "nao"}; " +
+                    "canal=${f.canal}; lidas=${it.vezes}; primeira=${hora(it.primeiraMs)}; ultima=${hora(it.ultimaMs)}",
+            )
+        }
         l("outros_apps_itau", if (r.pacotesParecidos.isEmpty()) "nenhum" else r.pacotesParecidos.joinToString(", "))
         return linhas.joinToString("\n") + "\n"
     }

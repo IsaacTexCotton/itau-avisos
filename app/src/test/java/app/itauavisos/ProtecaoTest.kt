@@ -9,6 +9,8 @@ import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
+import app.itauavisos.core.FormatoNotificacao
+import app.itauavisos.core.NotificacaoLida
 import app.itauavisos.core.Vigia.Acao
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -146,5 +148,49 @@ class ProtecaoTest {
         OuvinteItau.conectado = true
         VigiaLeitura.conferir(app, 1_000)
         assertEquals(ServicoFixo::class.java.name, servicoIniciado())
+    }
+
+    @Test fun `formato da notificacao do Itau guarda so nomes, nunca titulo, texto ou valores`() {
+        val segredo = "CONTEUDO-INVENTADO-DO-AVISO"
+        val n = Notification.Builder(app, "canal_avisos")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Titulo $segredo")
+            .setContentText("Texto $segredo")
+            .setStyle(Notification.BigTextStyle().bigText("Texto grande $segredo"))
+            .build()
+        n.extras.putString("chave.personalizada", "Valor $segredo")
+        val formato = OuvinteItau.formatoDe(n)
+        assertEquals("BigTextStyle", formato.template)
+        assertEquals("canal_avisos", formato.canal)
+        assertTrue(formato.chaves.contains("android.title"))
+        assertTrue(formato.chaves.contains("chave.personalizada"))
+        Caderno.anotarFormato(app, formato, 1_000)
+        val guardado = Caderno.ler(app)
+        assertEquals(1, guardado.formatos.size)
+        assertFalse(guardado.paraTexto().contains(segredo))
+        val arquivo = java.io.File(app.filesDir, "avisos.txt").readText()
+        assertFalse(arquivo.contains(segredo))
+        assertFalse(formato.toString().contains(segredo))
+    }
+
+    @Test fun `50 notificacoes seguidas sao todas gravadas, na ordem, fora da thread principal`() {
+        val ouvinte = Robolectric.buildService(OuvinteItau::class.java).create().get()
+        val hora = 1_796_923_925_000L
+        val formato = FormatoNotificacao.de("android.app.Notification\$BigTextStyle", listOf("android.title"), false, "avisos")
+        for (i in 1..50) {
+            val lida = NotificacaoLida(
+                chave = "k$i", pacote = "com.itau", ehResumoDeGrupo = false,
+                horaItauMs = hora + i * 1000L, horaChegadaMs = hora + i * 1000L + 500,
+                titulo = "Compra aprovada", textoCurto = "Compra numero $i de R$ 10,00", textoExpandido = null,
+            )
+            ouvinte.receber(lida, formato, aoVivo = false)
+        }
+        ouvinte.aguardarGravacoes()
+        val fila = Caderno.ler(app).itensFila
+        assertEquals(50, fila.size)
+        assertEquals((1L..50L).toList(), fila.map { it.sequencia })
+        assertEquals((1..50).map { "Compra numero $it de R$ 10,00" }, fila.map { it.aviso.texto })
+        assertEquals("gravador-avisos", ouvinte.threadDaUltimaGravacao)
+        assertEquals(50, Caderno.ler(app).formatos.single().vezes)
     }
 }

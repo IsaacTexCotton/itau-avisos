@@ -159,4 +159,50 @@ class EntregadorTest {
         assertTrue(gravouDuranteEnvio)
         assertEquals(0, g.ler().totalPendentes) // o aviso 2 foi no lote seguinte
     }
+
+    @Test fun `B3 - item que nao pode sair fica retido e os outros dois sao entregues`() {
+        val g = RegistroNaMemoria().apply {
+            mudar { r ->
+                r.guardar(aviso(1))
+                r.guardar(aviso(2).copy(origem = "")) // o script recusaria o lote inteiro por causa deste
+                r.guardar(aviso(3))
+            }
+        }
+        assertEquals(Resultado.TUDO_ENTREGUE, entregador.enviar(g, Apoio.CHAVE))
+        assertEquals(1, script.pedidos.size)
+        assertEquals(2, (script.pedidos[0]["avisos"] as List<*>).size)
+        assertEquals(Situacao.ENTREGUE, g.registro.item(id(1))?.situacao)
+        assertEquals(Situacao.ENTREGUE, g.registro.item(id(3))?.situacao)
+        val retido = g.registro.item(id(2))!!
+        assertEquals(Situacao.RETIDO, retido.situacao)
+        assertEquals("origem_vazia", retido.motivo)
+        assertEquals(2L, retido.sequencia)
+        assertEquals(1, g.registro.totalRetidos)
+        assertEquals(0, g.registro.totalPendentes)
+        assertEquals("", g.registro.parado)
+        // Nos envios seguintes ele continua de fora e não trava ninguém.
+        g.mudar { it.guardar(aviso(4)) }
+        assertEquals(Resultado.TUDO_ENTREGUE, entregador.enviar(g, Apoio.CHAVE))
+        assertEquals(Situacao.ENTREGUE, g.registro.item(id(4))?.situacao)
+    }
+
+    @Test fun `B3 - retido nunca e apagado, sobrevive a recarga e aparece no diagnostico`() {
+        val g = RegistroNaMemoria().apply {
+            mudar { r -> r.guardar(aviso(1).copy(id = "curto")); r.guardar(aviso(2)) }
+        }
+        entregador.enviar(g, Apoio.CHAVE)
+        val r = g.registro
+        assertEquals(Situacao.RETIDO, r.item("curto")?.situacao)
+        assertEquals("id_invalido", r.item("curto")?.motivo)
+        r.limpar(Long.MAX_VALUE / 2) // a limpeza dos entregues não leva o retido
+        val volta = RegistroAvisos.deTexto(r.paraTexto())
+        assertEquals(Situacao.RETIDO, volta.item("curto")?.situacao)
+        assertEquals("id_invalido", volta.item("curto")?.motivo)
+        val aparelho = Aparelho("0.3.12", "OS", 14, "m", true, true, true, true, true, true, true)
+        val relatorio = Diagnostico.relatorio(volta, aparelho, 2_000_000_000_000L)
+        assertTrue(relatorio.contains("retidos: 1"), relatorio)
+        assertTrue(relatorio.contains("motivo_retido: id_invalido"), relatorio)
+        assertTrue(Diagnostico.problemas(volta, aparelho, 2_000_000_000_000L).any { it.contains("retido") })
+        assertTrue(!relatorio.contains("Título com acento"))
+    }
 }

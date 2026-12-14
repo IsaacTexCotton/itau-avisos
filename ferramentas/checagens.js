@@ -3,12 +3,10 @@
 // 1. Nenhum número com cara de cartão escrito em arquivo do repositório.
 // 2. Nenhum segredo (chave do script, token, senha) escrito em arquivo.
 // 3. Nenhum arquivo que só deve existir na máquina (local.properties, .env, chaves).
+// 4. Nenhum Logger.log / console.log que escreva a chave (o registro de execuções do Google guarda tudo).
 'use strict';
 const { execSync } = require('node:child_process');
 const fs = require('node:fs');
-
-const arquivos = execSync('git ls-files -z --cached --others --exclude-standard', { encoding: 'utf8' })
-  .split('\0').filter(Boolean);
 
 const BINARIOS = /\.(jar|png|jpg|jpeg|webp|gif|ico|apk|aab|keystore|jks|zip)$/i;
 const PROIBIDOS = [/(^|\/)local\.properties$/, /(^|\/)\.env(\..*)?$/, /\.(jks|keystore|p12|pem)$/i, /(^|\/)\.clasprc\.json$/];
@@ -33,6 +31,14 @@ const SEGREDO = [
   /script\.google\.com\/macros\/s\/[A-Za-z0-9_\-]{20,}/,
 ];
 
+// Linha que escreve no registro (Logger.log, console.log/info/warn/error/debug) e cita a chave.
+const LOG_COM_CHAVE = /\b(Logger\.log|console\.(log|info|warn|error|debug))\s*\(.*chave/i;
+
+function logaChave(linha) { return LOG_COM_CHAVE.test(linha); }
+
+function rodar() {
+const arquivos = execSync('git ls-files -z --cached --others --exclude-standard', { encoding: 'utf8' })
+  .split('\0').filter(Boolean);
 const problemas = [];
 for (const arq of arquivos) {
   if (PROIBIDOS.some((r) => r.test(arq))) problemas.push(`${arq}: este arquivo não pode ir para o repositório`);
@@ -44,6 +50,7 @@ for (const arq of arquivos) {
       if (luhnValido(d)) problemas.push(`${arq}:${i + 1}: número com cara de cartão`);
     }
     for (const r of SEGREDO) if (r.test(linha)) problemas.push(`${arq}:${i + 1}: parece um segredo`);
+    if (!/(^|\/)checagens(\.test)?\.js$/.test(arq) && logaChave(linha)) problemas.push(`${arq}:${i + 1}: escreve a chave no registro (Logger.log/console.log)`);
   });
 }
 
@@ -52,3 +59,7 @@ if (problemas.length) {
   process.exit(1);
 }
 console.log(`Checagens ok: ${arquivos.length} arquivos sem número de cartão nem segredo.`);
+}
+
+if (require.main === module) rodar();
+module.exports = { logaChave };

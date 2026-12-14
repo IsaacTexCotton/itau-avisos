@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const R = require('../src/Regras.js');
-const { avisoExemplo, envioExemplo, situacaoExemplo, envioExemplo2 } = require('./exemplos.js');
+const { avisoExemplo, envioExemplo, situacaoExemplo, envioExemplo2, envioExemplo3, CONTADORES_ZERO } = require('./exemplos.js');
 const { ambiente, AGORA, corpoDe, assuntoDe } = require('./ambiente.js');
 
 const HORA = 3600000;
@@ -143,6 +143,11 @@ test('resumo diário com tudo certo', () => {
     'autoteste: passou',
     'hora_autoteste: 2026-12-10T10:00:00-03:00',
     'falhas_seguidas_autoteste: 0',
+    'descartados_seguranca: sem_informacao',
+    'valor_alterado: sem_informacao',
+    'remascarados: sem_informacao',
+    'retidos: sem_informacao',
+    'repetidos_ignorados: sem_informacao',
     'versao_app: 0.3.7',
     'versao_sistema: OS1.0.11.0.UNQMIXM',
     'versao_script: 0.3.0',
@@ -196,7 +201,7 @@ test('envio do app guarda a situação e o resumo das 23h sai uma vez por dia, s
   assert.match(c, /^avisos_entregues: 2$/m);
   assert.match(c, /^sequencias: #000123 a #000124$/m);
   assert.match(c, /^versao_app: 0.3.7$/m);
-  assert.match(c, /^versao_script: 0.3.1$/m);
+  assert.match(c, /^versao_script: 0.4.0$/m);
   // O período recomeça: o resumo do dia seguinte não repete os dois avisos.
   amb.relogio.agora += 24 * HORA;
   amb.ctx.enviarResumo();
@@ -275,4 +280,120 @@ test('instalarGatilhos põe o resumo das 23h e o silêncio, sem duplicar', () =>
   amb.ctx.instalarGatilhos();
   assert.deepStrictEqual(amb.gatilhos.map((g) => g.nome + '@' + (g.hora === undefined ? 'cada hora' : g.hora)).sort(),
     ['enviarResumo@23', 'verificarSilencio@cada hora']);
+});
+
+
+// ---------- contrato versão 3: contadores (D2), alerta sem_avisos (E1) e resumo com contadores (E2) ----------
+
+test('formato 3 exige os cinco contadores, inteiros e não negativos; 1 e 2 continuam aceitos', () => {
+  const c = 'c'.repeat(128);
+  assert.deepStrictEqual(R.validarEnvio(envioExemplo3(), c), { ok: true });
+  assert.deepStrictEqual(R.validarEnvio(envioExemplo2(), c), { ok: true });
+  assert.deepStrictEqual(R.validarEnvio(envioExemplo(), c), { ok: true });
+  for (const k of R.CONTADORES) {
+    const sem = envioExemplo3();
+    delete sem.situacao[k];
+    assert.strictEqual(R.validarEnvio(sem, c).erro, 'formato_invalido', 'sem ' + k);
+    assert.strictEqual(R.validarEnvio(envioExemplo3({}, { [k]: -1 }), c).erro, 'formato_invalido', k + ' negativo');
+    assert.strictEqual(R.validarEnvio(envioExemplo3({}, { [k]: 1.5 }), c).erro, 'formato_invalido', k + ' quebrado');
+    assert.strictEqual(R.validarEnvio(envioExemplo3({}, { [k]: '2' }), c).erro, 'formato_invalido', k + ' texto');
+  }
+  assert.strictEqual(R.validarEnvio(envioExemplo3({ formato_envio: 4 }), c).erro, 'formato_invalido');
+});
+
+test('alerta sem_avisos: depois de 72 horas, e no máximo um a cada 24 horas', () => {
+  const reg = registro(situacaoExemplo());
+  const ult = (h) => AGORA - h * HORA;
+  assert.deepStrictEqual(R.decidirAlertas(reg, reg, [], {}, AGORA, ult(71)), []);
+  const a = R.decidirAlertas(reg, reg, [], {}, AGORA, ult(73));
+  assert.deepStrictEqual(a.map((x) => x.tipo), ['sem_avisos']);
+  assert.strictEqual(a[0].horas_sem_avisos, 73);
+  assert.strictEqual(a[0].ultimo_aviso, R.horaBrasilIso(ult(73)));
+  assert.deepStrictEqual(R.decidirAlertas(reg, reg, [], { sem_avisos: AGORA - 2 * HORA }, AGORA, ult(73)), []);
+  assert.deepStrictEqual(R.decidirAlertas(reg, reg, [], { sem_avisos: AGORA - 25 * HORA }, AGORA, ult(73)).map((x) => x.tipo), ['sem_avisos']);
+  // Sem hora do último aviso (ainda não contou), não alerta.
+  assert.deepStrictEqual(R.decidirAlertas(reg, reg, [], {}, AGORA, 0), []);
+  const email = R.montarEmailAlerta(a[0], reg, AGORA);
+  assert.match(email.assunto, /^\[ITAU-ALERTA\] 10\/12\/2026 14:33 nenhum aviso do Itaú há mais de 72 horas$/);
+  assert.match(email.corpo, /^tipo: sem_avisos$/m);
+  assert.match(email.corpo, /^horas_sem_avisos: 73$/m);
+  assert.match(email.corpo, /^O que fazer: /m);
+});
+
+test('sem_avisos no script: conta desde o primeiro contato, alerta uma vez por dia e zera com um aviso novo', () => {
+  const amb = ambiente();
+  const vazio = () => amb.post(envioExemplo3({ avisos: [] }));
+  vazio();
+  assert.strictEqual(Number(amb.props.ULTIMO_AVISO), AGORA, 'o primeiro contato é o começo da contagem');
+  amb.relogio.agora = AGORA + 71 * HORA;
+  vazio();
+  assert.deepStrictEqual(tipos(amb), []);
+  amb.relogio.agora = AGORA + 73 * HORA;
+  vazio();
+  assert.deepStrictEqual(tipos(amb), ['sem_avisos']);
+  assert.ok(alertas(amb).length === 1, 'o alerta vai para a caixa de entrada');
+  amb.relogio.agora = AGORA + 80 * HORA;
+  vazio();
+  assert.deepStrictEqual(tipos(amb), ['sem_avisos'], 'no máximo um por dia');
+  amb.relogio.agora = AGORA + 98 * HORA;
+  vazio();
+  assert.deepStrictEqual(tipos(amb), ['sem_avisos', 'sem_avisos']);
+  // Um aviso criado recomeça a contagem.
+  amb.post(envioExemplo3({ avisos: [avisoExemplo({ hora_chegada: R.horaBrasilIso(amb.relogio.agora) })] }));
+  assert.strictEqual(Number(amb.props.ULTIMO_AVISO), amb.relogio.agora);
+  amb.relogio.agora += 100 * HORA;
+  const antes = amb.inseridos.length;
+  amb.post(envioExemplo3({ avisos: [] }));
+  assert.strictEqual(amb.inseridos.length - antes, 1);
+  assert.strictEqual(tipos(amb).pop(), 'sem_avisos');
+});
+
+test('resumo mostra os contadores do dia e lista no "Para olhar" os acima de zero', () => {
+  const sit = situacaoExemplo(Object.assign({}, CONTADORES_ZERO, {
+    descartados_seguranca: 3, valor_alterado: 1, remascarados: 2, retidos: 1, repetidos_ignorados: 4
+  }));
+  const periodo = { desde_ms: AGORA - 20 * HORA, entregues: 1, seq_min: 5, seq_max: 5 };
+  const e = R.montarEmailResumo(periodo, registro(sit), AGORA, '0.4.0', null);
+  for (const l of ['descartados_seguranca: 3', 'valor_alterado: 1', 'remascarados: 2', 'retidos: 1', 'repetidos_ignorados: 4']) {
+    assert.ok(e.corpo.split('\r\n').includes(l), l);
+  }
+  const ultima = e.corpo.split('\r\n').filter(Boolean).pop();
+  assert.match(ultima, /^Para olhar: /);
+  assert.match(ultima, /3 avisos de segurança foram barrados/);
+  assert.match(ultima, /1 valor em reais foi mexido pela máscara/);
+  assert.match(ultima, /2 avisos foram mascarados de novo/);
+  assert.match(ultima, /1 aviso está retido/);
+  assert.match(ultima, /4 avisos repetidos foram ignorados/);
+});
+
+test('resumo: os quatro contadores somados são do dia (menos o resumo anterior); retidos é o de agora', () => {
+  const sit = situacaoExemplo(Object.assign({}, CONTADORES_ZERO, { descartados_seguranca: 5, retidos: 2, repetidos_ignorados: 1 }));
+  const antes = Object.assign({}, CONTADORES_ZERO, { descartados_seguranca: 5, retidos: 2, repetidos_ignorados: 1 });
+  const e = R.montarEmailResumo(null, registro(sit), AGORA, '0.4.0', antes);
+  const linhas = e.corpo.split('\r\n');
+  assert.ok(linhas.includes('descartados_seguranca: 0'));
+  assert.ok(linhas.includes('repetidos_ignorados: 0'));
+  assert.ok(linhas.includes('retidos: 2'));
+  const ultima = linhas.filter(Boolean).pop();
+  assert.match(ultima, /^Para olhar: 2 avisos estão retidos no celular/);
+  // Celular reinstalado (contador caiu): vale o número de agora.
+  const e2 = R.montarEmailResumo(null, registro(situacaoExemplo(Object.assign({}, CONTADORES_ZERO, { descartados_seguranca: 1 }))), AGORA, '0.4.0', antes);
+  assert.ok(e2.corpo.split('\r\n').includes('descartados_seguranca: 1'));
+  // Tudo zerado: tudo certo.
+  const e3 = R.montarEmailResumo(null, registro(situacaoExemplo(CONTADORES_ZERO)), AGORA, '0.4.0', null);
+  assert.ok(e3.corpo.split('\r\n').includes('descartados_seguranca: 0'));
+  assert.ok(!/Para olhar: .*(barrad|mascarad|retid|ignorad|mexid)/.test(e3.corpo));
+});
+
+test('enviarResumo guarda os contadores vistos, e o resumo seguinte mostra só o que mudou', () => {
+  const amb = ambiente();
+  amb.post(envioExemplo3({}, { descartados_seguranca: 2 }));
+  amb.ctx.enviarResumo();
+  assert.ok(corpoDe(amb.inseridos.slice(-1)[0]).split('\r\n').includes('descartados_seguranca: 2'));
+  assert.deepStrictEqual(JSON.parse(amb.props.CONTADORES_RESUMO).descartados_seguranca, 2);
+  amb.relogio.agora += 24 * HORA;
+  amb.post(envioExemplo3({}, { descartados_seguranca: 3 }));
+  amb.ctx.enviarResumo();
+  const corpo = corpoDe(amb.inseridos.slice(-1)[0]);
+  assert.ok(corpo.split('\r\n').includes('descartados_seguranca: 1'));
 });

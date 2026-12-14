@@ -22,6 +22,14 @@ Segue o formato Keep a Changelog e versões SemVer.
 - O registro guarda só um contador, `descartados_seguranca`; o texto barrado não é gravado em lugar nenhum.
 - `exemplos/seguranca.tsv`: frases inventadas (entra ou barra), usadas pelo teste do app e, na A2, pelo script.
 
+### Corrigido (B3, item ruim não trava a fila)
+- Um pendente que não pode sair (dado sensível que a máscara não resolveu, ID ou hora inválidos, origem vazia)
+  fazia o envio falhar e travava todos os seguintes. Agora ele ganha a nova situação RETIDO, com um motivo
+  curto (`dado_sensivel`, `id_invalido`, `origem_vazia`, `sequencia_invalida`, `hora_invalida`), sai do lote e
+  a fila segue. Retido nunca é apagado (nem pela limpeza) e fica gravado no arquivo.
+- O diagnóstico mostra o número de retidos e os motivos (só códigos, nunca texto) e lista os retidos como
+  problema. O contador `retidos` entra no contrato do envio na tarefa D2.
+
 ### Corrigido (B2, remascarar em vez de descartar)
 - Ao carregar o arquivo, um aviso gravado com texto que a máscara de hoje esconderia era DESCARTADO em silêncio,
   inclusive pendente (contra "pendentes nunca são apagados"). Agora título e texto são mascarados de novo, e o

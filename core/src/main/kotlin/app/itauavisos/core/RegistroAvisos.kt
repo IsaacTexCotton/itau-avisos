@@ -2,7 +2,8 @@ package app.itauavisos.core
 
 import java.util.Base64
 
-enum class Situacao { PENDENTE, ENTREGUE }
+/** RETIDO: o item não pode sair do celular como está (motivo no [ItemFila.motivo]); nunca é apagado e não trava a fila. */
+enum class Situacao { PENDENTE, ENTREGUE, RETIDO }
 
 /** Um aviso na fila do celular, com a sua sequência e se já foi entregue ao script. */
 data class ItemFila(
@@ -11,6 +12,8 @@ data class ItemFila(
     val situacao: Situacao,
     val gmailId: String? = null,
     val entregueEmMs: Long = 0,
+    /** Só para RETIDO: código curto do motivo (nunca texto de aviso). */
+    val motivo: String = "",
 )
 
 /**
@@ -76,6 +79,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     val pacotesParecidos: Set<String> get() = parecidos
     val totalPendentes: Int get() = itens.values.count { it.situacao == Situacao.PENDENTE }
     val totalEntregues: Int get() = itens.values.count { it.situacao == Situacao.ENTREGUE }
+    val totalRetidos: Int get() = itens.values.count { it.situacao == Situacao.RETIDO }
     val totalApagados: Int get() = apagados.size
 
     fun foiApagado(id: String): Boolean = apagados.containsKey(curto(id))
@@ -108,6 +112,14 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     fun maisAntigoEsperandoFora(noLote: Set<String>): Long =
         itens.values.filter { it.situacao == Situacao.PENDENTE && it.aviso.id !in noLote }
             .minOfOrNull { it.aviso.horaChegadaMs } ?: 0L
+
+    /** Tira um pendente da fila de envio sem apagá-lo. Só vale para pendente. */
+    fun reter(id: String, motivo: String): Boolean {
+        val item = itens[id] ?: return false
+        if (item.situacao != Situacao.PENDENTE) return false
+        itens[id] = item.copy(situacao = Situacao.RETIDO, motivo = limparCodigo(motivo))
+        return true
+    }
 
     /** Marca como entregue. Só aceita um aviso que está na fila e um número de mensagem do Gmail não vazio. */
     fun marcarEntregue(id: String, gmailId: String, agoraMs: Long): Boolean {
@@ -319,7 +331,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
             appendLine(
                 listOf(
                     "item", a.id, b64(a.origem), a.horaItauMs, a.horaChegadaMs, b64(a.titulo), b64(a.texto),
-                    it.sequencia, it.situacao.name, b64(it.gmailId.orEmpty()), it.entregueEmMs,
+                    it.sequencia, it.situacao.name, b64(it.gmailId.orEmpty()), it.entregueEmMs, b64(it.motivo),
                 ).joinToString("\t")
             )
         }
@@ -392,8 +404,9 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
                             require(seq >= 1)
                             val sit = Situacao.valueOf(c[8])
                             val gmail = de64(c[9]).ifEmpty { null }
-                            require(sit == Situacao.PENDENTE || gmail != null)
-                            itensLidos.add(ItemFila(a, seq, sit, gmail, c[10].toLong()))
+                            require(sit != Situacao.ENTREGUE || gmail != null)
+                            val motivo = c.getOrNull(11)?.let { m -> de64(m) }.orEmpty()
+                            itensLidos.add(ItemFila(a, seq, sit, gmail, c[10].toLong(), motivo))
                         }
                         "aviso" -> antigos.add(Aviso(c[1], de64(c[2]), c[3].toLong(), c[4].toLong(), de64(c[5]), de64(c[6])))
                     }

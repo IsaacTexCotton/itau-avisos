@@ -26,6 +26,25 @@ object ContratoEnvio {
     const val FORMATO_ENVIO = 2
     const val LOTE_MAXIMO = 50
 
+    private val padraoId = Regex("^[0-9a-f]{64}$")
+    private const val ULTIMO_MS_COM_ANO_DE_4_DIGITOS = 253_402_300_799_999L
+
+    /**
+     * Por que este item não pode sair no pedido, ou null se pode. Um item assim não pode derrubar o lote
+     * inteiro (o script recusaria tudo): o Entregador o marca RETIDO e segue com os outros.
+     */
+    fun motivoDeRetencao(item: ItemFila): String? {
+        val a = item.aviso
+        return when {
+            MascaraCartao.temDadoSensivel(a.texto) || MascaraCartao.temDadoSensivel(a.titulo) -> "dado_sensivel"
+            !padraoId.matches(a.id) -> "id_invalido"
+            a.origem.isBlank() -> "origem_vazia"
+            item.sequencia < 1 -> "sequencia_invalida"
+            a.horaItauMs !in 0..ULTIMO_MS_COM_ANO_DE_4_DIGITOS || a.horaChegadaMs !in 0..ULTIMO_MS_COM_ANO_DE_4_DIGITOS -> "hora_invalida"
+            else -> null
+        }
+    }
+
     fun montarPedido(
         chave: String,
         versaoApp: String,

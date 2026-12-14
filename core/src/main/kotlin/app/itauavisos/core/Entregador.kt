@@ -47,7 +47,7 @@ class Entregador(
             val amb = ambiente()
             val preparo = guarda.mudar { r ->
                 if (r.parado.isNotEmpty()) return@mudar null
-                val lote = r.pendentes(tamanho)
+                val lote = loteQuePodeSair(r, tamanho)
                 if (lote.isEmpty() && (falouComScript || !sinal)) return@mudar Preparo(lote, "", vazio = true)
                 r.anotarTentativa(relogio())
                 val situacao = SituacaoEnvio(
@@ -119,6 +119,19 @@ class Entregador(
             }
         }
         return Resultado.TENTAR_DEPOIS
+    }
+
+    /**
+     * Os próximos pendentes que podem sair. Quem não pode (dado sensível, ID ou hora inválidos...) vira RETIDO e
+     * fica de fora, em vez de derrubar o lote e travar todos os seguintes. Retido nunca é apagado.
+     */
+    private fun loteQuePodeSair(r: RegistroAvisos, tamanho: Int): List<ItemFila> {
+        while (true) {
+            val lote = r.pendentes(tamanho)
+            val ruins = lote.mapNotNull { i -> ContratoEnvio.motivoDeRetencao(i)?.let { i to it } }
+            if (ruins.isEmpty()) return lote
+            ruins.forEach { (i, motivo) -> r.reter(i.aviso.id, motivo) }
+        }
     }
 
     private class Preparo(val lote: List<ItemFila>, val pedido: String, val vazio: Boolean)

@@ -109,6 +109,35 @@ function mascarar(texto) {
     .replace(RE_FINAL_CARTAO, function (m, a, b) { return a + b + MASCARA; });
 }
 
+// Segunda trava do filtro de segurança (decisão D1/D2). Mesma regra do app (core/.../FiltroSeguranca.kt);
+// exemplos comuns aos dois: exemplos/seguranca.tsv. Se o aviso é de segurança, o e-mail sai com o texto omitido.
+var TEXTO_OMITIDO = '[aviso de segurança omitido]';
+var RE_SEG_CODIGO_BARRAS = /codigo\s+de\s+barras/g;
+var RE_SEG_PALAVRAS = /\b(codigo|token|senha|verificacao|verifique|novo\s+acesso|autorize|autorizar)\b/;
+var RE_SEG_IDENTIDADE = /\bconfirm(?:e|ar)\b(?:\W+\w+){0,3}?\W+identidade\b/;
+var RE_SEG_PEDIDO = /\b(use|usar|digite|digitar|informe|informar|insira|inserir|confirme|confirmar|valide|validar|entrar|login|acesso|acessar)\b/;
+var RE_SEG_NUMERO_CURTO = /(?<![\d.,\/:\-]|r\$\s?)\d{4,8}(?![\d]|[.,\/:\-]\d)/g;
+var RE_SEG_TELEFONE = /\(\d{2}\)\s*\d{4,5}[- ]?\d{4}|(?<![\d.,\/\-])\d{4,5}-\d{4}(?![\d])|\+55\s?\d{2}\s?\d{4,5}[- ]?\d{4}|\b0800[ -]?\d{3}[ -]?\d{4}/;
+var JANELA_SEGURANCA = 30;
+
+function ehAvisoDeSeguranca(titulo, texto) {
+  var partes = [];
+  if (typeof titulo === 'string') partes.push(titulo);
+  if (typeof texto === 'string') partes.push(texto);
+  var t = partes.join('\n').normalize('NFD').replace(/\p{Mn}+/gu, '').toLowerCase();
+  if (!t.trim()) return false;
+  var s = t.replace(RE_SEG_CODIGO_BARRAS, ' ');
+  if (RE_SEG_PALAVRAS.test(s) || RE_SEG_IDENTIDADE.test(s) || RE_SEG_TELEFONE.test(s)) return true;
+  var m;
+  RE_SEG_NUMERO_CURTO.lastIndex = 0;
+  while ((m = RE_SEG_NUMERO_CURTO.exec(s)) !== null) {
+    var de = Math.max(0, m.index - JANELA_SEGURANCA);
+    var ate = Math.min(s.length, m.index + m[0].length + JANELA_SEGURANCA);
+    if (RE_SEG_PEDIDO.test(s.substring(de, ate))) return true;
+  }
+  return false;
+}
+
 /** Quebras de linha viram " / " para cada campo caber numa linha. Nada mais muda. */
 function umaLinha(texto) {
   return String(texto).replace(/\r\n|\r|\n/g, ' / ');
@@ -119,6 +148,10 @@ function umaLinha(texto) {
  * Os campos e a ordem são fixos (docs/formato-email.md).
  */
 function montarEmailAviso(aviso, horaEntregaIso, pendentes) {
+  if (ehAvisoDeSeguranca(aviso.titulo, aviso.texto)) {
+    // D2: o e-mail é criado (a sequência não tem buraco), mas sem o conteúdo do aviso.
+    aviso = Object.assign({}, aviso, { titulo: TEXTO_OMITIDO, texto: TEXTO_OMITIDO });
+  }
   var campos = {
     formato: FORMATO_EMAIL,
     sequencia: aviso.sequencia,
@@ -409,6 +442,7 @@ if (typeof module !== 'undefined') {
     montarEmailAviso: montarEmailAviso, montarEmailSilencio: montarEmailSilencio,
     montarMime: montarMime, limparIdsAntigos: limparIdsAntigos, caberNoBalde: caberNoBalde, chaveCurta: chaveCurta, emSilencio: emSilencio,
     umaLinha: umaLinha, mascarar: mascarar,
+    ehAvisoDeSeguranca: ehAvisoDeSeguranca, TEXTO_OMITIDO: TEXTO_OMITIDO,
     registrarSituacao: registrarSituacao, chegaramAtrasados: chegaramAtrasados, decidirAlertas: decidirAlertas,
     montarEmailAlerta: montarEmailAlerta, juntarAlertas: juntarAlertas, somarEntregues: somarEntregues, montarEmailResumo: montarEmailResumo,
     diaBrasil: diaBrasil

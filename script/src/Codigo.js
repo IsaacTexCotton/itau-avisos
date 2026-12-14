@@ -17,7 +17,7 @@
  */
 
 var NOME_MARCADOR = 'Itaú/Avisos';
-var VERSAO_SCRIPT = '0.3.1';
+var VERSAO_SCRIPT = '0.3.2';
 
 function doGet() {
   return ContentService.createTextOutput('');

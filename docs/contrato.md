@@ -77,7 +77,7 @@ O formato 1 continua igual ao de antes; ver o histórico do repositório.
 ## Resposta
 
 ```json
-{ "ok": true, "versao_script": "0.3.1",
+{ "ok": true, "versao_script": "0.3.2",
   "resultados": [ { "id": "...", "situacao": "criado", "gmail_id": "..." } ] }
 ```
 

@@ -126,3 +126,36 @@ test('alerta de silêncio diz há quantas horas', () => {
   const email = R.montarEmailSilencio(agora - 40 * 3600000, agora);
   assert.strictEqual(email.assunto, '[ITAU-ALERTA] 10/12/2026 09:00 celular sem contato há 40 horas');
 });
+
+test('segurança: mesmos exemplos do app', () => {
+  const linhas = fs.readFileSync(path.join(__dirname, '..', '..', 'exemplos', 'seguranca.tsv'), 'utf8')
+    .split('\n').filter((l) => l.trim() && !l.startsWith('#'));
+  assert.ok(linhas.length >= 30);
+  for (const l of linhas) {
+    const [frase, esperado] = l.split('\t');
+    assert.strictEqual(R.ehAvisoDeSeguranca(null, frase), esperado === 'barra', 'frase: ' + frase);
+  }
+  assert.strictEqual(R.ehAvisoDeSeguranca('Token Itaú', '829104'), true);
+  assert.strictEqual(R.ehAvisoDeSeguranca('Compra aprovada', 'R$ 45,90 em PADARIA'), false);
+});
+
+test('aviso de segurança vira e-mail com texto omitido, sem perder a sequência', () => {
+  const aviso = avisoExemplo({ sequencia: 77, titulo: 'Token Itaú', texto: 'Seu código de verificação é 482913.' });
+  const email = R.montarEmailAviso(aviso, '2026-12-10T17:33:10Z', 3);
+  assert.ok(email.assunto.startsWith('[ITAU-AVISO] #000077 '));
+  assert.ok(email.corpo.includes('sequencia: 77'));
+  assert.ok(email.corpo.includes('titulo: ' + R.TEXTO_OMITIDO));
+  assert.ok(email.corpo.includes('texto: ' + R.TEXTO_OMITIDO));
+  assert.ok(!email.corpo.includes('482913') && !email.corpo.includes('Token'));
+  const json = JSON.parse(email.corpo.split('json: ')[1]);
+  assert.strictEqual(json.titulo, R.TEXTO_OMITIDO);
+  assert.strictEqual(json.texto, R.TEXTO_OMITIDO);
+  assert.strictEqual(json.sequencia, 77);
+  assert.strictEqual(json.id, aviso.id);
+});
+
+test('aviso comum não muda com a segunda trava', () => {
+  const email = R.montarEmailAviso(avisoExemplo(), '2026-12-10T17:33:10Z', 0);
+  assert.ok(email.corpo.includes('PADARIA CENTRAL'));
+  assert.ok(!email.corpo.includes(R.TEXTO_OMITIDO));
+});

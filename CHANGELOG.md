@@ -22,6 +22,12 @@ Segue o formato Keep a Changelog e versões SemVer.
 - O registro guarda só um contador, `descartados_seguranca`; o texto barrado não é gravado em lugar nenhum.
 - `exemplos/seguranca.tsv`: frases inventadas (entra ou barra), usadas pelo teste do app e, na A2, pelo script.
 
+### Adicionado (A2, aplicação da D2 no script, versão 0.3.2)
+- Segunda trava no script: `Regras.js` aplica a mesma regra de segurança (mesmos exemplos de
+  `exemplos/seguranca.tsv`). Se o aviso for de segurança, o e-mail e o json saem com título e texto
+  "[aviso de segurança omitido]". O e-mail é criado normalmente, com id e sequência, sem buraco. O contrato
+  do envio e o formato do e-mail (formato 1) não mudam.
+
 ### Corrigido (revisão da tela de diagnóstico, 11/12/2026, app 0.3.10; cada achado provado contra 0.3.9)
 - Com a leitura solta (a Xiaomi encerrou o app) e o vigia ainda sem perceber, a tela dizia "Tudo certo".
   Agora isso aparece como problema.

@@ -4,6 +4,9 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Adicionado
+- `docs/roteiro-redmi.md`: passo a passo para publicar o script, instalar o app e testar no Redmi (tarefas 1.4, 1.5 e 3.5).
+
 ### Corrigido (revisão da tela de diagnóstico, 11/12/2026, app 0.3.10; cada achado provado contra 0.3.9)
 - Com a leitura solta (a Xiaomi encerrou o app) e o vigia ainda sem perceber, a tela dizia "Tudo certo".
   Agora isso aparece como problema.

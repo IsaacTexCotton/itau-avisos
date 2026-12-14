@@ -193,4 +193,21 @@ class ProtecaoTest {
         assertEquals("gravador-avisos", ouvinte.threadDaUltimaGravacao)
         assertEquals(50, Caderno.ler(app).formatos.single().vezes)
     }
+
+    @Test fun `aviso de seguranca conta uma vez ao chegar e nao de novo na releitura da barra`() {
+        val ouvinte = Robolectric.buildService(OuvinteItau::class.java).create().get()
+        val formato = FormatoNotificacao.de("android.app.Notification\$BigTextStyle", listOf("android.title"), false, "avisos")
+        val lida = NotificacaoLida(
+            chave = "seg1", pacote = "com.itau", ehResumoDeGrupo = false,
+            horaItauMs = 1_796_923_925_000L, horaChegadaMs = 1_796_923_925_500L,
+            titulo = "Itaú", textoCurto = "Seu código de verificação Itaú é 482913.", textoExpandido = null,
+        )
+        ouvinte.receber(lida, formato, aoVivo = true)
+        ouvinte.receber(lida, formato, aoVivo = false)
+        ouvinte.receber(lida, formato, aoVivo = false)
+        ouvinte.aguardarGravacoes()
+        val r = Caderno.ler(app)
+        assertEquals(1, r.descartadosSeguranca)
+        assertEquals(0, r.itensFila.size)
+    }
 }

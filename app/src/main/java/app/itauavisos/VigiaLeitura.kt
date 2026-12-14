@@ -43,6 +43,8 @@ object VigiaLeitura {
         // Fecha o autoteste do dia, se passou do prazo, e confere versão do sistema e ajustes.
         val autotesteForcou = AutotesteDiario.concluir(ctx, agoraMs) == Autoteste.Resultado.FALHOU
         ConferirAjustes.conferir(ctx, agoraMs)
+        // E3: script sem responder há mais de 24 horas -> notificação local.
+        ConferirAjustes.conferirScriptSemResposta(ctx, agoraMs)
         val conectado = OuvinteItau.conectado
         val guarda = Caderno.guarda(ctx)
         val acesso = acessoLigado(ctx)

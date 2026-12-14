@@ -102,4 +102,77 @@ class RegistroAvisosTest {
         r.anotarErro("rede_Unknown Host: script.google.com/x", 1)
         assertEquals("rede_unknown_host__script_google_com_x", r.ultimoErro)
     }
+
+    @Test fun `ao carregar, entregue que o filtro de seguranca barraria e apagado e pendente fica`() {
+        val r = RegistroAvisos()
+        r.guardar(aviso(1, "Seu código de verificação é 482913."))
+        r.guardar(aviso(2, "Token Itaú: 829104"))
+        r.guardar(aviso(3, "Compra de R\$ 45,90 aprovada"))
+        r.guardar(aviso(4, "Compra de R\$ 10,00 aprovada"))
+        r.marcarEntregue(id(1), "g1", 1)
+        r.marcarEntregue(id(3), "g3", 3)
+        val volta = RegistroAvisos.deTexto(r.paraTexto())
+        // Entregue de segurança sai; entregue comum fica; pendente (mesmo de segurança) nunca é apagado aqui.
+        assertEquals(null, volta.item(id(1)))
+        assertEquals(Situacao.ENTREGUE, volta.item(id(3))?.situacao)
+        assertEquals(Situacao.PENDENTE, volta.item(id(2))?.situacao)
+        assertEquals(Situacao.PENDENTE, volta.item(id(4))?.situacao)
+        // O ID fica lembrado, para a releitura da barra não trazê-lo de volta, e a sequência não anda para trás.
+        assertTrue(volta.foiApagado(id(1)))
+        assertEquals(r.proximaSequencia, volta.proximaSequencia)
+        assertFalse(volta.guardar(aviso(1, "Seu código de verificação é 482913.")))
+    }
+
+    @Test fun `contador valor_alterado soma so aviso novo e sobrevive a recarga`() {
+        val r = RegistroAvisos()
+        assertTrue(r.guardar(aviso(1), valorAlterado = true))
+        assertFalse(r.guardar(aviso(1), valorAlterado = true)) // releitura: não soma de novo
+        assertTrue(r.guardar(aviso(2)))
+        assertEquals(1, r.valorAlterado)
+        assertEquals(1, RegistroAvisos.deTexto(r.paraTexto()).valorAlterado)
+    }
+
+    private fun b64(s: String) = java.util.Base64.getEncoder().encodeToString(s.toByteArray(Charsets.UTF_8))
+
+    @Test fun `pendente gravado com texto que a regra nova pega continua pendente e mascarado`() {
+        val quatro = "7" + "3".repeat(3)
+        val r = RegistroAvisos()
+        r.guardar(aviso(1, "Compra de R\$ 45,90 no cartão final XXXX"))
+        r.guardar(aviso(2, "Compra de R\$ 10,00 aprovada"))
+        r.marcarEntregue(id(2), "g2", 5)
+        // Arquivo gravado por uma versão antiga da máscara: o texto do item 1 ficou com os dígitos.
+        val antigo = r.paraTexto().replace(b64("Compra de R\$ 45,90 no cartão final XXXX"), b64("Compra de R\$ 45,90 no cartão final $quatro"))
+        val volta = RegistroAvisos.deTexto(antigo)
+        val item = volta.item(id(1))!!
+        assertEquals(Situacao.PENDENTE, item.situacao)
+        assertEquals(1L, item.sequencia)
+        assertEquals("Compra de R\$ 45,90 no cartão final ****", item.aviso.texto)
+        assertEquals(1, volta.remascarados)
+        assertEquals(1, volta.totalPendentes)
+        assertEquals(Situacao.ENTREGUE, volta.item(id(2))?.situacao)
+        assertEquals(r.proximaSequencia, volta.proximaSequencia)
+        // Gravado de novo, o contador fica e não soma outra vez.
+        val denovo = RegistroAvisos.deTexto(volta.paraTexto())
+        assertEquals(1, denovo.remascarados)
+        assertFalse(denovo.item(id(1))!!.aviso.texto.contains(quatro))
+    }
+
+    @Test fun `titulo tambem e remascarado`() {
+        val quatro = "7" + "3".repeat(3)
+        val r = RegistroAvisos()
+        r.guardar(aviso(1).copy(titulo = "Cartão final XXXX"))
+        val volta = RegistroAvisos.deTexto(r.paraTexto().replace(b64("Cartão final XXXX"), b64("Cartão final $quatro")))
+        assertEquals("Cartão final ****", volta.item(id(1))!!.aviso.titulo)
+        assertEquals(1, volta.remascarados)
+    }
+
+    @Test fun `remascarar ao carregar usa o apelido quando ele existe`() {
+        val quatro = "7" + "3".repeat(3)
+        val apelido = Apelido.comSegredo("segredo-so-de-teste".toByteArray())
+        val r = RegistroAvisos()
+        r.guardar(aviso(1, "Compra no cartão final XXXX"))
+        val antigo = r.paraTexto().replace(b64("Compra no cartão final XXXX"), b64("Compra no cartão final $quatro"))
+        assertEquals("Compra no cartão final #907e", RegistroAvisos.deTexto(antigo, apelido = apelido).item(id(1))!!.aviso.texto)
+        assertEquals("Compra no cartão final ****", RegistroAvisos.deTexto(antigo).item(id(1))!!.aviso.texto)
+    }
 }

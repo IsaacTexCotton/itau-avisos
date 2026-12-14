@@ -126,3 +126,61 @@ test('alerta de silêncio diz há quantas horas', () => {
   const email = R.montarEmailSilencio(agora - 40 * 3600000, agora);
   assert.strictEqual(email.assunto, '[ITAU-ALERTA] 10/12/2026 09:00 celular sem contato há 40 horas');
 });
+
+test('segurança: mesmos exemplos do app', () => {
+  const linhas = fs.readFileSync(path.join(__dirname, '..', '..', 'exemplos', 'seguranca.tsv'), 'utf8')
+    .split('\n').filter((l) => l.trim() && !l.startsWith('#'));
+  assert.ok(linhas.length >= 30);
+  for (const l of linhas) {
+    const [frase, esperado] = l.split('\t');
+    assert.strictEqual(R.ehAvisoDeSeguranca(null, frase), esperado === 'barra', 'frase: ' + frase);
+  }
+  assert.strictEqual(R.ehAvisoDeSeguranca('Token Itaú', '829104'), true);
+  assert.strictEqual(R.ehAvisoDeSeguranca('Compra aprovada', 'R$ 45,90 em PADARIA'), false);
+});
+
+test('aviso de segurança vira e-mail com texto omitido, sem perder a sequência', () => {
+  const aviso = avisoExemplo({ sequencia: 77, titulo: 'Token Itaú', texto: 'Seu código de verificação é 482913.' });
+  const email = R.montarEmailAviso(aviso, '2026-12-10T17:33:10Z', 3);
+  assert.ok(email.assunto.startsWith('[ITAU-AVISO] #000077 '));
+  assert.ok(email.corpo.includes('sequencia: 77'));
+  assert.ok(email.corpo.includes('titulo: ' + R.TEXTO_OMITIDO));
+  assert.ok(email.corpo.includes('texto: ' + R.TEXTO_OMITIDO));
+  assert.ok(!email.corpo.includes('482913') && !email.corpo.includes('Token'));
+  const json = JSON.parse(email.corpo.split('json: ')[1]);
+  assert.strictEqual(json.titulo, R.TEXTO_OMITIDO);
+  assert.strictEqual(json.texto, R.TEXTO_OMITIDO);
+  assert.strictEqual(json.sequencia, 77);
+  assert.strictEqual(json.id, aviso.id);
+});
+
+test('aviso comum não muda com a segunda trava', () => {
+  const email = R.montarEmailAviso(avisoExemplo(), '2026-12-10T17:33:10Z', 0);
+  assert.ok(email.corpo.includes('PADARIA CENTRAL'));
+  assert.ok(!email.corpo.includes(R.TEXTO_OMITIDO));
+});
+
+test('máscara: valores em reais iguais antes e depois, em todos os exemplos', () => {
+  const linhas = fs.readFileSync(path.join(__dirname, '..', '..', 'exemplos', 'mascara.tsv'), 'utf8')
+    .split('\n').filter((l) => l.trim() && !l.startsWith('#'));
+  for (const l of linhas) {
+    const [entrada] = l.split('\t');
+    assert.deepStrictEqual(R.listaValores(R.mascarar(entrada)), R.listaValores(entrada), 'entrada: ' + entrada);
+    assert.strictEqual(R.valorAlterado(entrada), false, 'entrada: ' + entrada);
+  }
+  const grupos = ['4000', '0000', '0000', '0001'].join(' ');
+  assert.strictEqual(R.valorAlterado('Compra de R$ ' + grupos + ' em LOJA'), true);
+});
+
+test('F - apelido do cartão que veio do celular passa sem mascarar de novo, e o e-mail o mantém', () => {
+  const texto = 'Compra de R$ 45,90 aprovada no cartão final #907e, em PADARIA CENTRAL.';
+  assert.strictEqual(R.mascarar(texto), texto);
+  assert.strictEqual(R.ehAvisoDeSeguranca(null, texto), false);
+  assert.strictEqual(R.valorAlterado(texto), false);
+  const email = R.montarEmailAviso(avisoExemplo({ texto }), '2026-12-10T17:33:10Z', 0);
+  assert.ok(email.corpo.includes('texto: ' + texto));
+  // Um final com dígitos que ainda chegue ao script continua escondido (segunda trava).
+  assert.strictEqual(R.mascarar('cartão final ' + '7' + '3'.repeat(3)), 'cartão final ****');
+  // Apelido todo de dígitos ("#6003") também não é mexido.
+  assert.strictEqual(R.mascarar('Cartão #6003 usado'), 'Cartão #6003 usado');
+});

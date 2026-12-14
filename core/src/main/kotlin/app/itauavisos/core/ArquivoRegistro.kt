@@ -12,11 +12,11 @@ interface GuardaRegistro {
 }
 
 /** Registro num arquivo privado. A gravação é atômica: ou fica o arquivo antigo inteiro, ou o novo inteiro. */
-class ArquivoRegistro(private val arquivo: File) : GuardaRegistro {
+class ArquivoRegistro(private val arquivo: File, private val apelido: ApelidoDoFinal? = null) : GuardaRegistro {
     private val trava = Any()
 
     override fun ler(): RegistroAvisos = synchronized(trava) {
-        if (arquivo.exists()) RegistroAvisos.deTexto(arquivo.readText(Charsets.UTF_8)) else RegistroAvisos()
+        if (arquivo.exists()) RegistroAvisos.deTexto(arquivo.readText(Charsets.UTF_8), apelido = apelido) else RegistroAvisos()
     }
 
     override fun <T> mudar(acao: (RegistroAvisos) -> T): T = synchronized(trava) {

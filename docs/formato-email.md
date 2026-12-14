@@ -26,6 +26,11 @@ json: {"formato":1,"sequencia":123,...}
 - Quebras de linha dentro do título ou do texto viram " / ". A linha `json:` guarda o texto original.
 - O texto do aviso não muda além disso. Cartão, CPF, agência e conta já chegam escondidos do celular,
   e o script esconde de novo, como segunda trava.
+- O final do cartão aparece como um apelido fixo, `final #a3f9` (decisão D3): o mesmo cartão dá sempre o mesmo apelido,
+  então compra e estorno se casam, mas o final de verdade nunca sai do celular. Sem o segredo no celular, o final
+  aparece como `****`. O apelido muda se o app for desinstalado. O formato do e-mail continua 1: só o conteúdo do texto.
+- Avisos de segurança (código, token, senha...) não chegam; se um chegar, o título e o texto saem como
+  `[aviso de segurança omitido]` (decisão D2).
 
 Outros tipos de e-mail usam o mesmo estilo de campos: um por linha, `tipo:` primeiro, uma linha em
 branco e depois a explicação em português. Quem lê ignora um tipo ou um campo que não conhece.
@@ -49,9 +54,14 @@ bateria_liberada: sim
 autoteste: passou
 hora_autoteste: 2026-12-10T10:00:00-03:00
 falhas_seguidas_autoteste: 0
-versao_app: 0.3.7
+descartados_seguranca: 0
+valor_alterado: 0
+remascarados: 0
+retidos: 0
+repetidos_ignorados: 0
+versao_app: 0.4.0
 versao_sistema: OS1.0.11.0.UNQMIXM
-versao_script: 0.3.0
+versao_script: 0.4.0
 
 Tudo certo.
 ```
@@ -62,9 +72,15 @@ Tudo certo.
   `sem_informacao` (e `ultimo_contato: nenhum`).
 - `acesso_notificacoes`: `ligado` ou `desligado`; `bateria_liberada`: `sim` ou `nao`; `autoteste` como no
   contrato do envio; `hora_autoteste: nenhuma` se ainda não rodou.
+- Contadores do celular (script 0.4.0 e app 0.4.0 em diante; `sem_informacao` para app mais antigo):
+  `descartados_seguranca`, `valor_alterado`, `remascarados` e `repetidos_ignorados` mostram o que aconteceu
+  desde o resumo anterior (o script guarda os números vistos no resumo anterior e subtrai; se o número do celular
+  caiu, o app foi reinstalado e vale o de agora). `retidos` é quantos avisos estão retidos agora no celular.
+  Significado de cada um: docs/contrato.md.
 - A última linha é `Tudo certo.` ou `Para olhar:` com os problemas separados por `;`: acesso desligado,
   bateria desligada, autoteste falhando, avisos esperando no celular, celular sem falar com o script
-  nas últimas 24 horas.
+  nas últimas 24 horas; e qualquer contador do celular acima de zero (aviso de segurança barrado, valor mexido pela
+  máscara, aviso mascarado de novo, aviso retido, repetido ignorado).
 
 ## `[ITAU-ALERTA]`
 
@@ -78,6 +94,7 @@ Cada tipo sai no máximo uma vez a cada 24 horas.
 | `acesso_desligado` | o envio mostra o acesso a notificações desligado (e o anterior não) | `hora`, `versao_app`, `versao_sistema` |
 | `bateria_restrita` | o envio mostra a liberação de bateria desligada (e o anterior não) | `hora`, `versao_app`, `versao_sistema` |
 | `autoteste_falhou` | chega um autoteste com falha nova | `hora`, `versao_app`, `versao_sistema`, `hora_autoteste`, `falhas_seguidas` |
+| `sem_avisos` | nenhum aviso virou e-mail há mais de 72 horas, com o celular falando com o script (a contagem começa no primeiro contato, se nunca houve aviso) | `hora`, `versao_app`, `versao_sistema`, `ultimo_aviso`, `horas_sem_avisos` |
 | `aviso_atrasado` | um aviso vira e-mail mais de 24 horas depois de chegar ao celular, ou um espera no celular há mais de 24 horas | `hora`, `versao_app`, `versao_sistema`, `entregues_com_atraso`, `mais_antigo`, `esperando_desde` |
 
 Depois dos campos, uma linha em branco, uma frase com o problema e uma linha `O que fazer:` com o passo

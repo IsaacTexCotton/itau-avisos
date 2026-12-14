@@ -3,6 +3,7 @@ package app.itauavisos
 import android.content.Context
 import app.itauavisos.core.ArquivoRegistro
 import app.itauavisos.core.Aviso
+import app.itauavisos.core.FormatoNotificacao
 import app.itauavisos.core.GuardaRegistro
 import app.itauavisos.core.RegistroAvisos
 import java.io.File
@@ -18,7 +19,7 @@ object Caderno {
 
     fun guarda(ctx: Context): GuardaRegistro =
         guarda ?: synchronized(this) {
-            guarda ?: ArquivoRegistro(File(ctx.applicationContext.filesDir, ARQUIVO)).also { guarda = it }
+            guarda ?: ArquivoRegistro(File(ctx.applicationContext.filesDir, ARQUIVO), ApelidoKeystore).also { guarda = it }
         }
 
     /** Só para os testes do app: cada teste tem a sua pasta de arquivos. */
@@ -27,7 +28,10 @@ object Caderno {
     fun ler(ctx: Context): RegistroAvisos = guarda(ctx).ler()
 
     /** Devolve true se o aviso era novo. */
-    fun guardar(ctx: Context, aviso: Aviso): Boolean = guarda(ctx).mudar { it.guardar(aviso) }
+    fun guardar(ctx: Context, aviso: Aviso, valorAlterado: Boolean = false, aoVivo: Boolean = false): Boolean =
+        guarda(ctx).mudar { it.guardar(aviso, valorAlterado, aoVivo) }
+    fun anotarDescartadoSeguranca(ctx: Context) = guarda(ctx).mudar { it.anotarDescartadoSeguranca() }
+    fun anotarFormato(ctx: Context, formato: FormatoNotificacao, agoraMs: Long) = guarda(ctx).mudar { it.anotarFormato(formato, agoraMs) }
     fun anotarPacoteParecido(ctx: Context, pacote: String) = guarda(ctx).mudar { it.anotarPacoteParecido(pacote) }
     fun anotarConexao(ctx: Context, ms: Long) = guarda(ctx).mudar { it.anotarConexao(ms) }
     fun liberarEnvio(ctx: Context) = guarda(ctx).mudar { it.liberar(); it.limparErro() }

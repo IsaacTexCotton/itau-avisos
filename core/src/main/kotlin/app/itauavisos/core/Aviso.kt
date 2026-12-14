@@ -8,6 +8,8 @@ data class Aviso(
     val horaChegadaMs: Long,
     val titulo: String,
     val texto: String,
+    /** Hora em que o Android postou a notificação (0 se não se sabe). Só para contar repetidos; não vai no envio. */
+    val horaPostagemMs: Long = 0,
 )
 
 /** Dados crus de uma notificação, como o Android entrega. */
@@ -24,22 +26,47 @@ data class NotificacaoLida(
     val horaPostagemMs: Long? = null,
 )
 
-class MontadorDeAviso(private val filtro: FiltroItau = FiltroItau()) {
+class MontadorDeAviso(
+    private val filtro: FiltroItau = FiltroItau(),
+    /** Apelido do final do cartão; null: o final vira "****". */
+    private val apelido: ApelidoDoFinal? = null,
+) {
 
-    /** Devolve o aviso pronto, ou null se a notificação não é um aviso do Itaú. */
-    fun montar(n: NotificacaoLida): Aviso? {
+    enum class Resultado { AVISO, IGNORADO, BARRADO_SEGURANCA }
+
+    /** O que aconteceu com a notificação: o aviso pronto, ou o motivo de não ter virado aviso. */
+    class Avaliacao(val motivo: Resultado, val aviso: Aviso? = null, val valorAlterado: Boolean = false)
+
+    /** Devolve o aviso pronto, ou null se a notificação não é um aviso do Itaú (ou é de segurança). */
+    fun montar(n: NotificacaoLida): Aviso? = avaliar(n).aviso
+
+    fun avaliar(n: NotificacaoLida): Avaliacao {
         val texto = TextoAviso.escolher(n.textoCurto, n.textoExpandido)
-        if (!filtro.deveCapturar(n.pacote, n.ehResumoDeGrupo, n.titulo, texto)) return null
-        val titulo = MascaraCartao.mascarar(n.titulo?.trim().orEmpty())
-        val textoMascarado = MascaraCartao.mascarar(texto)
+        if (!filtro.deveCapturar(n.pacote, n.ehResumoDeGrupo, n.titulo, texto)) return Avaliacao(Resultado.IGNORADO)
+        // Antes de mascarar e de gravar: um aviso de segurança não deixa rastro além de um contador.
+        if (FiltroSeguranca.ehAvisoDeSeguranca(n.titulo, texto)) return Avaliacao(Resultado.BARRADO_SEGURANCA)
+        val tituloOriginal = n.titulo?.trim().orEmpty()
+        val tituloConferido = MascaraCartao.mascararConferindoValores(tituloOriginal, apelido)
+        val textoConferido = MascaraCartao.mascararConferindoValores(texto, apelido)
+        val titulo = tituloConferido.texto
+        val textoMascarado = textoConferido.texto
         val horaItau = escolherHora(n)
-        return Aviso(
-            id = IdAviso.calcular(n.chave, horaItau, n.horaChegadaMs, titulo, textoMascarado),
-            origem = n.pacote,
-            horaItauMs = horaItau,
-            horaChegadaMs = n.horaChegadaMs,
-            titulo = titulo,
-            texto = textoMascarado,
+        // O ID sai do texto com "****", sem o apelido: assim ele não muda com a versão do app nem com o segredo estar
+        // ou não disponível, e a releitura da barra não cria e-mail repetido.
+        val tituloParaId = MascaraCartao.mascarar(tituloOriginal)
+        val textoParaId = MascaraCartao.mascarar(texto)
+        return Avaliacao(
+            Resultado.AVISO,
+            Aviso(
+                id = IdAviso.calcular(n.chave, horaItau, n.horaChegadaMs, tituloParaId, textoParaId),
+                origem = n.pacote,
+                horaItauMs = horaItau,
+                horaChegadaMs = n.horaChegadaMs,
+                titulo = titulo,
+                texto = textoMascarado,
+                horaPostagemMs = n.horaPostagemMs ?: 0,
+            ),
+            valorAlterado = tituloConferido.valorAlterado || textoConferido.valorAlterado,
         )
     }
 

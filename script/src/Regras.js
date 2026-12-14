@@ -6,8 +6,11 @@
  * Formato do e-mail: docs/formato-email.md
  */
 
-var FORMATO_ENVIO = 2;          // o que o app 0.3.7 em diante manda
-var FORMATOS_ENVIO_ACEITOS = [1, 2]; // o 1 (sem a situação do celular) continua aceito
+var FORMATO_ENVIO = 3;          // o que o app 0.4.0 em diante manda (o 2, do app 0.3.7 em diante, e o 1 continuam aceitos)
+var FORMATOS_ENVIO_ACEITOS = [1, 2, 3]; // o 1 não tem a situação do celular; o 2 não tem os contadores
+// Contadores do formato 3, dentro de situacao. Os quatro primeiros somam desde que o app foi instalado;
+// retidos é quantos avisos estão retidos agora no celular.
+var CONTADORES = ['descartados_seguranca', 'valor_alterado', 'remascarados', 'retidos', 'repetidos_ignorados'];
 var FORMATO_EMAIL = 1;
 var LOTE_MAXIMO = 50;
 var DIAS_GUARDAR_IDS = 60;
@@ -26,7 +29,7 @@ function validarEnvio(corpo, chaveEsperada) {
     return { ok: false, erro: 'chave_invalida' };
   }
   if (FORMATOS_ENVIO_ACEITOS.indexOf(corpo.formato_envio) < 0) return { ok: false, erro: 'formato_invalido' };
-  if (corpo.formato_envio >= 2 && !situacaoValida(corpo.situacao)) return { ok: false, erro: 'formato_invalido' };
+  if (corpo.formato_envio >= 2 && !situacaoValida(corpo.situacao, corpo.formato_envio)) return { ok: false, erro: 'formato_invalido' };
   if (!Array.isArray(corpo.avisos)) return { ok: false, erro: 'formato_invalido' };
   if (corpo.avisos.length > LOTE_MAXIMO) return { ok: false, erro: 'lote_grande' };
   if (typeof corpo.pendentes_no_celular !== 'number') return { ok: false, erro: 'formato_invalido' };
@@ -46,8 +49,11 @@ function avisoValido(a) {
     typeof a.texto === 'string';
 }
 
-/** Situação do celular (formato_envio 2). Horas vazias quando não há. */
-function situacaoValida(s) {
+function inteiroNaoNegativo(n) { return typeof n === 'number' && n >= 0 && n <= 1e9 && Math.floor(n) === n; }
+
+/** Situação do celular (formato_envio 2; no 3, também os contadores). Horas vazias quando não há. */
+function situacaoValida(s, formato) {
+  if (formato >= 3 && !(s && typeof s === 'object' && CONTADORES.every(function (k) { return inteiroNaoNegativo(s[k]); }))) return false;
   return !!s && typeof s === 'object' && !Array.isArray(s) &&
     typeof s.acesso_notificacoes === 'boolean' &&
     typeof s.bateria_liberada === 'boolean' &&
@@ -94,11 +100,11 @@ function seisDigitos(n) {
 // Mesma máscara do app (core/.../MascaraCartao.kt), aplicada de novo aqui como segunda trava.
 // Exemplos comuns aos dois: exemplos/mascara.tsv.
 var MASCARA = '****';
-var RE_NUMERO_COMPLETO = /(?<![\d,])\d(?:[ .-]?\d){12,18}(?![\d,])/g;
+var RE_NUMERO_COMPLETO = /(?<![\d,])(?:\d(?:[.-]?\d){12,18}|\d{4}(?: \d{4}){3}(?: \d{1,3})?|\d{4} \d{6} \d{4,5})(?![\d,])/g;
 var RE_CPF_FORMATADO = /(?<![\d*.])[\d*]{3}\.[\d*]{3}\.[\d*]{3}-[\d*]{2}(?![\d*])/g;
 var RE_CPF_SEM_PONTOS = /\b(CPF\s*:?\s*)\d{11}(?!\d)/gi;
-var RE_AGENCIA_CONTA = /\b(ag[eê]ncia|ag\.?|conta(?:\s+corrente)?|c\/c|cc)(\s*:?\s*(?:n[º°o]\.?\s*)?)(\d[\d.-]{2,}\d)(?![\d\/])/gi;
-var RE_FINAL_CARTAO = /\b(final|terminad[oa] em|termina[çc][ãa]o|cart[ãa]o)(\s*:?\s*)(\d{4})(?![\dA-Za-z])/gi;
+var RE_AGENCIA_CONTA = /\b(ag[eê]ncia|ag\.?|conta(?:\s+corrente)?|c\/c|cc)(\s*:?\s*(?:n[º°o]\.?\s*)?)(\d[\d.-]{2,}\d)(?![\d\/]|,\d\d|\.\d{3})/gi;
+var RE_FINAL_CARTAO = /\b(final|terminad[oa] em|termina[çc][ãa]o|cart[ãa]o)(\s*:?\s*)(\d{4})(?![\dA-Za-z])(?!,\d\d|\.\d{3})/gi;
 
 function mascarar(texto) {
   return String(texto)
@@ -107,6 +113,45 @@ function mascarar(texto) {
     .replace(RE_CPF_SEM_PONTOS, function (m, a) { return a + '***********'; })
     .replace(RE_AGENCIA_CONTA, function (m, a, b) { return a + b + MASCARA; })
     .replace(RE_FINAL_CARTAO, function (m, a, b) { return a + b + MASCARA; });
+}
+
+// Segunda trava do filtro de segurança (decisão D1/D2). Mesma regra do app (core/.../FiltroSeguranca.kt);
+// exemplos comuns aos dois: exemplos/seguranca.tsv. Se o aviso é de segurança, o e-mail sai com o texto omitido.
+var TEXTO_OMITIDO = '[aviso de segurança omitido]';
+var RE_SEG_CODIGO_BARRAS = /codigo\s+de\s+barras/g;
+var RE_SEG_PALAVRAS = /\b(codigo|token|senha|verificacao|verifique|novo\s+acesso|autorize|autorizar)\b/;
+var RE_SEG_IDENTIDADE = /\bconfirm(?:e|ar)\b(?:\W+\w+){0,3}?\W+identidade\b/;
+var RE_SEG_PEDIDO = /\b(use|usar|digite|digitar|informe|informar|insira|inserir|confirme|confirmar|valide|validar|entrar|login|acesso|acessar)\b/;
+var RE_SEG_NUMERO_CURTO = /(?<![\d.,\/:\-]|r\$\s?)\d{4,8}(?![\d]|[.,\/:\-]\d)/g;
+var RE_SEG_TELEFONE = /\(\d{2}\)\s*\d{4,5}[- ]?\d{4}|(?<![\d.,\/\-])\d{4,5}-\d{4}(?![\d])|\+55\s?\d{2}\s?\d{4,5}[- ]?\d{4}|\b0800[ -]?\d{3}[ -]?\d{4}/;
+var JANELA_SEGURANCA = 30;
+
+function ehAvisoDeSeguranca(titulo, texto) {
+  var partes = [];
+  if (typeof titulo === 'string') partes.push(titulo);
+  if (typeof texto === 'string') partes.push(texto);
+  var t = partes.join('\n').normalize('NFD').replace(/\p{Mn}+/gu, '').toLowerCase();
+  if (!t.trim()) return false;
+  var s = t.replace(RE_SEG_CODIGO_BARRAS, ' ');
+  if (RE_SEG_PALAVRAS.test(s) || RE_SEG_IDENTIDADE.test(s) || RE_SEG_TELEFONE.test(s)) return true;
+  var m;
+  RE_SEG_NUMERO_CURTO.lastIndex = 0;
+  while ((m = RE_SEG_NUMERO_CURTO.exec(s)) !== null) {
+    var de = Math.max(0, m.index - JANELA_SEGURANCA);
+    var ate = Math.min(s.length, m.index + m[0].length + JANELA_SEGURANCA);
+    if (RE_SEG_PEDIDO.test(s.substring(de, ate))) return true;
+  }
+  return false;
+}
+
+// Trava de valores: a lista de "R$ ..." do texto tem de ser a mesma antes e depois da máscara.
+var RE_VALOR_REAIS = /R\$\s?\d[\d.]*(?:,\d{1,2})?/g;
+
+function listaValores(texto) { return String(texto).match(RE_VALOR_REAIS) || []; }
+
+/** Verdadeiro se a máscara mudou algum valor em reais (a máscara vale mesmo assim). */
+function valorAlterado(texto) {
+  return JSON.stringify(listaValores(texto)) !== JSON.stringify(listaValores(mascarar(texto)));
 }
 
 /** Quebras de linha viram " / " para cada campo caber numa linha. Nada mais muda. */
@@ -119,6 +164,10 @@ function umaLinha(texto) {
  * Os campos e a ordem são fixos (docs/formato-email.md).
  */
 function montarEmailAviso(aviso, horaEntregaIso, pendentes) {
+  if (ehAvisoDeSeguranca(aviso.titulo, aviso.texto)) {
+    // D2: o e-mail é criado (a sequência não tem buraco), mas sem o conteúdo do aviso.
+    aviso = Object.assign({}, aviso, { titulo: TEXTO_OMITIDO, texto: TEXTO_OMITIDO });
+  }
   var campos = {
     formato: FORMATO_EMAIL,
     sequencia: aviso.sequencia,
@@ -230,6 +279,7 @@ function emSilencio(ultimoContatoMs, agoraMs) {
 /* ---------- Resumo diário e alertas (tarefa 3.4) ---------- */
 
 var HORAS_ATRASO = 24;
+var HORAS_SEM_AVISOS = 72;
 var UMA_HORA = 3600000;
 
 /** O que o script guarda do último envio: a hora, a versão do app, os pendentes e a situação (null no formato 1). */
@@ -256,8 +306,9 @@ function chegaramAtrasados(avisos, agoraMs) {
  * - acesso_desligado e bateria_restrita: quando o ajuste cai (ou já chega desligado no primeiro contato).
  * - autoteste_falhou: quando chega uma falha nova (hora do autoteste diferente da anterior).
  * - aviso_atrasado: aviso entregue com mais de 24 horas, ou um esperando no celular há mais de 24 horas.
+ * - sem_avisos (D4): nenhum aviso virou e-mail há mais de 72 horas (ultimoAvisoMs); o celular está falando com o script.
  */
-function decidirAlertas(anterior, atual, entreguesAtrasados, ultimos, agoraMs) {
+function decidirAlertas(anterior, atual, entreguesAtrasados, ultimos, agoraMs, ultimoAvisoMs) {
   var lista = [];
   var s = atual && atual.situacao;
   var a = anterior && anterior.situacao;
@@ -277,6 +328,13 @@ function decidirAlertas(anterior, atual, entreguesAtrasados, ultimos, agoraMs) {
       entregues_com_atraso: entreguesAtrasados.length,
       mais_antigo: maisAntigo ? horaBrasilIso(maisAntigo) : '',
       esperando_desde: esperando ? horaBrasilIso(esperando) : ''
+    });
+  }
+  if (typeof ultimoAvisoMs === 'number' && ultimoAvisoMs > 0 && agoraMs - ultimoAvisoMs > HORAS_SEM_AVISOS * UMA_HORA) {
+    lista.push({
+      tipo: 'sem_avisos',
+      ultimo_aviso: horaBrasilIso(ultimoAvisoMs),
+      horas_sem_avisos: Math.floor((agoraMs - ultimoAvisoMs) / UMA_HORA)
     });
   }
   return lista.filter(function (x) {
@@ -300,6 +358,11 @@ var TEXTOS_ALERTA = {
     frase: 'o autoteste da leitura falhou',
     explicacao: 'A leitura não viu, em 10 minutos, a notificação de teste do próprio app. O app já reconectou a leitura sozinho.',
     fazer: 'O que fazer: no celular, abra o app e toque em "Testar a leitura agora". Se falhar de novo, toque em "Conferir os ajustes do celular" e confira os sete itens.'
+  },
+  sem_avisos: {
+    frase: 'nenhum aviso do Itaú há mais de 72 horas',
+    explicacao: 'O celular está falando com o script, mas nenhum aviso do Itaú virou e-mail há mais de 72 horas. Pode ser só um período sem movimento na conta, ou a leitura pode não estar pegando os avisos do Itaú.',
+    fazer: 'O que fazer: no celular, abra o app e toque em "Ver o diagnóstico" (veja "lidos_7_dias" e "ultima_captura"); depois toque em "Testar a leitura agora".'
   },
   aviso_atrasado: {
     frase: 'aviso do Itaú com mais de 24 horas de atraso',
@@ -356,15 +419,40 @@ function somarEntregues(periodo, sequencias, agoraMs) {
   return { desde_ms: p.desde_ms, entregues: p.entregues + sequencias.length, seq_min: min, seq_max: max };
 }
 
+/** Os contadores do formato 3 que estão numa situação, ou null (formatos 1 e 2). */
+function contadoresDe(situacao) {
+  if (!situacao || !CONTADORES.every(function (k) { return inteiroNaoNegativo(situacao[k]); })) return null;
+  var c = {};
+  CONTADORES.forEach(function (k) { c[k] = situacao[k]; });
+  return c;
+}
+
+/**
+ * Contadores do resumo: o que aconteceu desde o resumo anterior (atual menos o que foi visto no resumo anterior;
+ * se o número do celular caiu, o app foi reinstalado e vale o atual). Retidos é quantos estão retidos agora.
+ * Sem contadores (formato 1 ou 2): null.
+ */
+function contadoresDoDia(situacao, anteriores) {
+  var atual = contadoresDe(situacao);
+  if (!atual) return null;
+  var dia = {};
+  CONTADORES.forEach(function (k) {
+    var antes = anteriores && typeof anteriores[k] === 'number' ? anteriores[k] : 0;
+    dia[k] = k === 'retidos' || atual[k] < antes ? atual[k] : atual[k] - antes;
+  });
+  return dia;
+}
+
 /**
  * E-mail [ITAU-RESUMO] do dia. periodo: avisos entregues desde o resumo anterior (somarEntregues);
  * registro: o último envio do celular (registrarSituacao). Os dois podem ser null.
  */
-function montarEmailResumo(periodo, registro, agoraMs, versaoScript) {
+function montarEmailResumo(periodo, registro, agoraMs, versaoScript, contadoresAnteriores) {
   var p = periodo || { desde_ms: 0, entregues: 0, seq_min: 0, seq_max: 0 };
   var s = registro && registro.situacao;
   var sem = 'sem_informacao';
   var hoje = horaBrasilIso(agoraMs);
+  var dia = contadoresDoDia(s, contadoresAnteriores);
   var linhas = [
     'tipo: resumo',
     'data: ' + hoje.substr(0, 10),
@@ -377,12 +465,21 @@ function montarEmailResumo(periodo, registro, agoraMs, versaoScript) {
     'bateria_liberada: ' + (s ? (s.bateria_liberada ? 'sim' : 'nao') : sem),
     'autoteste: ' + (s ? s.autoteste : sem),
     'hora_autoteste: ' + (s ? (s.hora_autoteste || 'nenhuma') : sem),
-    'falhas_seguidas_autoteste: ' + (s ? s.falhas_seguidas_autoteste : sem),
+    'falhas_seguidas_autoteste: ' + (s ? s.falhas_seguidas_autoteste : sem)
+  ].concat(CONTADORES.map(function (k) { return k + ': ' + (dia ? dia[k] : sem); })).concat([
     'versao_app: ' + (registro && registro.versao_app || sem),
     'versao_sistema: ' + (s && s.versao_sistema || sem),
     'versao_script: ' + versaoScript
-  ];
+  ]);
   var olhar = [];
+  if (dia) {
+    var q = function (n, um, varios) { return n === 1 ? '1 ' + um : n + ' ' + varios; };
+    if (dia.descartados_seguranca > 0) olhar.push(q(dia.descartados_seguranca, 'aviso de segurança foi barrado no celular', 'avisos de segurança foram barrados no celular'));
+    if (dia.valor_alterado > 0) olhar.push(q(dia.valor_alterado, 'valor em reais foi mexido pela máscara', 'valores em reais foram mexidos pela máscara'));
+    if (dia.remascarados > 0) olhar.push(q(dia.remascarados, 'aviso foi mascarado de novo no celular', 'avisos foram mascarados de novo no celular'));
+    if (dia.retidos > 0) olhar.push(q(dia.retidos, 'aviso está retido no celular', 'avisos estão retidos no celular'));
+    if (dia.repetidos_ignorados > 0) olhar.push(q(dia.repetidos_ignorados, 'aviso repetido foi ignorado no celular', 'avisos repetidos foram ignorados no celular'));
+  }
   if (s && !s.acesso_notificacoes) olhar.push('o acesso a notificações está desligado');
   if (s && !s.bateria_liberada) olhar.push('a liberação de bateria está desligada');
   if (s && s.autoteste === 'falhou') {
@@ -409,8 +506,10 @@ if (typeof module !== 'undefined') {
     montarEmailAviso: montarEmailAviso, montarEmailSilencio: montarEmailSilencio,
     montarMime: montarMime, limparIdsAntigos: limparIdsAntigos, caberNoBalde: caberNoBalde, chaveCurta: chaveCurta, emSilencio: emSilencio,
     umaLinha: umaLinha, mascarar: mascarar,
+    listaValores: listaValores, valorAlterado: valorAlterado,
+    ehAvisoDeSeguranca: ehAvisoDeSeguranca, TEXTO_OMITIDO: TEXTO_OMITIDO,
     registrarSituacao: registrarSituacao, chegaramAtrasados: chegaramAtrasados, decidirAlertas: decidirAlertas,
     montarEmailAlerta: montarEmailAlerta, juntarAlertas: juntarAlertas, somarEntregues: somarEntregues, montarEmailResumo: montarEmailResumo,
-    diaBrasil: diaBrasil
+    diaBrasil: diaBrasil, contadoresDe: contadoresDe, contadoresDoDia: contadoresDoDia, CONTADORES: CONTADORES
   };
 }

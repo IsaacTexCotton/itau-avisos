@@ -8,7 +8,7 @@ data class Ambiente(
 )
 
 /**
- * Situação do celular que vai em cada envio (formato_envio 2). O script guarda a última para o resumo
+ * Situação do celular que vai em cada envio (formato_envio 2, e no 3 também os contadores). O script guarda a última para o resumo
  * diário e cria um e-mail de alerta quando o acesso ou a bateria caem, o autoteste falha ou um aviso
  * fica mais de 24 horas sem entrega. Os valores padrão servem só aos testes.
  */
@@ -19,12 +19,37 @@ data class SituacaoEnvio(
     val autoteste: SituacaoAutoteste = SituacaoAutoteste(),
     /** Chegada do aviso mais antigo que continua na fila depois deste lote; 0 se nenhum. */
     val maisAntigoEsperandoMs: Long = 0,
+    /** Contadores do formato 3 (os quatro primeiros somam desde a instalação; retidos é quantos estão retidos agora). */
+    val descartadosSeguranca: Int = 0,
+    val valorAlterado: Int = 0,
+    val remascarados: Int = 0,
+    val retidos: Int = 0,
+    val repetidosIgnorados: Int = 0,
 )
 
-/** Pedido e resposta do envio ao script, conforme docs/contrato.md (formato_envio 2). */
+/** Pedido e resposta do envio ao script, conforme docs/contrato.md (formato_envio 3). */
 object ContratoEnvio {
-    const val FORMATO_ENVIO = 2
+    const val FORMATO_ENVIO = 3
     const val LOTE_MAXIMO = 50
+
+    private val padraoId = Regex("^[0-9a-f]{64}$")
+    private const val ULTIMO_MS_COM_ANO_DE_4_DIGITOS = 253_402_300_799_999L
+
+    /**
+     * Por que este item não pode sair no pedido, ou null se pode. Um item assim não pode derrubar o lote
+     * inteiro (o script recusaria tudo): o Entregador o marca RETIDO e segue com os outros.
+     */
+    fun motivoDeRetencao(item: ItemFila): String? {
+        val a = item.aviso
+        return when {
+            MascaraCartao.temDadoSensivel(a.texto) || MascaraCartao.temDadoSensivel(a.titulo) -> "dado_sensivel"
+            !padraoId.matches(a.id) -> "id_invalido"
+            a.origem.isBlank() -> "origem_vazia"
+            item.sequencia < 1 -> "sequencia_invalida"
+            a.horaItauMs !in 0..ULTIMO_MS_COM_ANO_DE_4_DIGITOS || a.horaChegadaMs !in 0..ULTIMO_MS_COM_ANO_DE_4_DIGITOS -> "hora_invalida"
+            else -> null
+        }
+    }
 
     fun montarPedido(
         chave: String,
@@ -70,6 +95,11 @@ object ContratoEnvio {
             "\"hora_autoteste\":" + Json.texto(if (resultado != null && a.ultimoResultadoMs > 0) Horas.isoBrasil(a.ultimoResultadoMs) else ""),
             "\"falhas_seguidas_autoteste\":" + a.falhasSeguidas,
             "\"mais_antigo_esperando\":" + Json.texto(if (s.maisAntigoEsperandoMs > 0) Horas.isoBrasil(s.maisAntigoEsperandoMs) else ""),
+            "\"descartados_seguranca\":" + maxOf(0, s.descartadosSeguranca),
+            "\"valor_alterado\":" + maxOf(0, s.valorAlterado),
+            "\"remascarados\":" + maxOf(0, s.remascarados),
+            "\"retidos\":" + maxOf(0, s.retidos),
+            "\"repetidos_ignorados\":" + maxOf(0, s.repetidosIgnorados),
         ).joinToString(",") + "}"
     }
 

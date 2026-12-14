@@ -89,6 +89,11 @@ emulador exige root e não vale o custo).
    - **Caso "leitura real"** (`ferramentas/emulador-leitura.sh`): instala os dois apps, dá `pm grant`,
      `allow_listener`, configura o app, publica um aviso e espera o servidor registrar `criado` uma vez.
      Em falha, imprime no log do job o que importa (daqui só leio o log, não os artefatos).
+   - **Feita em 14/12/2026** (commits `565fda1` e `b3d1dad`, 2 rodadas): o aviso inventado foi lido pelo
+     serviço de leitura real, enviado pelo WorkManager (proxy e certificado de teste) e virou um único
+     e-mail `[ITAU-AVISO] #000001`, sem repetição depois de 20 s. De graça, o sinal de vida gerou o
+     `[ITAU-ALERTA] ... perdeu a liberação de bateria`, então o alerta também funciona de ponta a ponta.
+     Primeira rodada falhou só porque a minha checagem contava o e-mail de alerta como aviso.
    - Sem emulador aqui: cada passo é uma rodada no GitHub; vale a regra de recomeçar do zero se a mesma
      correção falhar duas vezes.
 3. Os demais casos, um por vez, com o teste primeiro.

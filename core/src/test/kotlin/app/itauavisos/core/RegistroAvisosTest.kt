@@ -131,4 +131,38 @@ class RegistroAvisosTest {
         assertEquals(1, r.valorAlterado)
         assertEquals(1, RegistroAvisos.deTexto(r.paraTexto()).valorAlterado)
     }
+
+    private fun b64(s: String) = java.util.Base64.getEncoder().encodeToString(s.toByteArray(Charsets.UTF_8))
+
+    @Test fun `pendente gravado com texto que a regra nova pega continua pendente e mascarado`() {
+        val quatro = "7" + "3".repeat(3)
+        val r = RegistroAvisos()
+        r.guardar(aviso(1, "Compra de R\$ 45,90 no cartão final XXXX"))
+        r.guardar(aviso(2, "Compra de R\$ 10,00 aprovada"))
+        r.marcarEntregue(id(2), "g2", 5)
+        // Arquivo gravado por uma versão antiga da máscara: o texto do item 1 ficou com os dígitos.
+        val antigo = r.paraTexto().replace(b64("Compra de R\$ 45,90 no cartão final XXXX"), b64("Compra de R\$ 45,90 no cartão final $quatro"))
+        val volta = RegistroAvisos.deTexto(antigo)
+        val item = volta.item(id(1))!!
+        assertEquals(Situacao.PENDENTE, item.situacao)
+        assertEquals(1L, item.sequencia)
+        assertEquals("Compra de R\$ 45,90 no cartão final ****", item.aviso.texto)
+        assertEquals(1, volta.remascarados)
+        assertEquals(1, volta.totalPendentes)
+        assertEquals(Situacao.ENTREGUE, volta.item(id(2))?.situacao)
+        assertEquals(r.proximaSequencia, volta.proximaSequencia)
+        // Gravado de novo, o contador fica e não soma outra vez.
+        val denovo = RegistroAvisos.deTexto(volta.paraTexto())
+        assertEquals(1, denovo.remascarados)
+        assertFalse(denovo.item(id(1))!!.aviso.texto.contains(quatro))
+    }
+
+    @Test fun `titulo tambem e remascarado`() {
+        val quatro = "7" + "3".repeat(3)
+        val r = RegistroAvisos()
+        r.guardar(aviso(1).copy(titulo = "Cartão final XXXX"))
+        val volta = RegistroAvisos.deTexto(r.paraTexto().replace(b64("Cartão final XXXX"), b64("Cartão final $quatro")))
+        assertEquals("Cartão final ****", volta.item(id(1))!!.aviso.titulo)
+        assertEquals(1, volta.remascarados)
+    }
 }

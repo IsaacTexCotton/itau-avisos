@@ -22,6 +22,12 @@ Segue o formato Keep a Changelog e versões SemVer.
 - O registro guarda só um contador, `descartados_seguranca`; o texto barrado não é gravado em lugar nenhum.
 - `exemplos/seguranca.tsv`: frases inventadas (entra ou barra), usadas pelo teste do app e, na A2, pelo script.
 
+### Corrigido (B2, remascarar em vez de descartar)
+- Ao carregar o arquivo, um aviso gravado com texto que a máscara de hoje esconderia era DESCARTADO em silêncio,
+  inclusive pendente (contra "pendentes nunca são apagados"). Agora título e texto são mascarados de novo, e o
+  item fica como estava (ID, sequência, situação). O registro soma o contador `remascarados` (vai para o contrato
+  na tarefa D2).
+
 ### Corrigido (B1, máscara não toca em dinheiro; app e script)
 - "Débito na conta 1.234,56" virava "conta ****,56" e "cartão 1500,00" virava "cartão ****,00": agência/conta e
   final do cartão não casam mais quando o número vem seguido de ",dd" ou ".ddd".

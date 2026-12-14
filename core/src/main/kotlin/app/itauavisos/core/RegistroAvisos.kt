@@ -37,6 +37,10 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     var valorAlterado: Int = 0
         private set
 
+    /** Quantos avisos já guardados foram mascarados de novo ao carregar (a máscara de hoje pega mais que a de antes). */
+    var remascarados: Int = 0
+        private set
+
     /** Quantos avisos de segurança foram barrados no celular (só o número; o texto nunca é guardado). */
     var descartadosSeguranca: Int = 0
         private set
@@ -251,6 +255,20 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         return velhos.size
     }
 
+    /** Devolve o item com título e texto mascarados pela regra de hoje; soma [remascarados] se algo mudou. */
+    private fun remascarar(i: ItemFila): ItemFila {
+        val novo = remascararAviso(i.aviso)
+        return if (novo === i.aviso) i else i.copy(aviso = novo)
+    }
+
+    private fun remascararAviso(a: Aviso): Aviso {
+        val titulo = MascaraCartao.mascarar(a.titulo)
+        val texto = MascaraCartao.mascarar(a.texto)
+        if (titulo == a.titulo && texto == a.texto) return a
+        if (remascarados < Int.MAX_VALUE) remascarados++
+        return a.copy(titulo = titulo, texto = texto)
+    }
+
     private fun entregueEm(i: ItemFila) = if (i.entregueEmMs > 0) i.entregueEmMs else i.aviso.horaChegadaMs
 
     private fun apagar(i: ItemFila, agoraMs: Long) {
@@ -271,7 +289,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         appendLine("formato\t2")
         appendLine("sequencia\t$proximaSequencia")
         appendLine("conexao\t$ultimaConexaoMs")
-        appendLine("contadores\t$descartadosSeguranca\t$valorAlterado")
+        appendLine("contadores\t$descartadosSeguranca\t$valorAlterado\t$remascarados")
         vigia.let {
             appendLine(
                 listOf("vigia", it.ultimaMs, it.faltasSeguidas, it.religamentos, it.ultimoReligamentoMs, it.ultimaQuedaMs, it.iconeRecusadoMs)
@@ -342,6 +360,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
                         "contadores" -> {
                             r.descartadosSeguranca = c[1].toInt().coerceAtLeast(0)
                             r.valorAlterado = (c.getOrNull(2)?.toInt() ?: 0).coerceAtLeast(0)
+                            r.remascarados = (c.getOrNull(3)?.toInt() ?: 0).coerceAtLeast(0)
                         }
                         "vigia" -> r.vigia = SituacaoVigia(
                             c[1].toLong(), c[2].toInt(), c[3].toInt(), c[4].toLong(), c[5].toLong(), c[6].toLong(),
@@ -384,9 +403,11 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
             }
             val maiorLida = itensLidos.maxOfOrNull { it.sequencia } ?: 0
             r.proximaSequencia = maxOf(seqGravada, maiorLida + 1)
-            for (it in itensLidos.sortedBy { it.sequencia }) {
+            for (lido in itensLidos.sortedBy { it.sequencia }) {
+                // Máscara de hoje sobre o que foi gravado antes: mascara de novo em vez de descartar. O item
+                // (ID, sequência, situação) não muda; um pendente nunca some por causa da máscara.
+                val it = r.remascarar(lido)
                 val a = it.aviso
-                if (MascaraCartao.temDadoSensivel(a.texto) || MascaraCartao.temDadoSensivel(a.titulo)) continue
                 if (r.itens.containsKey(a.id) || r.foiApagado(a.id)) continue
                 r.itens[a.id] = it
                 // Entregue que a regra de segurança de hoje barraria: sai do celular (o e-mail é apagado à mão no
@@ -396,7 +417,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
                 }
             }
             antigos.sortedBy { it.horaChegadaMs }.forEach {
-                try { r.guardar(it) } catch (e: RuntimeException) { /* aviso antigo recusado pela regra de hoje: fica de fora */ }
+                try { r.guardar(r.remascararAviso(it)) } catch (e: RuntimeException) { /* linha do arquivo da fase 1 que não vale: fica de fora */ }
             }
             r.aparar()
             return r

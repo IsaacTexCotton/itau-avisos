@@ -22,6 +22,12 @@ Segue o formato Keep a Changelog e versões SemVer.
 - O registro guarda só um contador, `descartados_seguranca`; o texto barrado não é gravado em lugar nenhum.
 - `exemplos/seguranca.tsv`: frases inventadas (entra ou barra), usadas pelo teste do app e, na A2, pelo script.
 
+### Corrigido (D1, script 0.3.4)
+- O script só gravava os IDs depois do laço. Se ele morresse entre criar um e-mail e gravar o ID (erro que não
+  fosse do Gmail), o reenvio criava e-mail repetido. Agora o ID é gravado logo depois de cada e-mail criado, e
+  qualquer exceção no laço salva os IDs já criados e responde `falha_gmail` com os resultados (o contrato não
+  muda). Testes com Gmail falso: falha no meio do lote e ID gravado antes do aviso seguinte.
+
 ### Corrigido (C3, gravar fora da thread principal)
 - A gravação do arquivo (com fsync) rodava na thread principal a cada notificação. Agora o `OuvinteItau` copia o
   que importa da notificação na hora e entrega a gravação a um executor de uma thread só, que mantém a ordem de

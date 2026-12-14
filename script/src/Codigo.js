@@ -17,7 +17,7 @@
  */
 
 var NOME_MARCADOR = 'Itaú/Avisos';
-var VERSAO_SCRIPT = '0.3.3';
+var VERSAO_SCRIPT = '0.3.4';
 
 function doGet() {
   return ContentService.createTextOutput('');
@@ -45,25 +45,29 @@ function doPost(e) {
     var horaEntrega = new Date(agora).toISOString();
     var criados = [];
 
-    for (var i = 0; i < corpo.avisos.length; i++) {
-      var aviso = corpo.avisos[i];
-      var k = chaveCurta(aviso.id);
-      if (ids[k]) {
-        resultados.push({ id: aviso.id, situacao: 'ja_existia', gmail_id: ids[k][0] });
-        continue;
-      }
-      var email = montarEmailAviso(aviso, horaEntrega, corpo.pendentes_no_celular);
-      var gmailId;
-      try {
-        gmailId = inserirComMarcador(endereco, email, agora);
-      } catch (err) {
+    try {
+      for (var i = 0; i < corpo.avisos.length; i++) {
+        var aviso = corpo.avisos[i];
+        var k = chaveCurta(aviso.id);
+        if (ids[k]) {
+          resultados.push({ id: aviso.id, situacao: 'ja_existia', gmail_id: ids[k][0] });
+          continue;
+        }
+        var email = montarEmailAviso(aviso, horaEntrega, corpo.pendentes_no_celular);
+        var gmailId = inserirComMarcador(endereco, email, agora);
+        ids[k] = [gmailId, Math.floor(agora / 60000)];
+        resultados.push({ id: aviso.id, situacao: 'criado', gmail_id: gmailId });
+        criados.push(aviso);
+        // O ID vai para as Propriedades logo depois do e-mail, não só no fim do laço: se o script morrer
+        // aqui, o reenvio acha o ID e não cria o e-mail de novo.
         gravarIds(props, ids, agora);
-        anotarPeriodo(props, criados, agora);
-        return responder({ ok: false, erro: 'falha_gmail', resultados: resultados });
       }
-      ids[k] = [gmailId, Math.floor(agora / 60000)];
-      resultados.push({ id: aviso.id, situacao: 'criado', gmail_id: gmailId });
-      criados.push(aviso);
+    } catch (err) {
+      // Qualquer exceção no laço (Gmail ou não): guarda o que já foi criado e devolve os resultados, para
+      // o app marcar esses como entregues e reenviar só o resto.
+      try { gravarIds(props, ids, agora); } catch (e1) { /* o ID de cada e-mail já foi gravado ao criá-lo */ }
+      try { anotarPeriodo(props, criados, agora); } catch (e2) { /* o resumo do dia pode ficar sem estes avisos */ }
+      return responder({ ok: false, erro: 'falha_gmail', resultados: resultados });
     }
     gravarIds(props, ids, agora);
     anotarPeriodo(props, criados, agora);

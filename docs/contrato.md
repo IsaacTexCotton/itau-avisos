@@ -77,7 +77,7 @@ O formato 1 continua igual ao de antes; ver o histórico do repositório.
 ## Resposta
 
 ```json
-{ "ok": true, "versao_script": "0.3.3",
+{ "ok": true, "versao_script": "0.3.4",
   "resultados": [ { "id": "...", "situacao": "criado", "gmail_id": "..." } ] }
 ```
 
@@ -95,4 +95,4 @@ na fila e o envio é tentado de novo mais tarde.
 | `formato_invalido` | corpo não é JSON, `formato_envio` não é 1 nem 2, ou algum campo (inclusive da `situacao`) está fora do formato | para de enviar e mostra o problema |
 | `lote_grande` | mais de 50 avisos | divide o lote ao meio e tenta de novo |
 | `ocupado` | outro envio está em andamento há mais de 30 segundos | tenta de novo mais tarde |
-| `falha_gmail` | o Gmail recusou a criação; `resultados` traz o que já foi criado | marca os criados e tenta o resto depois |
+| `falha_gmail` | o Gmail recusou a criação, ou outra falha interrompeu o lote; `resultados` traz o que já foi criado | marca os criados e tenta o resto depois |

@@ -12,7 +12,7 @@ const http = require('node:http');
 const https = require('node:https');
 const net = require('node:net');
 const path = require('node:path');
-const { ambiente } = require(path.join(__dirname, '..', 'script', 'test', 'ambiente.js'));
+const { ambiente, assuntoDe } = require(path.join(__dirname, '..', 'script', 'test', 'ambiente.js'));
 
 const [certArq, chaveArq, logArq] = process.argv.slice(2);
 const CHAVE = process.env.CHAVE_TESTE;
@@ -46,8 +46,12 @@ const tls = https.createServer({ cert: fs.readFileSync(certArq), key: fs.readFil
         const antes = amb.inseridos.length;
         resposta = amb.post(corpo);
         const lote = Array.isArray(corpo.avisos) ? corpo.avisos.length : -1;
+        // Avisos entregues (resultado "criado") e e-mails novos de qualquer tipo (o script também cria
+        // e-mails de alerta, que não são avisos).
+        const avisosCriados = (resposta.resultados || []).filter((r) => r.situacao === 'criado').length;
+        const assuntos = amb.inseridos.slice(antes).map((m) => assuntoDe(m)).join(' | ');
         resumo = `formato=${corpo.formato_envio} avisos=${lote} ok=${resposta.ok} erro=${resposta.erro || '-'} ` +
-          `criados=${amb.inseridos.length - antes} total_emails=${amb.inseridos.length}`;
+          `avisos_criados=${avisosCriados} emails_novos=${amb.inseridos.length - antes} assuntos=[${assuntos}]`;
       } catch (e) {
         resposta = { ok: false, erro: 'formato_invalido' };
         resumo = 'corpo ilegível';

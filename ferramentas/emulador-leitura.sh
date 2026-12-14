@@ -50,11 +50,11 @@ adb shell 'am start -n com.itau/app.itauavisos.falso.Postar --es tag teste1 --es
 
 passo "Esperar o servidor registrar o e-mail (até 3 minutos)"
 for _ in $(seq 1 90); do
-  grep -q "avisos=1 ok=true erro=- criados=1" "$REGISTRO" && break
+  grep -q "avisos=1 ok=true erro=- avisos_criados=1" "$REGISTRO" && break
   sleep 2
 done
 echo "--- registro do servidor falso"; cat "$REGISTRO"
-if grep -q "avisos=1 ok=true erro=- criados=1" "$REGISTRO"; then
+if grep -q "avisos=1 ok=true erro=- avisos_criados=1" "$REGISTRO"; then
   echo "OK: o aviso foi lido, enviado e virou e-mail"
 else
   echo "FALHA: nenhum e-mail criado para o aviso"; falhou=1
@@ -62,8 +62,8 @@ fi
 
 passo "Sem repetição: esperar mais um pouco e contar de novo"
 sleep 20
-total=$(grep -c "criados=1" "$REGISTRO")
-[ "$total" -eq 1 ] && echo "OK: um único e-mail" || { echo "FALHA: $total e-mails criados"; falhou=1; }
+total=$(grep -c "avisos_criados=1" "$REGISTRO")
+[ "$total" -eq 1 ] && echo "OK: um único e-mail de aviso (e-mails de alerta, se houver, aparecem no registro acima)" || { echo "FALHA: $total envios criaram e-mail de aviso"; falhou=1; }
 
 if [ "$falhou" -ne 0 ]; then
   passo "Para diagnosticar (nada de dado real)"

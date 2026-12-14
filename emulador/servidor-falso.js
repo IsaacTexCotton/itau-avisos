@@ -51,7 +51,7 @@ const tls = https.createServer({ cert: fs.readFileSync(certArq), key: fs.readFil
         const avisosCriados = (resposta.resultados || []).filter((r) => r.situacao === 'criado').length;
         const assuntos = amb.inseridos.slice(antes).map((m) => assuntoDe(m)).join(' | ');
         resumo = `formato=${corpo.formato_envio} avisos=${lote} ok=${resposta.ok} erro=${resposta.erro || '-'} ` +
-          `avisos_criados=${avisosCriados} emails_novos=${amb.inseridos.length - antes} assuntos=[${assuntos}]`;
+          `avisos_criados=${avisosCriados} autoteste=${(corpo.situacao && corpo.situacao.autoteste) || '-'} emails_novos=${amb.inseridos.length - antes} assuntos=[${assuntos}]`;
       } catch (e) {
         resposta = { ok: false, erro: 'formato_invalido' };
         resumo = 'corpo ilegível';

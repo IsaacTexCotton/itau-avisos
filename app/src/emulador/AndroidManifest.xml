@@ -8,5 +8,8 @@
         <receiver
             android:name=".VigiarPeloTeste"
             android:exported="true" />
+        <receiver
+            android:name=".AutotestePeloTeste"
+            android:exported="true" />
     </application>
 </manifest>

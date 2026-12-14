@@ -4,6 +4,11 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Adicionado (tarefa 3.6, etapa 5: autoteste e golpes estilo HyperOS no emulador)
+- Casos novos: autoteste (sem acesso e passou, conferidos no envio seguinte), app encerrado à força (abrir o app
+  recupera o aviso) e segundo plano restrito (appops, standby restrito e doze; o aviso espera e chega depois).
+  A variante `emulador` ganhou um receptor que roda o autoteste pelo mesmo código do botão.
+
 ### Corrigido
 - Emulador: o modo avião agora espera a rede cair (e voltar) de verdade, em vez de um tempo fixo; numa rodada o
   aviso saiu antes de a rede cair e o teste falhou à toa.

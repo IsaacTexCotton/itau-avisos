@@ -170,6 +170,53 @@ esperar_entregues 7 180; ok_ou_falha "depois do reinício a leitura voltou: o av
 sleep 20
 ok_ou_falha "sem repetição ($(entregues) entregue(s) no total)" $([ "$(entregues)" -eq 7 ] && echo 0 || echo 1)
 
+# ---------- caso 7: autoteste ----------
+passo "Caso 7 - autoteste: sem acesso fica anotado; com a leitura ligada passa"
+adb shell cmd notification disallow_listener "$APP/$APP.OuvinteItau" || falhou=1
+sleep 3
+adb shell am broadcast -n "$APP/.AutotestePeloTeste" >/dev/null
+sleep 3
+adb shell cmd notification allow_listener "$APP/$APP.OuvinteItau" || falhou=1
+sleep 8
+postar t8 "Compra aprovada" 'Compra de R$ 5,50 aprovada em CAFE DE TESTE'
+esperar_entregues 8 180; ok_ou_falha "aviso 8 entregue" $?
+grep -q "avisos=1 .*autoteste=sem_acesso" "$REGISTRO"; ok_ou_falha "o envio levou o autoteste sem_acesso" $?
+adb shell am broadcast -n "$APP/.AutotestePeloTeste" >/dev/null
+sleep 15
+postar t9 "Pix recebido" 'Pix recebido de TESTE DA SILVA no valor de R$ 9,00'
+esperar_entregues 9 180; ok_ou_falha "aviso 9 entregue" $?
+grep -q "avisos=1 .*autoteste=passou" "$REGISTRO"; ok_ou_falha "o envio levou o autoteste passou (a leitura viu a notificação de teste)" $?
+
+# ---------- caso 8: app encerrado à força (como a Xiaomi faz) ----------
+passo "Caso 8 - app encerrado à força: abrir o app recupera o aviso, uma vez só"
+adb shell am force-stop $APP
+sleep 5
+postar t10 "Compra aprovada" 'Compra de R$ 14,90 aprovada em FARMACIA DE TESTE'
+sleep 30
+echo "  com o app parado: $(entregues) entregue(s) (antes eram 9)"
+adb shell am start -W -n "$APP/.TelaAvisos" >/dev/null
+esperar_entregues 10 180; ok_ou_falha "depois de abrir o app o aviso 10 virou e-mail" $?
+sleep 20
+ok_ou_falha "sem repetição ($(entregues) entregue(s) no total)" $([ "$(entregues)" -eq 10 ] && echo 0 || echo 1)
+
+# ---------- caso 9: restrições de segundo plano (appops, standby restrito, doze) ----------
+passo "Caso 9 - segundo plano restrito: o aviso espera e chega quando as restrições saem"
+adb shell cmd appops set $APP RUN_IN_BACKGROUND ignore
+adb shell am set-standby-bucket $APP restricted
+adb shell dumpsys deviceidle enable >/dev/null 2>&1
+adb shell dumpsys deviceidle force-idle 2>&1 | head -2
+echo "  faixa de espera do app: $(adb shell am get-standby-bucket $APP | tr -d '\r')"
+postar t11 "Pix enviado" 'Pix enviado para TESTE FILHO no valor de R$ 3,00'
+sleep 40
+echo "  sob restrição: $(entregues) entregue(s) (antes eram 10)"
+adb shell dumpsys deviceidle unforce >/dev/null 2>&1
+adb shell am set-standby-bucket $APP active
+adb shell cmd appops set $APP RUN_IN_BACKGROUND allow
+echo "restrições retiradas; vigia:"; conferir_vigia
+esperar_entregues 11 240; ok_ou_falha "sem as restrições o aviso 11 virou e-mail" $?
+sleep 20
+ok_ou_falha "sem repetição ($(entregues) entregue(s) no total)" $([ "$(entregues)" -eq 11 ] && echo 0 || echo 1)
+
 passo "Registro final do servidor falso"; cat "$REGISTRO"
 
 if [ "$falhou" -ne 0 ]; then

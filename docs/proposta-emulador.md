@@ -66,6 +66,13 @@ emulador exige root e não vale o custo).
 
 ## Ordem de trabalho
 1. Job mínimo: sobe o emulador (API 34), instala o APK, abre a tela, guarda o `logcat`.
+   **Feita em 14/12/2026, na primeira rodada** (`ferramentas/emulador-minimo.sh` e o job `emulador`):
+   KVM liberado, emulador subiu, `adb install` deu Success, o app abriu e ficou rodando, sem
+   `FATAL EXCEPTION`. A tela em primeiro plano era o pedido de permissão de notificações do Android 14,
+   então os testes seguintes dão `pm grant` antes. Confirmado: a action `android-emulator-runner@v2`
+   com `google_apis` x86_64 no API 34 funciona. Ainda não confirmados: API 36 e `airplane-mode`.
+   Obs.: daqui não consigo baixar os artefatos (host de blobs do GitHub bloqueado), só ler o log do job;
+   por isso o script deve imprimir no log o que importa.
 2. Servidor falso, rota por hosts, avisos falsos e o caso "leitura real".
 3. Os demais casos, um por vez, com o teste primeiro.
 4. Registrar no plano (quadro: tarefa 3.6; decisões: "emulador AOSP no lugar de HyperOS", com data),

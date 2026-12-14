@@ -34,7 +34,7 @@ class OuvinteItau : NotificationListenerService() {
         // Releitura da barra: pega o que chegou enquanto o app estava parado.
         val ativas = try { activeNotifications } catch (e: SecurityException) { null }
         // Um pedido de envio só no fim, e não um por aviso relido.
-        ativas?.forEach { if (!AutotesteDiario.visto(this, it.packageName, it.tag, it.notification?.extras)) tratar(it, pedirEnvio = false) }
+        ativas?.forEach { if (!AutotesteDiario.visto(this, it.packageName, it.tag, it.notification?.extras)) tratar(it, aoVivo = false) }
         // Depois das gravações da releitura (mesma fila).
         gravador.execute {
             executar {
@@ -56,7 +56,7 @@ class OuvinteItau : NotificationListenerService() {
         if (sbn == null) return
         // A notificação de autoteste do próprio app: anota que a leitura viu e para aqui.
         if (AutotesteDiario.visto(this, sbn.packageName, sbn.tag, sbn.notification?.extras)) return
-        tratar(sbn, pedirEnvio = true)
+        tratar(sbn, aoVivo = true)
     }
 
     override fun onDestroy() {
@@ -66,7 +66,7 @@ class OuvinteItau : NotificationListenerService() {
     }
 
     /** Copia o que importa da notificação (rápido, sem arquivo) e entrega a gravação ao executor. */
-    private fun tratar(sbn: StatusBarNotification, pedirEnvio: Boolean) {
+    private fun tratar(sbn: StatusBarNotification, aoVivo: Boolean) {
         val pacote = sbn.packageName ?: return
         if (filtro.pareceItau(pacote)) {
             // Só o nome do pacote, para confirmar na fase 1 qual é o app certo do Itaú.
@@ -80,7 +80,7 @@ class OuvinteItau : NotificationListenerService() {
         // C1: só o jeito da notificação (estilo, nomes das chaves, resumo, canal); nunca título, texto ou valores.
         val formato = formatoDe(n)
         if (extras == null) {
-            receber(null, formato, pedirEnvio)
+            receber(null, formato, aoVivo)
             return
         }
         val lida = NotificacaoLida(
@@ -94,16 +94,16 @@ class OuvinteItau : NotificationListenerService() {
             textoExpandido = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
             horaPostagemMs = sbn.postTime.takeIf { it > 0 },
         )
-        receber(lida, formato, pedirEnvio)
+        receber(lida, formato, aoVivo)
     }
 
-    /** Põe na fila de gravação, na ordem de chegada. [lida] é null quando a notificação veio sem extras. */
-    internal fun receber(lida: NotificacaoLida?, formato: FormatoNotificacao, pedirEnvio: Boolean = true) {
+    /** Põe na fila de gravação, na ordem de chegada. [aoVivo]: veio de um evento novo (e não da releitura da barra): conta repetidos e pede o envio. [lida] é null quando a notificação veio sem extras. */
+    internal fun receber(lida: NotificacaoLida?, formato: FormatoNotificacao, aoVivo: Boolean = true) {
         val chegouEm = System.currentTimeMillis()
-        gravador.execute { executar { gravar(lida, formato, chegouEm, pedirEnvio) } }
+        gravador.execute { executar { gravar(lida, formato, chegouEm, aoVivo) } }
     }
 
-    private fun gravar(lida: NotificacaoLida?, formato: FormatoNotificacao, chegouEm: Long, pedirEnvio: Boolean) {
+    private fun gravar(lida: NotificacaoLida?, formato: FormatoNotificacao, chegouEm: Long, aoVivo: Boolean) {
         threadDaUltimaGravacao = Thread.currentThread().name
         Caderno.anotarFormato(this, formato, chegouEm)
         if (lida == null) return
@@ -114,7 +114,7 @@ class OuvinteItau : NotificationListenerService() {
             return
         }
         val aviso = avaliacao.aviso ?: return
-        if (Caderno.guardar(this, aviso, avaliacao.valorAlterado) && pedirEnvio) Envio.pedir(this)
+        if (Caderno.guardar(this, aviso, avaliacao.valorAlterado, aoVivo) && aoVivo) Envio.pedir(this)
     }
 
     /** Uma falha numa gravação não derruba o app nem as gravações seguintes: fica só o código do erro. */

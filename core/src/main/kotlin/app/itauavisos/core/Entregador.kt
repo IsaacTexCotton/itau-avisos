@@ -56,6 +56,11 @@ class Entregador(
                     versaoSistema = amb.versaoSistema,
                     autoteste = r.autoteste,
                     maisAntigoEsperandoMs = r.maisAntigoEsperandoFora(lote.map { it.aviso.id }.toSet()),
+                    descartadosSeguranca = r.descartadosSeguranca,
+                    valorAlterado = r.valorAlterado,
+                    remascarados = r.remascarados,
+                    retidos = r.totalRetidos,
+                    repetidosIgnorados = r.repetidosIgnorados,
                 )
                 Preparo(lote, ContratoEnvio.montarPedido(chave, versaoApp, r.totalPendentes - lote.size, lote, situacao), vazio = false)
             } ?: return Resultado.PARADO

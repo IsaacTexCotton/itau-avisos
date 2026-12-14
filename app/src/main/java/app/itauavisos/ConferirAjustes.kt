@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import app.itauavisos.core.AlertaLocal
 import app.itauavisos.core.ConferenciaAjustes
 
 /**
@@ -18,6 +19,7 @@ import app.itauavisos.core.ConferenciaAjustes
 object ConferirAjustes {
     const val CANAL = "alertas"
     const val ID_NOTIFICACAO = 3
+    const val ID_SEM_RESPOSTA = 4
 
     fun versaoAtual(): String = Build.FINGERPRINT.orEmpty()
 
@@ -45,6 +47,43 @@ object ConferirAjustes {
             description = "Avisa quando o sistema do celular foi atualizado ou quando o app perdeu um ajuste necessário para ler os avisos."
         }
         gerente(ctx).createNotificationChannel(canal)
+    }
+
+    /**
+     * E3: se o script não responde há mais de 24 horas, mostra uma notificação local no canal "alertas" (no máximo
+     * uma por dia). O caminho do e-mail pode estar quebrado, e aí o alerta do script nunca chegaria. Quando o script
+     * volta a responder, a notificação some. Devolve true se mostrou.
+     */
+    fun conferirScriptSemResposta(ctx: Context, agoraMs: Long = System.currentTimeMillis()): Boolean {
+        val guarda = Caderno.guarda(ctx)
+        val configurado = Configuracao.configurado(ctx)
+        val deve = guarda.mudar { r ->
+            val sem = AlertaLocal.deveNotificar(r, configurado, agoraMs)
+            if (sem) r.anotarAlertaLocal(agoraMs)
+            sem
+        }
+        if (!deve) {
+            if (!AlertaLocal.semResposta(guarda.ler(), configurado, agoraMs)) gerente(ctx).cancel(ID_SEM_RESPOSTA)
+            return false
+        }
+        criarCanal(ctx)
+        val abrir = PendingIntent.getActivity(
+            ctx, 2, Intent(ctx, TelaDiagnostico::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val texto = "O script não responde há mais de ${AlertaLocal.HORAS_SEM_RESPOSTA} horas. " +
+            "Os avisos continuam guardados no celular. Abra o diagnóstico para ver o motivo."
+        val n = Notification.Builder(ctx, CANAL)
+            .setSmallIcon(R.drawable.ic_aviso)
+            .setContentTitle("Os avisos não estão chegando ao Gmail")
+            .setContentText(texto)
+            .setStyle(Notification.BigTextStyle().bigText(texto))
+            .setContentIntent(abrir)
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .build()
+        gerente(ctx).notify(ID_SEM_RESPOSTA, n)
+        return true
     }
 
     private fun avisar(ctx: Context, texto: String) {

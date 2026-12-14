@@ -181,7 +181,7 @@ class ProtecaoTest {
                 horaItauMs = hora + i * 1000L, horaChegadaMs = hora + i * 1000L + 500,
                 titulo = "Compra aprovada", textoCurto = "Compra numero $i de R$ 10,00", textoExpandido = null,
             )
-            ouvinte.receber(lida, formato, pedirEnvio = false)
+            ouvinte.receber(lida, formato, aoVivo = false)
         }
         ouvinte.aguardarGravacoes()
         val fila = Caderno.ler(app).itensFila

@@ -22,6 +22,21 @@ Segue o formato Keep a Changelog e versões SemVer.
 - O registro guarda só um contador, `descartados_seguranca`; o texto barrado não é gravado em lugar nenhum.
 - `exemplos/seguranca.tsv`: frases inventadas (entra ou barra), usadas pelo teste do app e, na A2, pelo script.
 
+### Alterado (D2 + E1 + E2 + E3: contrato do envio versão 3, app 0.4.0 e script 0.4.0)
+- Decisão: `formato_envio` 3 = o 2 mais cinco contadores dentro de `situacao`: `descartados_seguranca`, `valor_alterado`,
+  `remascarados`, `retidos`, `repetidos_ignorados` (docs/contrato.md; `exemplos/pedido-app.json` testado nos dois lados).
+  O script 0.4.0 aceita os formatos 1, 2 e 3. O formato do e-mail do aviso (formato 1) não muda.
+  Ordem de instalação: publique o script antes do app.
+- `repetidos_ignorados`: um aviso com ID já guardado que chega AO VIVO (não na releitura da barra) com hora de postagem
+  diferente da guardada. O celular passa a guardar a hora de postagem de cada aviso (não vai no envio).
+- E1 (D4): o script guarda a hora do último aviso criado (`ULTIMO_AVISO`; sem nenhum, a do primeiro contato) e cria o
+  alerta `sem_avisos` depois de 72 horas, no máximo um a cada 24 horas.
+- E2: o `[ITAU-RESUMO]` mostra os cinco contadores. Os quatro que somam aparecem como o que mudou desde o resumo anterior;
+  `retidos` é o de agora. Qualquer um acima de zero entra em "Para olhar".
+- E3: o celular mostra uma notificação local no canal "alertas" quando o script fica mais de 24 horas sem responder (ou,
+  se nunca respondeu, quando há aviso esperando há mais de 24 horas), no máximo uma por dia, e a tira quando o script volta.
+  O diagnóstico mostra os contadores e a hora do último desses alertas.
+
 ### Corrigido (D1, script 0.3.4)
 - O script só gravava os IDs depois do laço. Se ele morresse entre criar um e-mail e gravar o ID (erro que não
   fosse do Gmail), o reenvio criava e-mail repetido. Agora o ID é gravado logo depois de cada e-mail criado, e

@@ -98,6 +98,7 @@ object Diagnostico {
         l("ultima_resposta_script", hora(r.ultimoContatoMs))
         l("versao_script", r.versaoScript.ifEmpty { "sem_informacao" })
         l("ultima_tentativa_envio", hora(r.ultimaTentativaMs))
+        l("ultimo_alerta_script_sem_resposta", hora(r.alertaLocalMs, "nunca"))
 
         l("avisos_guardados", itens.size)
         l("pendentes", r.totalPendentes)
@@ -105,6 +106,10 @@ object Diagnostico {
         l("retidos", r.totalRetidos)
         itens.filter { it.situacao == Situacao.RETIDO }.map { it.motivo }.groupingBy { it }.eachCount().toSortedMap()
             .forEach { (m, n) -> l("motivo_retido", "$m ($n)") }
+        l("descartados_seguranca", r.descartadosSeguranca)
+        l("valor_alterado", r.valorAlterado)
+        l("remascarados", r.remascarados)
+        l("repetidos_ignorados", r.repetidosIgnorados)
         l("apagados_pela_limpeza", r.totalApagados)
         l("sequencias_guardadas", if (itens.isEmpty()) "nenhuma" else "${itens.first().sequencia} a ${itens.last().sequencia}")
         l("proxima_sequencia", r.proximaSequencia)

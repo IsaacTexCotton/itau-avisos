@@ -5,6 +5,8 @@
  * Propriedades do script:
  *   CHAVE           chave secreta do app (gerada por gerarChave)
  *   ULTIMO_CONTATO  ms do último envio recebido do celular
+ *   ULTIMO_AVISO    ms do último aviso que virou e-mail (no primeiro contato, a hora dele, para contar as 72 horas do alerta sem_avisos)
+ *   CONTADORES_RESUMO contadores do celular vistos no último resumo diário (JSON), para o resumo mostrar só o que mudou no dia
  *   ALERTA_SILENCIO ms do último alerta de silêncio criado
  *   SITUACAO        último envio do celular: hora, versão do app, pendentes e situação (JSON)
  *   PERIODO         avisos entregues desde o último resumo: início, quantos e as sequências (JSON)
@@ -17,7 +19,7 @@
  */
 
 var NOME_MARCADOR = 'Itaú/Avisos';
-var VERSAO_SCRIPT = '0.3.4';
+var VERSAO_SCRIPT = '0.4.0';
 
 function doGet() {
   return ContentService.createTextOutput('');
@@ -67,10 +69,12 @@ function doPost(e) {
       // o app marcar esses como entregues e reenviar só o resto.
       try { gravarIds(props, ids, agora); } catch (e1) { /* o ID de cada e-mail já foi gravado ao criá-lo */ }
       try { anotarPeriodo(props, criados, agora); } catch (e2) { /* o resumo do dia pode ficar sem estes avisos */ }
+      try { anotarUltimoAviso(props, criados, agora); } catch (e3) { /* só atrasa o alerta sem_avisos */ }
       return responder({ ok: false, erro: 'falha_gmail', resultados: resultados });
     }
     gravarIds(props, ids, agora);
     anotarPeriodo(props, criados, agora);
+    anotarUltimoAviso(props, criados, agora);
     cuidarDosAlertas(props, endereco, corpo, criados, agora);
     return responder({ ok: true, versao_script: VERSAO_SCRIPT, resultados: resultados });
   } finally {
@@ -91,6 +95,11 @@ function anotarPeriodo(props, criados, agora) {
   props.setProperty('PERIODO', JSON.stringify(somarEntregues(lerJson(props, 'PERIODO'), seqs, agora)));
 }
 
+/** Hora do último aviso que virou e-mail. Sem nenhum registro ainda, começa a contar no primeiro contato. */
+function anotarUltimoAviso(props, criados, agora) {
+  if (criados.length > 0 || !props.getProperty('ULTIMO_AVISO')) props.setProperty('ULTIMO_AVISO', String(agora));
+}
+
 /**
  * Guarda a situação deste envio e cria os e-mails de alerta, na caixa de entrada. Um alerta que o Gmail
  * recusar fica guardado e é tentado de novo no envio seguinte; a entrega dos avisos não depende dele.
@@ -99,7 +108,7 @@ function cuidarDosAlertas(props, endereco, corpo, criados, agora) {
   var anterior = lerJson(props, 'SITUACAO');
   var atual = registrarSituacao(corpo, agora);
   var ultimos = lerJson(props, 'ALERTAS') || {};
-  var novos = decidirAlertas(anterior, atual, chegaramAtrasados(criados, agora), ultimos, agora);
+  var novos = decidirAlertas(anterior, atual, chegaramAtrasados(criados, agora), ultimos, agora, Number(props.getProperty('ULTIMO_AVISO')) || 0);
   var alertas = juntarAlertas(novos, lerJson(props, 'ALERTAS_FALHOS'), ultimos, agora);
   var falhos = [];
   alertas.forEach(function (a) {
@@ -201,9 +210,12 @@ function enviarResumo() {
     var props = PropertiesService.getScriptProperties();
     var agora = Date.now();
     if (props.getProperty('RESUMO_DIA') === diaBrasil(agora)) return;
-    var email = montarEmailResumo(lerJson(props, 'PERIODO'), lerJson(props, 'SITUACAO'), agora, VERSAO_SCRIPT);
+    var registro = lerJson(props, 'SITUACAO');
+    var email = montarEmailResumo(lerJson(props, 'PERIODO'), registro, agora, VERSAO_SCRIPT, lerJson(props, 'CONTADORES_RESUMO'));
     inserirComMarcador(Session.getEffectiveUser().getEmail(), email, agora);
     props.setProperty('RESUMO_DIA', diaBrasil(agora));
+    var contadores = contadoresDe(registro && registro.situacao);
+    if (contadores) props.setProperty('CONTADORES_RESUMO', JSON.stringify(contadores));
     props.setProperty('PERIODO', JSON.stringify(somarEntregues(null, [], agora)));
   } finally {
     trava.releaseLock();

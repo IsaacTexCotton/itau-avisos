@@ -8,6 +8,8 @@ data class Aviso(
     val horaChegadaMs: Long,
     val titulo: String,
     val texto: String,
+    /** Hora em que o Android postou a notificação (0 se não se sabe). Só para contar repetidos; não vai no envio. */
+    val horaPostagemMs: Long = 0,
 )
 
 /** Dados crus de uma notificação, como o Android entrega. */
@@ -53,6 +55,7 @@ class MontadorDeAviso(private val filtro: FiltroItau = FiltroItau()) {
                 horaChegadaMs = n.horaChegadaMs,
                 titulo = titulo,
                 texto = textoMascarado,
+                horaPostagemMs = n.horaPostagemMs ?: 0,
             ),
             valorAlterado = tituloConferido.valorAlterado || textoConferido.valorAlterado,
         )

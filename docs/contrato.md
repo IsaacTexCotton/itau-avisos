@@ -1,4 +1,4 @@
-# Contrato do envio (formato_envio 2)
+# Contrato do envio (formato_envio 3)
 
 O app envia por POST, em JSON, para o endereço do script publicado como app da Web
 (executa como o Isaac; acesso: qualquer pessoa, protegido pela chave).
@@ -8,9 +8,9 @@ O app segue o redirecionamento 302 do Google como GET para ler a resposta.
 
 ```json
 {
-  "formato_envio": 2,
+  "formato_envio": 3,
   "chave": "<chave do script>",
-  "versao_app": "0.3.8",
+  "versao_app": "0.4.0",
   "pendentes_no_celular": 0,
   "avisos": [
     {
@@ -30,7 +30,12 @@ O app segue o redirecionamento 302 do Google como GET para ler a resposta.
     "autoteste": "passou",
     "hora_autoteste": "2026-12-10T10:00:00-03:00",
     "falhas_seguidas_autoteste": 0,
-    "mais_antigo_esperando": ""
+    "mais_antigo_esperando": "",
+    "descartados_seguranca": 3,
+    "valor_alterado": 1,
+    "remascarados": 2,
+    "retidos": 1,
+    "repetidos_ignorados": 4
   }
 }
 ```
@@ -49,7 +54,7 @@ O app segue o redirecionamento 302 do Google como GET para ler a resposta.
 - Exemplo exato do que o app manda: `exemplos/pedido-app.json` (testado nos dois lados).
 - O script esconde de novo cartão, CPF, agência e conta no título e no texto antes de criar o e-mail.
 
-### Situação do celular (`situacao`, desde o formato_envio 2)
+### Situação do celular (`situacao`, desde o formato_envio 2; os contadores, desde o 3)
 
 Vai em todo envio, inclusive no sinal de vida. O script guarda a do último envio para o resumo diário
 das 23h e cria um e-mail de alerta quando algo muda para pior (docs/formato-email.md).
@@ -62,13 +67,26 @@ das 23h e cria um e-mail de alerta quando algo muda para pior (docs/formato-emai
 - `falhas_seguidas_autoteste`: quantas falhas seguidas, zerando quando um teste passa.
 - `mais_antigo_esperando`: chegada do aviso mais antigo que continua no celular depois deste lote, ou vazio.
 
+Contadores (formato_envio 3; cada um é um inteiro de 0 para cima, todos obrigatórios):
+
+- `descartados_seguranca`: avisos de segurança (código, token, senha...) que o celular barrou e nunca gravou. Soma desde a instalação.
+- `valor_alterado`: avisos novos em que a máscara mexeu num valor em reais (a máscara valeu). Soma desde a instalação.
+- `remascarados`: avisos já guardados que foram mascarados de novo ao carregar, porque a máscara de hoje pega mais. Soma desde a instalação.
+- `retidos`: quantos avisos estão RETIDOS agora no celular (não puderam sair; nunca são apagados). É o número de agora, não uma soma.
+- `repetidos_ignorados`: vezes em que um aviso com ID já guardado chegou ao vivo (não numa releitura da barra) com outra
+  hora de postagem do Android e foi ignorado. Soma desde a instalação.
+
 O app pede um envio na hora quando perde o acesso ou a liberação de bateria e quando o autoteste falha,
 para o alerta não esperar o sinal de vida de 12 horas.
 
 ### Versões aceitas
 
-O app 0.3.7 em diante manda o formato_envio 2. O script 0.3.0 em diante aceita o 1 (sem `situacao`, como o app 0.3.6
-e anteriores) e o 2 (com `situacao` obrigatória e nos tipos acima). Outro número: `formato_invalido`.
+O app 0.4.0 em diante manda o formato_envio 3. O script 0.4.0 em diante aceita o 1 (sem `situacao`, como o app 0.3.6
+e anteriores), o 2 (app 0.3.7 em diante, com `situacao` obrigatória e nos tipos acima, sem os contadores) e o 3
+(com `situacao` e os cinco contadores obrigatórios). Outro número: `formato_invalido`.
+
+Decisão (dezembro de 2026): o formato 3 só acrescenta os contadores à `situacao`; o resto do pedido, a resposta, os erros
+e o formato do e-mail do aviso (formato 1) não mudam. Os contadores servem ao resumo diário e ao Claude (docs/registro-claude.md).
 
 Ordem de instalação: publique o script novo antes de instalar o app novo. O script 0.2.0 recusa o formato 2 com
 `formato_invalido`, e o app para de enviar até alguém tocar em "Tentar de novo" (a tela explica isso).
@@ -77,7 +95,7 @@ O formato 1 continua igual ao de antes; ver o histórico do repositório.
 ## Resposta
 
 ```json
-{ "ok": true, "versao_script": "0.3.4",
+{ "ok": true, "versao_script": "0.4.0",
   "resultados": [ { "id": "...", "situacao": "criado", "gmail_id": "..." } ] }
 ```
 
@@ -92,7 +110,7 @@ na fila e o envio é tentado de novo mais tarde.
 | erro | quando | o que o app faz |
 |---|---|---|
 | `chave_invalida` | chave ausente, errada ou não configurada no script | para de enviar e mostra o problema |
-| `formato_invalido` | corpo não é JSON, `formato_envio` não é 1 nem 2, ou algum campo (inclusive da `situacao`) está fora do formato | para de enviar e mostra o problema |
+| `formato_invalido` | corpo não é JSON, `formato_envio` não é 1, 2 nem 3, ou algum campo (inclusive da `situacao`) está fora do formato | para de enviar e mostra o problema |
 | `lote_grande` | mais de 50 avisos | divide o lote ao meio e tenta de novo |
 | `ocupado` | outro envio está em andamento há mais de 30 segundos | tenta de novo mais tarde |
 | `falha_gmail` | o Gmail recusou a criação, ou outra falha interrompeu o lote; `resultados` traz o que já foi criado | marca os criados e tenta o resto depois |

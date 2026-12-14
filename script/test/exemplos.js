@@ -42,4 +42,17 @@ function envioExemplo2(mudar, mudarSituacao) {
   return Object.assign(envioExemplo({ formato_envio: 2, versao_app: '0.3.7', situacao: situacaoExemplo(mudarSituacao) }), mudar || {});
 }
 
-module.exports = { CHAVE, avisoExemplo, envioExemplo, situacaoExemplo, envioExemplo2 };
+/** Os contadores do formato_envio 3, dentro de situacao. */
+const CONTADORES_ZERO = {
+  descartados_seguranca: 0, valor_alterado: 0, remascarados: 0, retidos: 0, repetidos_ignorados: 0
+};
+
+/** Envio do app 0.4.0 em diante (formato_envio 3): a situação do formato 2 mais os contadores. */
+function envioExemplo3(mudar, mudarSituacao) {
+  return Object.assign(
+    envioExemplo({ formato_envio: 3, versao_app: '0.4.0', situacao: situacaoExemplo(Object.assign({}, CONTADORES_ZERO, mudarSituacao)) }),
+    mudar || {}
+  );
+}
+
+module.exports = { CHAVE, avisoExemplo, envioExemplo, situacaoExemplo, envioExemplo2, envioExemplo3, CONTADORES_ZERO };

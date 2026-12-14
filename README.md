@@ -9,7 +9,9 @@ por um script do Google Apps Script, com cartão, CPF e conta mascarados. Reposi
 
 O APK de teste de cada envio fica em Actions → Checagens → app-debug, por 14 dias.
 Instalação só pelo PC, com ADB (`adb install app-debug.apk`).
-Quando o contrato do envio muda (docs/contrato.md), publique o script novo antes de instalar o app novo.
+Quando o contrato do envio muda (docs/contrato.md), **publique o script novo antes de instalar o app novo**:
+o script 0.3.x recusa o formato 3 do app 0.4.0 com `formato_invalido`, e o app para de enviar até alguém tocar em "Tentar de novo".
+O script 0.4.0 aceita os formatos 1, 2 e 3.
 Depois de instalar, abra o app e toque em "Ver o diagnóstico": a tela diz se está tudo certo e tem o relatório para copiar.
 
 ## Chave do script

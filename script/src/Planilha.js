@@ -568,7 +568,9 @@ function passadaPura(dados, estadoAntigo, fila, agora) {
     gravar.push({ range: faixa(ABA.CONF, 1, conf.linhaCab + 1, largLista, conf.linhaCab + LISTA_MAX + 1), values: linhasLista });
     estado.listaAssinatura = asLista;
   }
-  gravar.push({ range: faixa(ABA.CONF, 1, conf.linhaCab - 1, 1, conf.linhaCab - 1), values: [['A classificar: ' + pendentes.length + (pendentes.length ? ' (' + reaisTexto(somaPend) + ')' : '')]] });
+  if (conf.linhaCab > 1) {
+    gravar.push({ range: faixa(ABA.CONF, 1, conf.linhaCab - 1, 1, conf.linhaCab - 1), values: [['A classificar: ' + pendentes.length + (pendentes.length ? ' (' + reaisTexto(somaPend) + ')' : '')]] });
+  }
 
   // 10. Bloco de saldos: itens conforme Ajustes; depois de concluir, desmarca e deixa a conta em branco.
   var nomesAtuais = conf.itens.map(function (it) { return it.nome; });

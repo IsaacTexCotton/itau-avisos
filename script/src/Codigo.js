@@ -379,7 +379,7 @@ function processar() {
     try {
       r = rodarPassada(id, estado, entradas, agora);
     } catch (err) {
-      r = { ok: false, erro: 'planilha' };
+      r = { ok: false, erro: 'planilha', detalhe: String(err && err.message || err).substr(0, 150) };
     }
     if (r.ok) {
       var saida = { ESTADO_PLANILHA: guardarEstado(r.estado), PLANILHA_OK: String(agora) };
@@ -390,8 +390,10 @@ function processar() {
       alertas.push({ tipo: 'planilha_coluna', faltando: r.faltando.join(', ') });
     }
     var ultimoOk = Number(props.getProperty('PLANILHA_OK')) || 0;
-    if (!r.ok && entradas.length && agora - ultimoOk > UMA_HORA) {
-      alertas.push({ tipo: 'planilha_parada', ultima_gravacao: ultimoOk ? horaBrasilIso(ultimoOk) : 'nenhuma', na_fila: entradas.length });
+    // Com avisos esperando, alerta depois de 1 hora; sem avisos, depois de 1 dia (a Conferência também parou).
+    if (!r.ok && r.erro !== 'coluna' && agora - ultimoOk > (entradas.length ? UMA_HORA : 24 * UMA_HORA)) {
+      alertas.push({ tipo: 'planilha_parada', ultima_gravacao: ultimoOk ? horaBrasilIso(ultimoOk) : 'nenhuma', na_fila: entradas.length,
+        erro: r.detalhe || '' });
     }
     var fora = Number(props.getProperty('FILA_FORA')) || 0;
     var ocupado = ocupacaoDaFila(fila);

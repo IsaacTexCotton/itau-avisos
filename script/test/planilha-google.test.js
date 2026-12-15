@@ -89,7 +89,7 @@ test('Sheets fora do ar: os e-mails continuam, a fila guarda e grava uma vez só
   amb.relogio.agora += 2 * 3600000;
   amb.ctx.processar();
   assert.strictEqual(amb.alertas().length, 1);
-  assert.match(amb.alertas()[0], /planilha não recebe avisos/);
+  assert.match(amb.alertas()[0], /não consegue gravar na planilha/);
   amb.sheets.falhar = false;
   amb.ctx.processar();
   amb.ctx.processar();

@@ -380,7 +380,7 @@ var TEXTOS_ALERTA = {
     fazer: 'O que fazer: cubra o saldo da conta antes que os juros comecem a contar.'
   },
   planilha_parada: {
-    frase: 'a planilha não recebe avisos há mais de 1 hora',
+    frase: 'o script não consegue gravar na planilha',
     explicacao: 'Os avisos continuam virando e-mail, mas o script não conseguiu gravar na planilha. Eles esperam na fila e entram quando a planilha voltar.',
     fazer: 'O que fazer: abra o editor do script, veja em Execuções o erro de "processar" e confira se a planilha ainda existe.'
   },

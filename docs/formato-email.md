@@ -98,7 +98,7 @@ Cada tipo sai no máximo uma vez a cada 24 horas.
 | `aviso_atrasado` | um aviso vira e-mail mais de 24 horas depois de chegar ao celular, ou um espera no celular há mais de 24 horas | `hora`, `versao_app`, `versao_sistema`, `entregues_com_atraso`, `mais_antigo`, `esperando_desde` |
 | `limite` (0.5.0) | chega o aviso de entrada no Limite da Conta e a planilha ainda não estava marcando o limite | `hora`, `versao_app`, `versao_sistema`, `desde` |
 | `dias_sem_juros` (0.5.0) | a conta está no limite e faltam 2 dias sem juros ou menos no mês (com o número de dias preenchido em Ajustes) | `hora`, `versao_app`, `versao_sistema`, `usados`, `por_mes` |
-| `planilha_parada` (0.5.0) | há avisos na fila e o script não consegue gravar na planilha há mais de 1 hora | `hora`, `versao_app`, `versao_sistema`, `ultima_gravacao`, `na_fila` |
+| `planilha_parada` (0.5.0) | o script não consegue ler ou gravar a planilha há mais de 1 hora (com avisos na fila) ou 1 dia (sem) | `hora`, `versao_app`, `versao_sistema`, `ultima_gravacao`, `na_fila`, `erro` |
 | `planilha_coluna` (0.5.0) | um cabeçalho que o script usa sumiu ou foi renomeado; nada é gravado até voltar | `hora`, `versao_app`, `versao_sistema`, `faltando` |
 | `fila_cheia` (0.5.0) | a fila da planilha passou da metade, ou algum aviso não coube nela | `hora`, `versao_app`, `versao_sistema`, `ocupado`, `fora_da_planilha` |
 

@@ -1,0 +1,83 @@
+# Planilha (script 0.5.0)
+
+A planilha "Avisos Itaú" é uma cópia organizada dos avisos. O e-mail continua sendo o registro oficial
+(decisão D8): se a planilha parar, os avisos continuam virando e-mail e entram na planilha quando ela voltar.
+O script só enxerga a planilha que ele mesmo criou (permissão `drive.file`, decisão D9).
+
+## Como funciona
+
+- Cada aviso que vira e-mail entra numa fila, na mesma gravação do ID do aviso.
+- A cada 5 minutos o gatilho `processar` põe a fila em Movimentos, lê o que foi classificado na Conferência,
+  conclui a conferência marcada, importa o extrato colado em Importar e refaz o Painel.
+- O script acha cada coluna pelo nome do cabeçalho. Pode mudar a ordem das colunas ou criar colunas suas.
+  Se um cabeçalho que o script usa sumir, nada é gravado e chega um alerta dizendo qual (`planilha_coluna`).
+- Tudo é gravado como valor (texto nunca vira fórmula) e as datas são datas de verdade.
+
+## As abas
+
+- **Painel**: saldo calculado da conta, última conferência, limite e dias sem juros, cofrinhos, dívida e parcelas
+  futuras de cada cartão, quantos itens faltam classificar e o mês atual e o anterior por categoria. É refeito pelo
+  script; não precisa mexer.
+- **Conferência** (a aba do dia a dia, feita para o celular):
+  - Lista "A classificar": escolha a Categoria de cada item (e "Reembolso de", quando for Reembolso). O item sai da
+    lista depois de ficar igual em duas passadas (5 a 10 minutos), para nada sumir enquanto você digita.
+    Opções do sistema: "É meu (passagem)" para dinheiro entre contas suas e "Ignorar (não é movimento)".
+  - "Saldos da semana": digite o saldo da conta corrente, o de cada cofrinho que mudou e, se quiser, o limite usado
+    de cada cartão (tudo como aparece no app do Itaú). Marque "Concluir conferência". Em 5 a 10 minutos a caixa é
+    desmarcada e a linha de baixo diz o resultado. Diferenças que o script não explica entram na lista.
+- **Movimentos**: o histórico, uma linha por movimento. Valor negativo é dinheiro que saiu daquele meio.
+  Dá para classificar direto aqui, na coluna Categoria.
+- **Importar**: abra o OFX do Itaú no Bloco de Notas, copie tudo e cole na célula A2. Em 5 a 10 minutos o script
+  importa, limpa a aba e escreve o resultado na A1. Extrato cortado é recusado inteiro. Importar o mesmo extrato
+  de novo não repete linhas.
+- **Ajustes**: categorias, meus nomes (Pix para ou de esses nomes é passagem), cofrinhos, cartões (nome, apelidos,
+  dia de fechamento e de vencimento da fatura), dia do salário, dias sem juros por mês e o rendimento máximo dos
+  cofrinhos por semana. Um cartão novo aparece sozinho com o apelido (`#a1b2`); troque o nome na coluna Cartão e
+  as linhas dele mudam junto. O bloco "Sistema" é mantido pelo script.
+
+## Regras que valem a pena saber
+
+- **Ponto de partida**: a primeira conferência. O que veio antes (avisos e extrato) fica como Histórico: conta nos
+  gastos do mês, mas não nos saldos.
+- **Cofrinhos**: as passagens entre conta e cofrinho entram pela conferência (o Itaú não avisa). Uma sobra pequena
+  no cofrinho, até o teto de Ajustes, vira Rendimento. Aplicação e resgate que aparecem no extrato ficam como
+  Detalhe, para não contar duas vezes.
+- **Cartão**: compra à vista conta no dia da compra; parcelada, uma linha por parcela na data do vencimento da fatura
+  em que cai (por isso o fechamento e o vencimento em Ajustes). O limite usado digitado na conferência inclui as
+  parcelas futuras, e o script compara com tudo o que está no cartão. Pagamento de fatura é passagem, não gasto.
+- **Estorno** de compra parcelada: as parcelas que ainda não venceram ficam canceladas e o estorno devolve só o que
+  já foi cobrado.
+- **Aviso atrasado** ou linha do extrato com data já conferida: não muda o saldo que você conferiu; o script
+  desconta da diferença daquela conferência ou cria uma diferença que se compensa.
+- **Limite da Conta**: o aviso de entrada liga o marcador "No limite desde" e manda um alerta. Ele desliga quando
+  o saldo calculado volta a ficar positivo ou quando uma conferência mostra a conta positiva. Com os dias sem juros
+  preenchidos em Ajustes, chega um alerta quando faltam 2 ou menos no mês do calendário.
+- **Mês financeiro**: com o dia do salário em Ajustes, o mês começa nesse dia, ou no dia em que o Salário cair, se
+  cair até 5 dias antes.
+- **Reembolso**: um Pix recebido classificado como Reembolso desconta do gasto da categoria em "Reembolso de" e não
+  conta como entrada.
+
+## E-mails da planilha
+
+- `[ITAU-SEMANA]`, domingo às 10h: itens a classificar, dias desde a última conferência e, na primeira semana do
+  mês, o lembrete do extrato. Leva o link da planilha.
+- Alertas novos: `limite`, `dias_sem_juros`, `planilha_parada`, `planilha_coluna` e `fila_cheia`
+  (docs/formato-email.md).
+
+## Publicar (o Isaac, no PC)
+
+1. Opcional: confira no app que há 0 pendentes.
+2. No editor do script, cole os arquivos de `script/src`: `Regras.js`, `Movimentos.js`, `Extrato.js`, `Planilha.js`,
+   `Codigo.js` (crie os três novos com "+" → Script, com o mesmo nome) e o `appsscript.json`.
+3. Rode `criarPlanilhaTeste`. O Google pede a permissão nova: "ver, editar, criar e excluir apenas os arquivos do
+   Google Drive que você usa com este app". O registro mostra o link da planilha de teste.
+   Este passo vem antes de publicar: o app da Web só funciona com todas as permissões do arquivo já autorizadas.
+4. Rode `instalarGatilhos`.
+5. Implantar → Gerenciar implantações → editar a atual → Nova versão. O endereço `/exec` é o mesmo; o app não muda.
+6. No celular, abra a planilha de teste. Em até 5 minutos aparecem 2 itens em Conferência. Escolha a categoria dos
+   dois e espere 10 minutos: eles saem da lista e aparecem em Movimentos com a categoria.
+7. Deu certo: rode `criarPlanilha` (a de verdade; a de teste pode ser apagada no Drive), preencha Ajustes e faça
+   a primeira conferência.
+
+Voltar atrás: editar a implantação e escolher a versão anterior, colar de volta os arquivos da 0.4.0 e rodar o
+`instalarGatilhos` dela (os gatilhos usam o código salvo no editor, não a versão publicada). Os e-mails continuam.

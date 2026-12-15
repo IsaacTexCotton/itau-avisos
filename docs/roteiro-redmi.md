@@ -5,7 +5,8 @@ pare, toque em "Ver o diagnóstico", copie o relatório e mande para o Claude. O
 texto de aviso, endereço ou chave do script.
 
 ## 1. Publicar o script (antes do app)
-1. No projeto do Google, cole `script/src/Regras.js`, `script/src/Codigo.js` e `appsscript.json`.
+1. No projeto do Google, cole os arquivos de `script/src` (`Regras.js`, `Movimentos.js`, `Extrato.js`, `Planilha.js`,
+   `Codigo.js`) e o `appsscript.json`. Do script 0.5.0 em diante, siga a ordem de `docs/planilha.md` (Publicar).
 2. Confira a chave nas Propriedades do script (ela não vai para o repositório).
 3. Publique uma nova versão da implantação como app da Web e guarde o endereço `.../exec`.
 4. Rode `instalarGatilhos` uma vez (instala o resumo das 23h e os outros gatilhos).

@@ -28,7 +28,7 @@
  */
 
 var NOME_MARCADOR = 'Itaú/Avisos';
-var VERSAO_SCRIPT = '0.5.0';
+var VERSAO_SCRIPT = '0.5.1';
 
 function doGet() {
   return ContentService.createTextOutput('');
@@ -57,6 +57,14 @@ function doPost(e) {
     var criados = [];
     var fila = props.getProperty('PLANILHA_ID') ? lerFila(props.getProperties()) : null;
     var foraDaFila = 0;
+    // Baldes da fila mudados neste envio: no catch eles vão junto com os IDs, para nenhum aviso que virou
+    // e-mail (e que o app vai marcar como entregue) ficar fora da planilha.
+    var baldesMudados = {};
+    var extraDaFila = function () {
+      var extra = {};
+      Object.keys(baldesMudados).forEach(function (b) { extra['FILA_PLANILHA_' + b] = JSON.stringify(fila[b]); });
+      return extra;
+    };
 
     try {
       for (var i = 0; i < corpo.avisos.length; i++) {
@@ -67,30 +75,32 @@ function doPost(e) {
           continue;
         }
         var email = montarEmailAviso(aviso, horaEntrega, corpo.pendentes_no_celular);
+        // A entrada da fila é montada antes do e-mail: se ela falhar, nenhum e-mail fica sem entrada.
+        var entrada = fila ? entradaDaFila(aviso) : null;
         var gmailId = inserirComMarcador(endereco, email, agora);
         ids[k] = [gmailId, Math.floor(agora / 60000)];
         resultados.push({ id: aviso.id, situacao: 'criado', gmail_id: gmailId });
         criados.push(aviso);
-        // O ID vai para as Propriedades logo depois do e-mail, não só no fim do laço: se o script morrer
-        // aqui, o reenvio acha o ID e não cria o e-mail de novo. A entrada da fila da planilha vai na mesma gravação.
-        var extra = {};
         if (fila) {
-          var balde = colocarNaFila(fila, entradaDaFila(aviso));
-          if (balde >= 0) extra['FILA_PLANILHA_' + balde] = JSON.stringify(fila[balde]);
+          var balde = colocarNaFila(fila, entrada);
+          if (balde >= 0) baldesMudados[balde] = true;
           else foraDaFila++;
         }
-        gravarIds(props, ids, agora, extra);
+        // O ID vai para as Propriedades logo depois do e-mail, não só no fim do laço: se o script morrer
+        // aqui, o reenvio acha o ID e não cria o e-mail de novo. A entrada da fila da planilha vai na mesma gravação.
+        gravarIds(props, ids, agora, extraDaFila());
       }
     } catch (err) {
-      // Qualquer exceção no laço (Gmail ou não): guarda o que já foi criado e devolve os resultados, para
-      // o app marcar esses como entregues e reenviar só o resto.
-      try { gravarIds(props, ids, agora); } catch (e1) { /* o ID de cada e-mail já foi gravado ao criá-lo */ }
+      // Qualquer exceção no laço (Gmail ou não): guarda o que já foi criado, com a fila da planilha, e devolve os
+      // resultados, para o app marcar esses como entregues e reenviar só o resto.
+      try { gravarIds(props, ids, agora, fila ? extraDaFila() : {}); } catch (e1) { /* o ID de cada e-mail já foi gravado ao criá-lo */ }
+      try { somarForaDaFila(props, foraDaFila); } catch (e4) { /* só o número do alerta fila_cheia fica menor */ }
       try { anotarPeriodo(props, criados, agora); } catch (e2) { /* o resumo do dia pode ficar sem estes avisos */ }
       try { anotarUltimoAviso(props, criados, agora); } catch (e3) { /* só atrasa o alerta sem_avisos */ }
       return responder({ ok: false, erro: 'falha_gmail', resultados: resultados });
     }
     gravarIds(props, ids, agora);
-    if (foraDaFila) props.setProperty('FILA_FORA', String((Number(props.getProperty('FILA_FORA')) || 0) + foraDaFila));
+    somarForaDaFila(props, foraDaFila);
     anotarPeriodo(props, criados, agora);
     anotarUltimoAviso(props, criados, agora);
     cuidarDosAlertas(props, endereco, corpo, criados, agora);
@@ -98,6 +108,11 @@ function doPost(e) {
   } finally {
     trava.releaseLock();
   }
+}
+
+/** Soma os avisos que não couberam na fila cheia (ficaram só no e-mail), para o alerta fila_cheia. */
+function somarForaDaFila(props, n) {
+  if (n) props.setProperty('FILA_FORA', String((Number(props.getProperty('FILA_FORA')) || 0) + n));
 }
 
 function lerJson(props, nome) {
@@ -208,8 +223,14 @@ function gravarIds(props, ids, agora, extra) {
   props.setProperties(saida, false);
 }
 
-/** Gatilho de hora em hora: cria um alerta se o celular sumir por mais de 36 horas. */
+/**
+ * Gatilho de hora em hora: cria um alerta se o celular sumir por mais de 36 horas. Entre 23h e meia-noite também cria
+ * o resumo do dia, se o gatilho das 23h não conseguiu (trava ocupada); enviarResumo não repete o do mesmo dia.
+ */
 function verificarSilencio() {
+  if (horaBrasilIso(Date.now()).substr(11, 2) === '23') {
+    try { enviarResumo(); } catch (err) { /* o gatilho das 23h e a hora seguinte tentam de novo */ }
+  }
   var props = PropertiesService.getScriptProperties();
   var ultimo = Number(props.getProperty('ULTIMO_CONTATO'));
   var agora = Date.now();
@@ -221,10 +242,13 @@ function verificarSilencio() {
   props.setProperty('ALERTA_SILENCIO', String(agora));
 }
 
-/** Gatilho diário das 23h: cria o [ITAU-RESUMO] do dia, só no marcador, uma vez por dia. */
+/**
+ * Gatilho diário das 23h: cria o [ITAU-RESUMO] do dia, só no marcador, uma vez por dia. Com a trava ocupada (um envio
+ * grande do celular ou a passada da planilha), não lança erro: verificarSilencio tenta de novo antes da meia-noite.
+ */
 function enviarResumo() {
   var trava = LockService.getScriptLock();
-  trava.waitLock(30000);
+  if (!trava.tryLock(30000)) return;
   try {
     var props = PropertiesService.getScriptProperties();
     var agora = Date.now();
@@ -288,18 +312,28 @@ function aspas(aba) { return "'" + aba + "'"; }
 
 /** Lê as abas, roda a passada e grava o resultado. Devolve o resultado de passadaPura. */
 function rodarPassada(id, estado, entradas, agora) {
-  var lidos = Sheets.Spreadsheets.Values.batchGet(id, {
-    ranges: [aspas(ABA.MOV) + '!A1:AZ', aspas(ABA.CONF) + '!A1:L80', aspas(ABA.IMP) + '!A1:A', aspas(ABA.AJ) + '!A1:T200'],
-    valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER'
-  }).valueRanges;
-  var dados = { mov: lidos[0].values || [], conf: lidos[1].values || [], imp: lidos[2].values || [], aj: lidos[3].values || [] };
+  var lidos = lerAbas(id, [aspas(ABA.MOV) + '!A1:AZ', aspas(ABA.CONF) + '!A1:L80', aspas(ABA.IMP) + '!A1:A', aspas(ABA.AJ) + '!A1:T200']);
+  var dados = { mov: lidos[0], conf: lidos[1], imp: lidos[2], aj: lidos[3] };
   var r = passadaPura(dados, estado, entradas, agora);
   if (!r.ok) return r;
+  // A passada grava por número de linha. Se o Isaac mexeu em Movimentos ou na Conferência desde a leitura (uma linha
+  // manual, uma categoria), gravar agora apagaria o que ele digitou: pula a vez e a próxima passada lê tudo de novo.
+  var conferir = lerAbas(id, [aspas(ABA.MOV) + '!A1:AZ', aspas(ABA.CONF) + '!A1:L80']);
+  if (JSON.stringify(conferir[0]) !== JSON.stringify(dados.mov) || JSON.stringify(conferir[1]) !== JSON.stringify(dados.conf)) {
+    return { ok: false, erro: 'mudou' };
+  }
   if (r.ultimaLinha > 1) garantirLinhas(id, r.ultimaLinha, r.colunas);
   if (r.gravar.length) Sheets.Spreadsheets.Values.batchUpdate({ valueInputOption: 'RAW', data: r.gravar }, id);
   if (r.limpar.length) Sheets.Spreadsheets.Values.batchClear({ ranges: r.limpar }, id);
   if (r.opcoes) Sheets.Spreadsheets.batchUpdate({ requests: pedidosDeListas(abasDa(id), r.opcoes, r.listaFaixa, r.colunas) }, id);
   return r;
+}
+
+/** Valores das faixas, na ordem pedida ([] para faixa vazia). */
+function lerAbas(id, faixas) {
+  return Sheets.Spreadsheets.Values.batchGet(id, {
+    ranges: faixas, valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER'
+  }).valueRanges.map(function (v) { return v.values || []; });
 }
 
 /** sheetId e número de linhas de cada aba. */
@@ -381,6 +415,8 @@ function processar() {
     } catch (err) {
       r = { ok: false, erro: 'planilha', detalhe: String(err && err.message || err).substr(0, 150) };
     }
+    // O Isaac estava mexendo na planilha: nada foi gravado, e a próxima passada (em 5 minutos) tenta de novo.
+    if (r.erro === 'mudou') return;
     if (r.ok) {
       var saida = { ESTADO_PLANILHA: guardarEstado(r.estado), PLANILHA_OK: String(agora) };
       tirarDaFila(fila, r.processados).forEach(function (k) { saida['FILA_PLANILHA_' + k] = JSON.stringify(fila[k]); });
@@ -414,22 +450,32 @@ function guardarEstado(estado) {
   return t;
 }
 
+/**
+ * Alertas da planilha que só aparecem uma vez (a entrada no limite): se o Gmail recusar, vão para ALERTAS_FALHOS e são
+ * tentados de novo na passada seguinte (e no próximo envio do celular). Os outros são vistos de novo a cada passada.
+ */
+var ALERTAS_DE_EVENTO = ['limite'];
+
 function enviarAlertasDaPlanilha(props, alertas, agora) {
-  if (!alertas.length) return;
+  var pendentes = (lerJson(props, 'ALERTAS_FALHOS') || []).filter(function (p) { return p && ALERTAS_DE_EVENTO.indexOf(p.tipo) >= 0; });
+  if (!alertas.length && !pendentes.length) return;
   var ultimos = lerJson(props, 'ALERTAS') || {};
   var registro = lerJson(props, 'SITUACAO');
   var endereco = Session.getEffectiveUser().getEmail();
-  alertas.forEach(function (a) {
+  var falhos = (lerJson(props, 'ALERTAS_FALHOS') || []).filter(function (p) { return p && ALERTAS_DE_EVENTO.indexOf(p.tipo) < 0; });
+  juntarAlertas(alertas, pendentes, ultimos, agora).forEach(function (a) {
     if (typeof ultimos[a.tipo] === 'number' && agora - ultimos[a.tipo] < HORAS_ATRASO * UMA_HORA) return;
     try {
       inserirComMarcador(endereco, montarEmailAlerta(a, registro, agora), agora, ['INBOX']);
       ultimos[a.tipo] = agora;
       if (a.tipo === 'fila_cheia') props.setProperty('FILA_FORA', '0');
     } catch (err) {
-      // Tenta de novo na passada seguinte.
+      // Os de evento ficam guardados; os outros são vistos de novo na passada seguinte.
+      if (ALERTAS_DE_EVENTO.indexOf(a.tipo) >= 0) falhos.push(a);
     }
   });
   props.setProperty('ALERTAS', JSON.stringify(ultimos));
+  props.setProperty('ALERTAS_FALHOS', JSON.stringify(falhos));
 }
 
 function linkDaPlanilha(id) { return 'https://docs.google.com/spreadsheets/d/' + id + '/edit'; }

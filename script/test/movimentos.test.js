@@ -54,6 +54,25 @@ test('entrada no Limite da Conta liga o marcador e não cria linha', () => {
   assert.strictEqual(r.movimentos.length, 0);
 });
 
+test('o cartão é achado em todas as formas que a máscara deixa o apelido (final, terminado em, terminação, cartão)', () => {
+  const textos = [
+    'Compra de R$ 45,90 aprovada no cartão #a1b2, em PADARIA EXEMPLO.',
+    'Compra de R$ 45,90 aprovada no cartão terminado em #a1b2, em PADARIA EXEMPLO.',
+    'Compra de R$ 45,90 aprovada, terminação #a1b2, em PADARIA EXEMPLO.',
+    'Compra de R$ 45,90 aprovada no cartão final: #a1b2, em PADARIA EXEMPLO.',
+    'Compra de R$ 45,90 aprovada no CARTÃO ****, em PADARIA EXEMPLO.'
+  ];
+  textos.forEach((t, i) => {
+    const r = M.lerAviso(aviso('Compra aprovada', t), ajustes({ cartoes: [{ nome: 'Principal', apelidos: ['#a1b2', '****'], fechamento: 25, vencimento: 5 }] }));
+    assert.strictEqual(r.movimentos.length, 1, t);
+    assert.strictEqual(r.movimentos[0].meio, 'Cartão Principal', 'texto ' + i + ': ' + t);
+    assert.strictEqual(r.movimentos[0].tipo, TIPO.SAIDA, t);
+  });
+  const est = M.lerAviso(aviso('Estorno', 'Estorno de R$ 45,90 no cartão terminado em #a1b2, em PADARIA EXEMPLO.'), ajustes());
+  assert.strictEqual(est.estorno, true);
+  assert.strictEqual(est.movimentos[0].meio, 'Cartão Principal');
+});
+
 test('compra no cartão vai para o cartão do apelido; apelido novo é avisado', () => {
   const r = M.lerAviso(aviso('Compra aprovada', 'Compra de R$ 45,90 aprovada no cartão final #a1b2, em PADARIA EXEMPLO.'), ajustes());
   assert.deepStrictEqual([r.movimentos[0].meio, r.movimentos[0].valor, r.movimentos[0].quem], ['Cartão Principal', -4590, 'PADARIA EXEMPLO']);

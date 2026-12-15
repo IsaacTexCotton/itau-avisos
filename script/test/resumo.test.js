@@ -201,11 +201,31 @@ test('envio do app guarda a situação e o resumo das 23h sai uma vez por dia, s
   assert.match(c, /^avisos_entregues: 2$/m);
   assert.match(c, /^sequencias: #000123 a #000124$/m);
   assert.match(c, /^versao_app: 0.3.7$/m);
-  assert.match(c, /^versao_script: 0.5.0$/m);
+  assert.match(c, /^versao_script: 0.5.1$/m);
   // O período recomeça: o resumo do dia seguinte não repete os dois avisos.
   amb.relogio.agora += 24 * HORA;
   amb.ctx.enviarResumo();
   assert.match(corpoDe(amb.inseridos[3]), /^avisos_entregues: 0$/m);
+});
+
+test('trava ocupada às 23h: o resumo não se perde, o gatilho de hora em hora o cria ainda no mesmo dia', () => {
+  const amb = ambiente();
+  amb.post(envioExemplo2({ avisos: [avisoExemplo()] }));
+  amb.relogio.agora = Date.parse('2026-12-10T23:00:00-03:00');
+  amb.trava.ocupada = true;
+  amb.ctx.enviarResumo();
+  assert.ok(!tipos(amb).includes('resumo'), 'com a trava ocupada, o resumo espera');
+  amb.trava.ocupada = false;
+  // Antes das 23h o gatilho de hora em hora não cria resumo.
+  amb.relogio.agora = Date.parse('2026-12-10T22:40:00-03:00');
+  amb.ctx.verificarSilencio();
+  assert.ok(!tipos(amb).includes('resumo'));
+  amb.relogio.agora = Date.parse('2026-12-10T23:40:00-03:00');
+  amb.ctx.verificarSilencio();
+  amb.ctx.verificarSilencio();
+  amb.ctx.enviarResumo();
+  assert.strictEqual(tipos(amb).filter((t) => t === 'resumo').length, 1);
+  assert.strictEqual(assuntoDe(amb.inseridos[amb.inseridos.length - 1]), '[ITAU-RESUMO] 10/12/2026');
 });
 
 test('acesso perdido vira e-mail de alerta na caixa de entrada, uma vez só', () => {

@@ -28,9 +28,11 @@ object MascaraCartao {
         "(?iu)\\b(ag[eê]ncia|ag\\.?|conta(?:\\s+corrente)?|c/c|cc)(\\s*:?\\s*(?:n[º°o]\\.?\\s*)?)(\\d[\\d.-]{2,}\\d)(?![\\d/]|,\\d\\d|\\.\\d{3})"
     )
 
-    // "final 1234", "final: 1234", "terminado em 1234", "terminação 1234", "cartão 1234"
+    // "final 1234", "final: 1234", "terminado em 1234", "terminação 1234", "cartão 1234". Depois dos 4 dígitos, o mesmo
+    // teste do script ((?![\dA-Za-z]), e não \b): o \b do Android (ICU) não separa "1234" de "_" nem de "é", e o final
+    // ficaria gravado no celular.
     private val finalDoCartao = Regex(
-        "(?iu)\\b(final|terminad[oa] em|termina[çc][ãa]o|cart[ãa]o)(\\s*:?\\s*)(\\d{4})\\b(?!,\\d\\d|\\.\\d{3})"
+        "(?iu)\\b(final|terminad[oa] em|termina[çc][ãa]o|cart[ãa]o)(\\s*:?\\s*)(\\d{4})(?![\\dA-Za-z])(?!,\\d\\d|\\.\\d{3})"
     )
 
     // Valor em reais, como "R$ 1.234,56". A lista deles tem de ser a mesma antes e depois da máscara.

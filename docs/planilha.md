@@ -11,6 +11,8 @@ O script só enxerga a planilha que ele mesmo criou (permissão `drive.file`, de
   conclui a conferência marcada, importa o extrato colado em Importar e refaz o Painel.
 - O script acha cada coluna pelo nome do cabeçalho. Pode mudar a ordem das colunas ou criar colunas suas.
   Se um cabeçalho que o script usa sumir, nada é gravado e chega um alerta dizendo qual (`planilha_coluna`).
+- Se você mexer em Movimentos ou na Conferência enquanto uma passada roda, ela não grava nada (para não apagar o que
+  você digitou) e a passada seguinte, 5 minutos depois, lê tudo de novo.
 - Tudo é gravado como valor (texto nunca vira fórmula) e as datas são datas de verdade.
 
 ## As abas
@@ -29,7 +31,7 @@ O script só enxerga a planilha que ele mesmo criou (permissão `drive.file`, de
   Dá para classificar direto aqui, na coluna Categoria.
 - **Importar**: abra o OFX do Itaú no Bloco de Notas, copie tudo e cole na célula A2. Em 5 a 10 minutos o script
   importa, limpa a aba e escreve o resultado na A1. Extrato cortado é recusado inteiro. Importar o mesmo extrato
-  de novo não repete linhas.
+  de novo não repete linhas. Duas linhas com o mesmo identificador (FITID) no mesmo arquivo entram as duas.
 - **Ajustes**: categorias, meus nomes (Pix para ou de esses nomes é passagem), cofrinhos, cartões (nome, apelidos,
   dia de fechamento e de vencimento da fatura), dia do salário, dias sem juros por mês e o rendimento máximo dos
   cofrinhos por semana. Um cartão novo aparece sozinho com o apelido (`#a1b2`); troque o nome na coluna Cartão e

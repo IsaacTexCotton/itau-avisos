@@ -97,6 +97,73 @@ test('Sheets fora do ar: os e-mails continuam, a fila guarda e grava uma vez só
   assert.strictEqual(amb.movs().length, 2);
 });
 
+test('falha ao gravar o ID e a fila logo depois do e-mail: a entrada da fila não se perde', () => {
+  const amb = comPlanilha();
+  const original = amb.ctx.PropertiesService.getScriptProperties;
+  let falhou = false;
+  amb.ctx.PropertiesService.getScriptProperties = () => {
+    const p = original();
+    const gravar = p.setProperties;
+    p.setProperties = (o, apagarOutras) => {
+      if (!falhou && Object.keys(o).some((k) => k.indexOf('FILA_PLANILHA_') === 0)) {
+        falhou = true;
+        throw new Error('Propriedades ocupadas (simulado)');
+      }
+      return gravar(o, apagarOutras);
+    };
+    return p;
+  };
+  const r = amb.post(envioExemplo({ avisos: [pix(1, '10,00')] }));
+  assert.strictEqual(falhou, true);
+  assert.strictEqual(r.erro, 'falha_gmail');
+  assert.strictEqual(r.resultados[0].situacao, 'criado', 'o e-mail existe: o app marca entregue');
+  assert.strictEqual(amb.fila(), 1, 'a entrada da fila foi gravada junto com o ID no catch');
+  amb.ctx.processar();
+  assert.strictEqual(amb.movs().length, 1);
+});
+
+test('alerta de Limite da Conta que o Gmail recusou é tentado de novo na passada seguinte', () => {
+  const amb = comPlanilha();
+  const limite = () => amb.alertas().filter((a) => /Limite da Conta/.test(a));
+  amb.post(envioExemplo({ avisos: [avisoExemplo({ id: id(9), sequencia: 209, titulo: 'Limite da Conta', texto: 'Sua conta entrou no limite da conta.' })] }));
+  const inserir = amb.ctx.Gmail.Users.Messages.insert;
+  amb.ctx.Gmail.Users.Messages.insert = () => { throw new Error('Gmail fora do ar (simulado)'); };
+  amb.ctx.processar();
+  assert.deepStrictEqual(limite(), []);
+  amb.ctx.Gmail.Users.Messages.insert = inserir;
+  amb.relogio.agora += 5 * 60000;
+  amb.ctx.processar();
+  assert.strictEqual(limite().length, 1);
+  amb.relogio.agora += 5 * 60000;
+  amb.ctx.processar();
+  assert.strictEqual(limite().length, 1, 'uma vez só');
+});
+
+test('linha digitada em Movimentos durante a passada não é apagada: a passada pula a vez e grava na seguinte', () => {
+  const amb = comPlanilha();
+  amb.post(envioExemplo({ avisos: [pix(1, '10,00')] }));
+  const valores = amb.ctx.Sheets.Spreadsheets.Values;
+  const ler = valores.batchGet;
+  let editou = false;
+  valores.batchGet = (planilhaId, o) => {
+    const r = ler(planilhaId, o);
+    if (!editou) {
+      // O Isaac digita um lançamento manual na primeira linha livre logo depois de o script ler.
+      editou = true;
+      amb.planilha().escrever("'Movimentos'!A2", [['manual1', 46000, '', 'Saída', 'Conta', -5, 'Mercado', '', 'FEIRA', '', '', 'Manual', 'OK']]);
+    }
+    return r;
+  };
+  amb.ctx.processar();
+  valores.batchGet = ler;
+  assert.deepStrictEqual(amb.movs().map((x) => x.id), ['manual1'], 'a linha manual continua lá');
+  assert.strictEqual(amb.fila(), 1, 'o aviso espera a próxima passada');
+  assert.deepStrictEqual(amb.alertas(), []);
+  amb.ctx.processar();
+  assert.deepStrictEqual(amb.movs().map((x) => x.id), ['manual1', pix(1).id.substr(0, 32)]);
+  assert.strictEqual(amb.fila(), 0);
+});
+
 test('script parado entre o e-mail e a planilha: o reenvio do app não repete nada', () => {
   const amb = comPlanilha();
   amb.post(envioExemplo({ avisos: [pix(1, '10,00')] }));

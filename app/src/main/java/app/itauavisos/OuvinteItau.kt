@@ -1,6 +1,7 @@
 package app.itauavisos
 
 import android.app.Notification
+import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import app.itauavisos.core.FiltroItau
@@ -34,7 +35,7 @@ class OuvinteItau : NotificationListenerService() {
         // Releitura da barra: pega o que chegou enquanto o app estava parado.
         val ativas = try { activeNotifications } catch (e: SecurityException) { null }
         // Um pedido de envio só no fim, e não um por aviso relido.
-        ativas?.forEach { if (!AutotesteDiario.visto(this, it.packageName, it.tag, it.notification?.extras)) tratar(it, aoVivo = false) }
+        ativas?.forEach { if (!verAutoteste(it.packageName, it.tag, it.notification?.extras)) tratar(it, aoVivo = false) }
         // Depois das gravações da releitura (mesma fila).
         gravador.execute {
             executar {
@@ -55,9 +56,20 @@ class OuvinteItau : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
         // A notificação de autoteste do próprio app: anota que a leitura viu e para aqui.
-        if (AutotesteDiario.visto(this, sbn.packageName, sbn.tag, sbn.notification?.extras)) return
+        if (verAutoteste(sbn.packageName, sbn.tag, sbn.notification?.extras)) return
         tratar(sbn, aoVivo = true)
     }
+
+    /** True se é a notificação de autoteste do app. A anotação no arquivo vai para o gravador, como as outras gravações. */
+    internal fun verAutoteste(pacote: String?, tag: String?, extras: Bundle?): Boolean =
+        AutotesteDiario.visto(this, pacote, tag, extras) { anotar ->
+            gravador.execute {
+                executar {
+                    threadDaUltimaGravacao = Thread.currentThread().name
+                    anotar()
+                }
+            }
+        }
 
     override fun onDestroy() {
         // Termina o que já está na fila de gravação; não aceita mais nada.

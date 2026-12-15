@@ -132,3 +132,18 @@ test('duas linhas iguais no mesmo dia são duas compras, e reimportar não repet
   const outra = E.lerOfx(ofxSgml(iguais.map((t, i) => Object.assign({}, t, { fitid: 'B' + i })))).transacoes;
   assert.strictEqual(E.casarExtrato(outra, r.novas, {}).jaExistiam, 2);
 });
+
+test('o mesmo FITID em duas linhas diferentes do mesmo extrato não descarta a segunda, e reimportar não repete', () => {
+  const mesmoId = [
+    { data: '20270105', valor: '-10.00', memo: 'PADARIA EXEMPLO', fitid: '000123' },
+    { data: '20270106', valor: '-80.00', memo: 'MERCADO EXEMPLO', fitid: '000123' }
+  ];
+  const trs = E.lerOfx(ofxSgml(mesmoId)).transacoes;
+  const r = E.casarExtrato(trs, [], {});
+  assert.strictEqual(r.jaExistiam, 0);
+  assert.deepStrictEqual(r.novas.map((x) => x.valor), [-1000, -8000]);
+  assert.strictEqual(E.casarExtrato(trs, r.novas, {}).jaExistiam, 2);
+  // A primeira linha de cada FITID guarda o mesmo ID de antes desta correção: o que já foi importado não repete.
+  const so1 = E.casarExtrato(trs.slice(0, 1), [], {}).novas[0];
+  assert.strictEqual(so1.idExtrato, r.novas[0].idExtrato);
+});

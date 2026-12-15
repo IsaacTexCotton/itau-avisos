@@ -368,6 +368,31 @@ var TEXTOS_ALERTA = {
     frase: 'aviso do Itaú com mais de 24 horas de atraso',
     explicacao: 'Um ou mais avisos levaram mais de 24 horas para virar e-mail. Eles não se perdem: ficam no celular até serem entregues.',
     fazer: 'O que fazer: confira se o celular tem internet e abra o app para ver se a tela mostra algum erro no envio.'
+  },
+  limite: {
+    frase: 'a conta entrou no Limite da Conta',
+    explicacao: 'O Itaú avisou que a conta corrente entrou no limite. A planilha marca a data e conta os dias sem juros do mês.',
+    fazer: 'O que fazer: se der, cubra o saldo (um resgate de cofrinho só cai no dia útil seguinte) e faça a conferência na planilha quando o saldo voltar a ficar positivo.'
+  },
+  dias_sem_juros: {
+    frase: 'faltam 2 dias sem juros ou menos no limite',
+    explicacao: 'A conta está no limite e quase todos os dias sem juros do mês já foram usados (veja usados e por_mes).',
+    fazer: 'O que fazer: cubra o saldo da conta antes que os juros comecem a contar.'
+  },
+  planilha_parada: {
+    frase: 'a planilha não recebe avisos há mais de 1 hora',
+    explicacao: 'Os avisos continuam virando e-mail, mas o script não conseguiu gravar na planilha. Eles esperam na fila e entram quando a planilha voltar.',
+    fazer: 'O que fazer: abra o editor do script, veja em Execuções o erro de "processar" e confira se a planilha ainda existe.'
+  },
+  planilha_coluna: {
+    frase: 'falta uma coluna ou um cabeçalho na planilha',
+    explicacao: 'O script acha as colunas pelo nome no cabeçalho. Uma delas sumiu ou foi renomeada (veja faltando), então nada foi gravado. Os avisos esperam na fila.',
+    fazer: 'O que fazer: na planilha, devolva o nome do cabeçalho (desfazer com Ctrl+Z, ou digitar o nome de novo). Na passada seguinte tudo entra.'
+  },
+  fila_cheia: {
+    frase: 'a fila da planilha passou da metade',
+    explicacao: 'Os avisos esperam numa fila até entrarem na planilha. Com a fila cheia, eles continuam virando e-mail, mas ficam fora da planilha (veja fora_da_planilha).',
+    fazer: 'O que fazer: veja o alerta de planilha parada, se houver, e resolva o que impede a gravação. Os avisos de fora da planilha voltam com a importação do extrato.'
   }
 };
 

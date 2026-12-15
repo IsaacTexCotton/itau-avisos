@@ -4,6 +4,36 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+## [0.4.2] - 2026-12-15
+
+Primeira versão publicada como Release do GitHub. Inclui tudo o que está abaixo, desde o app 0.3.x.
+
+### Decisões (assinatura fixa e atualização pelo celular, dezembro de 2026)
+- D5: o app passa a ser instalado e atualizado pelo celular, baixando o APK da Release do GitHub (repositório
+  privado: a Release também é privada e pede login no GitHub). Substitui a regra "a instalação é pelo PC, com ADB".
+  O Isaac continua decidindo quando instalar; nada é instalado sozinho.
+- D6: o APK publicado é o release, assinado sempre com a mesma chave. A chave fica só com o Isaac (arquivo e cópia
+  no Drive) e nos segredos do repositório; nunca no código. A impressão digital do certificado (pública) fica em
+  `ferramentas/certificado-assinatura.txt` e é conferida antes de cada publicação.
+- D7: Release em `vX.Y.Z` quando a versão ainda não tem tag, depois que as quatro checagens passam na main, uma
+  publicação de cada vez. Voltar atrás é publicar uma versão nova: o Android não instala versão menor por cima.
+
+### Adicionado (assinatura fixa e publicação)
+- Assinatura do release pela chave fixa, lida de variáveis de ambiente só na hora de montar (`app/build.gradle.kts`).
+- Checagens: o release é montado e analisado em todo envio, assinado com uma chave de teste sorteada na hora.
+- Checagem de versão (`ferramentas/versao.js`): o app não muda sem subir a versão, e o versionCode sempre sobe.
+- Emulador: caso novo, atualização do release por cima (versão N, depois N+1, com a mesma chave), mantendo a
+  instalação, e recusa de voltar para a N.
+- Workflow `Publicar`: depois das checagens verdes na main, monta o release com a chave real, confere a impressão
+  digital, cria a Release `vX.Y.Z` com `itau-avisos-X.Y.Z.apk` e apaga a chave do computador do GitHub.
+- `docs/assinatura.md`: como criar a chave no PC, guardar, trocar do app antigo para o novo e atualizar.
+
+### Alterado
+- O `app-debug` das checagens passa a ser só para teste: não instala por cima do app da Release (mesmo pacote,
+  chaves diferentes).
+- Trocar do app instalado hoje (debug) para o da Release exige desinstalar uma vez: confira 0 pendentes antes; o
+  apelido do cartão muda uma vez (o segredo vai junto com o app).
+
 ### Corrigido (contador de avisos de segurança)
 - Ao reconectar, a leitura relê a barra, e um aviso de segurança que ainda estava lá era contado de novo em `descartados_seguranca`. Agora o barrado só conta quando o aviso chega na hora. Achado do revisor automático no PR #1.
 

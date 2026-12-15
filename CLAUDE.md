@@ -12,7 +12,8 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
 - `app/`: app Android (minSdk 26, targetSdk 36, compileSdk 37). Lê os avisos, guarda a fila num arquivo privado e envia
   pelo WorkManager ao script. A única saída de rede é o endereço do script (só `script.google.com/.../exec`).
 - `script/`: script do Google. `src/Regras.js` é puro e roda no Node; `src/Codigo.js` usa os serviços do Google.
-- `ferramentas/checagens.js`: trava de número de cartão e de segredos.
+- `ferramentas/checagens.js`: trava de número de cartão e de segredos. `ferramentas/versao.js`: checagem de versão.
+- `.github/workflows/publicar.yml`: cria a Release com o APK assinado pela chave fixa (`docs/assinatura.md`).
 - `docs/`: contrato do envio e formato do e-mail.
 - `exemplos/`: exemplos inventados usados pelos testes dos dois lados (`mascara.tsv` e `pedido-app.json`,
   que o app precisa gerar igual e o script precisa aceitar).
@@ -21,15 +22,16 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
 - Regras do app: `gradle :core:test` (ou `./gradlew :core:test`). Roda sem SDK do Android.
 - App completo: `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug` (testes com Robolectric) (precisa do SDK; roda no GitHub Actions).
 - Script: `cd script && npm test`.
-- Checagens: `node ferramentas/checagens.js`.
+- Checagens: `node ferramentas/checagens.js` e `node ferramentas/versao.js` (precisa das tags: `git fetch --tags`).
 - Emulador (quinto passo, só no GitHub): job `emulador` do `checagens.yml`, roda `ferramentas/emulador-leitura.sh`
   num Android puro (AOSP) com 9 casos: leitura real, modo avião, acesso retirado e devolvido, atualização por cima,
-  fila durante a atualização, reinício, autoteste, force-stop e segundo plano restrito. Não cobre: HyperOS, o início
+  fila durante a atualização, reinício, autoteste, force-stop e segundo plano restrito. Depois, `ferramentas/emulador-release.sh`
+  faz o caso 10: o release atualiza por cima (N para N+1, mesma chave de teste) e não volta para o N. Não cobre: HyperOS, o início
   automático da Xiaomi, travar o app nem o app real do Itaú; isso é a tarefa 3.5, só no Redmi. Os casos de
   force-stop e segundo plano restrito passaram sem o golpe impedir a entrega no Android puro: não provam recuperação.
   Detalhes em `docs/proposta-emulador.md`.
 - A variante `emulador` do app (`app/src/emulador`) e o app de pacote `com.itau` (`emulador/avisos-falsos`) são só de
-  teste. O APK que o Isaac instala é o debug.
+  teste. O APK que o Isaac instala é o release da Release do GitHub (`docs/assinatura.md`); o debug é só para teste.
 Antes de dizer que uma tarefa está pronta, os quatro passam (e, se mexer no app, o emulador no GitHub fica verde).
 
 Versões: Gradle 9.9.4 (wrapper), plugin do Android 9.5.3 com o Kotlin embutido e Kotlin 2.5.0 (os dois
@@ -48,13 +50,18 @@ rode as quatro checagens; a do app só roda no GitHub.
   A chave do script fica nas Propriedades do script e, no celular, só no armazenamento do app.
 - Números de cartão em teste são montados em tempo de execução, nunca escritos por inteiro.
 - O repositório é privado. Nada é publicado fora dele.
-- Nada é instalado no celular sem o Isaac pedir; a instalação é pelo PC dele, com ADB.
+- Nada é instalado no celular sem o Isaac pedir. Ele instala e atualiza pelo celular, com o APK da Release do GitHub
+  (decisão D5); o PC com ADB continua servindo para testes.
+- A chave de assinatura do release nunca entra no repositório, num log ou no chat: fica com o Isaac e nos segredos do
+  repositório, e só o workflow `Publicar` a usa (`docs/assinatura.md`).
 - O formato do e-mail (formato 1) e o contrato do envio só mudam com versão nova e registro de decisão.
 
 ## Como trabalhar
 - Uma tarefa por vez, do quadro de tarefas do plano. Cada tarefa traz o teste que prova que está pronta.
 - Escreva o teste primeiro quando a regra for pura.
 - Se uma correção falhar duas vezes, recomece a tarefa do zero em vez de remendar.
-- Toda mudança visível entra em `CHANGELOG.md` (seção "Não publicado").
+- Toda mudança visível entra em `CHANGELOG.md` (seção "Não publicado"). Ao subir a versão, as entradas vão para a
+  seção `## [X.Y.Z] - data`, que vira o texto da Release.
+- Mudou o que vai no APK? Suba `versionCode` e `versionName` (a checagem de versão falha se esquecer).
 - Versões seguem SemVer: 0.x por fase; 1.0.0 ao fim da fase 5; a versão maior só sobe se o formato do e-mail mudar.
 - Textos para o Isaac em português do Brasil, simples.

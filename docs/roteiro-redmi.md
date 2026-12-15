@@ -11,9 +11,10 @@ texto de aviso, endereço ou chave do script.
 4. Rode `instalarGatilhos` uma vez (instala o resumo das 23h e os outros gatilhos).
    Deve aparecer: execução concluída, sem erro.
 
-## 2. Instalar o app pelo PC (tarefa 1.4)
-1. No GitHub: Actions → Checagens → último envio verde → `app-debug`. Baixe e descompacte.
-2. `adb install -r app-debug.apk` (a opção "Instalar via USB" da Xiaomi precisa estar ligada).
+## 2. Instalar o app (tarefa 1.4)
+1. No navegador do celular, logado no GitHub: repositório → Releases → versão mais nova → `itau-avisos-X.Y.Z.apk`.
+   Se já houver um app antigo (debug), siga antes "Trocar do app de hoje para o da Release" em `docs/assinatura.md`.
+2. Permita as configurações restritas: Configurações → Apps → Avisos Itaú → ⋮ → "Permitir configurações restritas".
 3. Abra o app, cole o endereço e a chave, toque em Salvar e em "Enviar agora".
 4. Toque em "Conferir os ajustes do celular" e faça os sete ajustes, na ordem. Toque em "Conferi tudo".
 5. Toque em "Ver o diagnóstico". Deve dizer que está tudo certo.
@@ -31,7 +32,7 @@ Para cada caso, depois de fazer, abra o diagnóstico e confira o resultado esper
 | Reinício | Reinicie o celular, sem abrir o app | Em até 15 min o ícone fixo volta e o diagnóstico mostra a leitura conectada |
 | Acesso retirado | Desligue "Avisos Itaú" em acesso a notificações | Aviso no celular, diagnóstico com o problema, e-mail `[ITAU-ALERTA]` no Gmail |
 | Acesso devolvido | Ligue de novo | Diagnóstico volta a "Tudo certo" |
-| Atualização por cima | `adb install -r` do mesmo APK | O app volta sozinho, sem perder a fila nem a chave |
+| Atualização por cima | Instale a Release seguinte por cima ("Atualizar") | O app volta sozinho, sem perder a fila nem a chave; anote se pediu de novo as configurações restritas |
 | Autoteste | Toque em "Testar a leitura agora" | Resultado "ok" no diagnóstico |
 | Resumo | Espere as 23h | E-mail `[ITAU-RESUMO]` terminando em "Tudo certo." |
 

@@ -1,0 +1,116 @@
+name: Publicar
+
+# Cria a Release vX.Y.Z com o APK assinado pela chave fixa (docs/assinatura.md).
+# Roda sozinho quando o workflow "Checagens" termina VERDE (os quatro jobs, inclusive o emulador) num envio à main.
+# Um workflow disparado assim usa sempre a versão deste arquivo que está na main, nunca a de uma branch.
+on:
+  workflow_run:
+    workflows: [Checagens]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+# Uma publicação de cada vez, e nenhuma é cancelada no meio.
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    name: Publicar a versão nova
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - name: Conferir se há o que publicar
+        id: conferir
+        env:
+          TEM_CHAVE: ${{ secrets.ASSINATURA_CHAVE != '' && secrets.ASSINATURA_SENHA != '' && secrets.ASSINATURA_NOME != '' }}
+        run: |
+          versao=$(node ferramentas/versao.js nome)
+          echo "versao=$versao" >> "$GITHUB_OUTPUT"
+          publicar=true
+          if [ "$TEM_CHAVE" != "true" ]; then
+            echo "::notice::Nada publicado: os três segredos da chave (ASSINATURA_CHAVE, ASSINATURA_SENHA, ASSINATURA_NOME) ainda não estão no repositório. Veja docs/assinatura.md."
+            publicar=false
+          elif git rev-parse -q --verify "refs/tags/v$versao" >/dev/null; then
+            echo "::notice::Nada publicado: a versão $versao já tem Release (tag v$versao)."
+            publicar=false
+          elif [ "$(git rev-parse origin/main)" != "$SHA" ]; then
+            echo "::notice::Nada publicado: a main já andou depois deste envio; a execução do envio mais novo publica."
+            publicar=false
+          else
+            node ferramentas/versao.js
+          fi
+          echo "publicar=$publicar" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v6
+        if: steps.conferir.outputs.publicar == 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+      # Sem cache aqui: nada desta montagem, feita com a chave real, fica guardado para outras execuções.
+      - uses: gradle/actions/setup-gradle@v6
+        if: steps.conferir.outputs.publicar == 'true'
+        with:
+          cache-disabled: true
+
+      - name: Montar o release com a chave fixa
+        if: steps.conferir.outputs.publicar == 'true'
+        env:
+          CHAVE_BASE64: ${{ secrets.ASSINATURA_CHAVE }}
+          ASSINATURA_SENHA: ${{ secrets.ASSINATURA_SENHA }}
+          ASSINATURA_NOME: ${{ secrets.ASSINATURA_NOME }}
+        run: |
+          umask 077
+          export ASSINATURA_ARQUIVO="$RUNNER_TEMP/assinatura.p12"
+          printf '%s' "$CHAVE_BASE64" | base64 -d > "$ASSINATURA_ARQUIVO"
+          ./gradlew :app:assembleRelease
+
+      - name: Conferir a impressão digital do certificado
+        if: steps.conferir.outputs.publicar == 'true'
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$apksigner" verify "$apk"
+          real=$("$apksigner" verify --print-certs "$apk" | grep -m1 "certificate SHA-256 digest:" | awk '{print $NF}' | tr 'A-F' 'a-f')
+          esperada=$(grep -v '^#' ferramentas/certificado-assinatura.txt 2>/dev/null | tr -d ' :\r\n' | tr 'A-F' 'a-f' || true)
+          echo "impressão digital do certificado do APK: $real"
+          if [ -z "$esperada" ]; then
+            echo "::error::ferramentas/certificado-assinatura.txt ainda não tem a impressão digital. Se a de cima é a da chave que o Isaac criou (docs/assinatura.md), grave-a nesse arquivo. Nada foi publicado."
+            exit 1
+          fi
+          if [ "$real" != "$esperada" ]; then
+            echo "::error::A chave nos segredos não é a chave fixa (impressão digital diferente da de ferramentas/certificado-assinatura.txt). Nada foi publicado."
+            exit 1
+          fi
+          echo "impressão digital confere"
+
+      - name: Criar a Release
+        if: steps.conferir.outputs.publicar == 'true'
+        env:
+          VERSAO: ${{ steps.conferir.outputs.versao }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "itau-avisos-$VERSAO.apk"
+          node ferramentas/versao.js notas "$VERSAO" > notas.md
+          gh release create "v$VERSAO" "itau-avisos-$VERSAO.apk" --repo "$GITHUB_REPOSITORY" \
+            --target "$SHA" --title "Avisos Itaú $VERSAO" --notes-file notas.md
+
+      - name: Apagar a chave do computador do GitHub
+        if: always()
+        run: rm -f "$RUNNER_TEMP/assinatura.p12"

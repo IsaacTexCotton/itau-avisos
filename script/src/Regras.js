@@ -510,6 +510,7 @@ if (typeof module !== 'undefined') {
     ehAvisoDeSeguranca: ehAvisoDeSeguranca, TEXTO_OMITIDO: TEXTO_OMITIDO,
     registrarSituacao: registrarSituacao, chegaramAtrasados: chegaramAtrasados, decidirAlertas: decidirAlertas,
     montarEmailAlerta: montarEmailAlerta, juntarAlertas: juntarAlertas, somarEntregues: somarEntregues, montarEmailResumo: montarEmailResumo,
+    dois: dois, OFFSET_BRASIL_MIN: OFFSET_BRASIL_MIN, TEXTOS_ALERTA: TEXTOS_ALERTA,
     diaBrasil: diaBrasil, contadoresDe: contadoresDe, contadoresDoDia: contadoresDoDia, CONTADORES: CONTADORES
   };
 }

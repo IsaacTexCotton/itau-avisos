@@ -1,0 +1,460 @@
+/**
+ * Regras da planilha (script 0.5.0): de aviso a movimento, mês financeiro, parcelas, conferência e classificação.
+ * Funções puras, testadas no computador (npm test). Valores em centavos (inteiros, com sinal: negativo = saiu do
+ * meio); datas em milissegundos. A parte que fala com o Google fica em Planilha.js.
+ */
+if (typeof module !== 'undefined') Object.assign(globalThis, require('./Regras.js'));
+
+var TIPO = {
+  SAIDA: 'Saída', ENTRADA: 'Entrada', PASSAGEM: 'Passagem', INICIAL: 'Inicial',
+  NAO_EXPLICADO: 'Não explicado', DESCONHECIDO: '?'
+};
+var SITUACAO = {
+  OK: 'OK', HISTORICO: 'Histórico', REPETIDO: 'Possível repetido', CANCELADA: 'Cancelada',
+  DETALHE: 'Detalhe', IGNORADO: 'Ignorado'
+};
+var FONTE = { AVISO: 'Aviso', EXTRATO: 'Extrato', CONFERENCIA: 'Conferência', MANUAL: 'Manual' };
+var MEIO_CONTA = 'Conta';
+var MEIO_FORA = 'Fora (outra conta minha)';
+var PREFIXO_CARTAO = 'Cartão ';
+var PREFIXO_COFRINHO = 'Cofrinho ';
+
+var CAT_PASSAGEM = 'É meu (passagem)';
+var CAT_IGNORAR = 'Ignorar (não é movimento)';
+var CAT_REEMBOLSO = 'Reembolso';
+var CAT_RENDIMENTO = 'Rendimento';
+var CAT_SALARIO = 'Salário';
+var CATEGORIAS_SAIDA_PADRAO = ['Mercado', 'Restaurante', 'Transporte', 'Casa', 'Saúde', 'Lazer', 'Assinaturas', 'Outros'];
+var CATEGORIAS_ENTRADA_PADRAO = ['Salário', 'Reembolso', 'Outras entradas', 'Rendimento'];
+
+var DIA_MS = 86400000;
+var DIAS_SALARIO_ADIANTADO = 5;
+var DIAS_ESTORNO = 90;
+
+/* ---------- Apoio ---------- */
+
+/** Minúsculas e sem acento, para comparar textos. */
+function normalizar(t) {
+  return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+var RE_VALOR_CENTAVOS = /R\$\s?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?/;
+
+/** Primeiro valor "R$ 1.234,56" do texto, em centavos, e onde ele termina. null se não houver. */
+function primeiroValor(texto) {
+  var m = RE_VALOR_CENTAVOS.exec(String(texto || ''));
+  if (!m) return null;
+  var reais = Number(m[1].replace(/\./g, ''));
+  var cent = m[2] ? Number(m[2].length === 1 ? m[2] + '0' : m[2]) : 0;
+  return { centavos: reais * 100 + cent, fim: m.index + m[0].length, inicio: m.index };
+}
+
+/** Nome logo depois de "para"/"de" (ou outra preposição), até a vírgula, o ponto final ou o documento. */
+function nomeDepois(texto, preposicoes) {
+  var re = new RegExp('^\\s*(?:' + preposicoes.join('|') + ')\\s+(.+?)(?=\\s*,|\\s+-\\s|\\s+(?:cpf|cnpj|chave)\\b|\\.\\s|\\.$|$)', 'i');
+  var m = re.exec(String(texto || ''));
+  if (!m) return '';
+  return m[1].replace(/\s+/g, ' ').trim();
+}
+
+/** Tira CPF e CNPJ (com ou sem máscara) e números longos de um nome ou descrição. */
+function limparDocumento(t) {
+  return mascarar(String(t || ''))
+    .replace(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g, '****')
+    .replace(/[*\d]{2,3}\.[*\d]{3}\.[*\d]{3}\/[*\d]{4}-[*\d]{2}/g, '****')
+    .replace(/\d{6,}/g, '****');
+}
+
+function mesmoNome(a, b) { return normalizar(a) !== '' && normalizar(a) === normalizar(b); }
+
+function ehMeuNome(nome, ajustes) {
+  return (ajustes && ajustes.meusNomes || []).some(function (n) { return mesmoNome(n, nome); });
+}
+
+/** Partes da data em Brasília (y, m de 1 a 12, d) de um instante em ms. */
+function partesBrasil(ms) {
+  var iso = horaBrasilIso(ms);
+  return { y: Number(iso.substr(0, 4)), m: Number(iso.substr(5, 2)), d: Number(iso.substr(8, 2)) };
+}
+
+function diasNoMes(y, m) { return new Date(Date.UTC(y, m, 0)).getUTCDate(); }
+
+/** Meio-dia em Brasília do dia (y, m, d), com mês podendo passar de 12 e dia limitado ao fim do mês. */
+function meioDiaBrasil(y, m, d) {
+  var yy = y + Math.floor((m - 1) / 12);
+  var mm = ((m - 1) % 12 + 12) % 12 + 1;
+  var dd = Math.min(d, diasNoMes(yy, mm));
+  return Date.UTC(yy, mm - 1, dd, 15, 0, 0);
+}
+
+function textoDia(p) { return p.y + '-' + dois(p.m) + '-' + dois(p.d); }
+
+function movimento(campos) {
+  return Object.assign({
+    id: '', dataMs: 0, tipo: TIPO.SAIDA, meio: MEIO_CONTA, valor: 0, categoria: '', reembolsoDe: '', quem: '',
+    motivo: '', descricao: '', fonte: FONTE.AVISO, situacao: SITUACAO.OK, parcela: '', ligadoA: '', idExtrato: ''
+  }, campos);
+}
+
+/* ---------- Cartões ---------- */
+
+/** Cartão de Ajustes que tem este apelido (#xxxx ou ****), ou null. */
+function cartaoDoApelido(apelido, ajustes) {
+  var lista = ajustes && ajustes.cartoes || [];
+  for (var i = 0; i < lista.length; i++) {
+    if ((lista[i].apelidos || []).indexOf(apelido) >= 0) return lista[i];
+  }
+  return null;
+}
+
+function meioDoCartao(apelido, ajustes) {
+  var c = cartaoDoApelido(apelido, ajustes);
+  return { meio: PREFIXO_CARTAO + (c ? c.nome : apelido), cartao: c, novo: !c };
+}
+
+var RE_APELIDO = /final\s+(#[0-9a-f]{4}|\*{4})/i;
+
+/* ---------- De aviso a movimento (tarefa 2) ---------- */
+
+/**
+ * Lê um aviso (título e texto já mascarados) e diz o que ele vira na planilha.
+ * Devolve { movimentos: [...], limite: bool, apelidoNovo: '#xxxx' ou '', estorno: bool }.
+ * Formatos confirmados: Pix enviado e entrada no Limite da Conta. Os outros são provisórios até chegarem exemplos.
+ */
+function lerAviso(aviso, ajustes) {
+  var vazio = { movimentos: [], limite: false, apelidoNovo: '', estorno: false };
+  var titulo = String(aviso.titulo || ''), texto = String(aviso.texto || '');
+  if (ehAvisoDeSeguranca(titulo, texto)) return vazio;
+  var junto = titulo + ' / ' + texto;
+  var n = normalizar(junto);
+  var id = chaveCurta(aviso.id);
+  var dataMs = Date.parse(aviso.hora_itau);
+  var descricao = umaLinha(limparDocumento(junto)).substr(0, 300);
+  var base = { id: id, dataMs: dataMs, descricao: descricao, fonte: FONTE.AVISO };
+
+  if (/entrou no limite da conta/.test(n)) return Object.assign({}, vazio, { limite: true });
+  if (/\b(negad[ao]|recusad[ao]|nao (foi )?aprovad[ao]|nao autorizad[ao])\b/.test(n)) return vazio;
+
+  var v = primeiroValor(texto) || primeiroValor(titulo);
+  if (!v || v.centavos === 0) return vazio;
+  var depois = (primeiroValor(texto) ? texto : titulo).substr(v.fim);
+
+  if (/(voce enviou|pix enviado|transferencia enviada|voce transferiu)/.test(n)) {
+    var para = limparDocumento(nomeDepois(depois, ['para']));
+    if (ehMeuNome(para, ajustes)) return Object.assign({}, vazio, { movimentos: parDePassagem(base, MEIO_CONTA, MEIO_FORA, v.centavos, para) });
+    return Object.assign({}, vazio, { movimentos: [movimento(Object.assign({}, base, { tipo: TIPO.SAIDA, meio: MEIO_CONTA, valor: -v.centavos, quem: para }))] });
+  }
+
+  if (/(voce recebeu|pix recebido|recebeu um pix|transferencia recebida)/.test(n)) {
+    var de = limparDocumento(nomeDepois(depois, ['de', 'do', 'da']));
+    if (ehMeuNome(de, ajustes)) return Object.assign({}, vazio, { movimentos: parDePassagem(base, MEIO_FORA, MEIO_CONTA, v.centavos, de) });
+    return Object.assign({}, vazio, { movimentos: [movimento(Object.assign({}, base, { tipo: TIPO.ENTRADA, meio: MEIO_CONTA, valor: v.centavos, quem: de }))] });
+  }
+
+  var ap = RE_APELIDO.exec(texto) || RE_APELIDO.exec(titulo);
+  var apelido = ap ? ap[1].toLowerCase() : '';
+  var cartao = apelido ? meioDoCartao(apelido, ajustes) : null;
+  var loja = limparDocumento((/,?\s+em\s+([^,]+?)\.?\s*$/i.exec(texto) || [])[1] || '');
+
+  if (cartao && /estorn/.test(n)) {
+    return {
+      movimentos: [movimento(Object.assign({}, base, { tipo: TIPO.ENTRADA, meio: cartao.meio, valor: v.centavos, quem: loja }))],
+      limite: false, apelidoNovo: cartao.novo ? apelido : '', estorno: true
+    };
+  }
+
+  if (cartao && /\bcompra\b/.test(n)) {
+    var px = /\b(\d{1,2})\s*x\b/.exec(n);
+    var qtd = px ? Number(px[1]) : 1;
+    var compra = Object.assign({}, base, { meio: cartao.meio, quem: loja });
+    var movs;
+    if (qtd >= 2) {
+      var onde = junto.search(/\b\d{1,2}\s*x\s*de\s*R\$/i);
+      var deCada = onde >= 0 ? primeiroValor(junto.substr(onde)) : null;
+      var total = deCada ? deCada.centavos * qtd : v.centavos;
+      movs = parcelar(compra, total, qtd, cartao.cartao);
+    } else {
+      movs = [movimento(Object.assign({}, compra, { tipo: TIPO.SAIDA, valor: -v.centavos }))];
+    }
+    return { movimentos: movs, limite: false, apelidoNovo: cartao.novo ? apelido : '', estorno: false };
+  }
+
+  // Aviso com valor que nenhuma regra reconhece: vai para a lista A classificar, sem sinal (o Isaac escolhe).
+  return Object.assign({}, vazio, {
+    movimentos: [movimento(Object.assign({}, base, {
+      tipo: TIPO.DESCONHECIDO, meio: cartao ? cartao.meio : MEIO_CONTA, valor: v.centavos
+    }))],
+    apelidoNovo: cartao && cartao.novo ? apelido : ''
+  });
+}
+
+/** Duas linhas de passagem ligadas: sai de "de", entra em "para". */
+function parDePassagem(base, de, para, centavos, quem) {
+  var a = movimento(Object.assign({}, base, { tipo: TIPO.PASSAGEM, meio: de, valor: -centavos, quem: quem, categoria: CAT_PASSAGEM }));
+  var b = movimento(Object.assign({}, base, { id: base.id + ':p', tipo: TIPO.PASSAGEM, meio: para, valor: centavos, quem: quem, categoria: CAT_PASSAGEM, ligadoA: base.id }));
+  a.ligadoA = b.id;
+  return [a, b];
+}
+
+/* ---------- Parcelas (tarefa 3) ---------- */
+
+/**
+ * Data da parcela k (1 = primeira) de uma compra no cartão: o vencimento da fatura onde ela cai.
+ * O dia de fechamento decide a fatura; o de vencimento dá a data. Sem os dois dias em Ajustes, usa o mesmo dia
+ * da compra, k meses depois (aproximação, avisada em Ajustes).
+ */
+function dataDaParcela(compraMs, k, cartao) {
+  var p = partesBrasil(compraMs);
+  var fech = cartao && Number(cartao.fechamento), venc = cartao && Number(cartao.vencimento);
+  if (!(fech >= 1 && fech <= 31 && venc >= 1 && venc <= 31)) return meioDiaBrasil(p.y, p.m + k, p.d);
+  var mesFech = p.d <= fech ? p.m : p.m + 1;
+  var mesVenc = venc > fech ? mesFech : mesFech + 1;
+  return meioDiaBrasil(p.y, mesVenc + k - 1, venc);
+}
+
+/** Divide o total em qtd parcelas (a última leva a sobra dos centavos), cada uma na data da sua fatura. */
+function parcelar(compra, totalCentavos, qtd, cartao) {
+  var cada = Math.floor(totalCentavos / qtd);
+  var lista = [];
+  for (var k = 1; k <= qtd; k++) {
+    var valor = k === qtd ? totalCentavos - cada * (qtd - 1) : cada;
+    lista.push(movimento(Object.assign({}, compra, {
+      id: k === 1 ? compra.id : compra.id + ':' + k,
+      dataMs: dataDaParcela(compra.dataMs, k, cartao),
+      tipo: TIPO.SAIDA, valor: -valor, parcela: k + '/' + qtd,
+      ligadoA: k === 1 ? '' : compra.id
+    })));
+  }
+  return lista;
+}
+
+/* ---------- Mês financeiro (tarefa 3, opcional 3) ---------- */
+
+/**
+ * Início do mês financeiro (y, m), como 'AAAA-MM-DD': o dia do salário (limitado ao fim do mês) ou, se um Salário
+ * entrou até 5 dias antes dele, a data desse Salário. Salário atrasado não muda o início. Sem dia: dia 1.
+ */
+function inicioDoMes(y, m, diaSalario, diasDeSalario) {
+  var dia = Number(diaSalario) >= 1 && Number(diaSalario) <= 31 ? Number(diaSalario) : 1;
+  var nominalMs = meioDiaBrasil(y, m, dia);
+  var nominal = textoDia(partesBrasil(nominalMs));
+  var limite = textoDia(partesBrasil(nominalMs - DIAS_SALARIO_ADIANTADO * DIA_MS));
+  var inicio = nominal;
+  (diasDeSalario || []).forEach(function (d) { if (d >= limite && d < inicio) inicio = d; });
+  return inicio;
+}
+
+/** Mês financeiro ('AAAA-MM') de um instante. diasDeSalario: datas 'AAAA-MM-DD' das linhas de Salário. */
+function mesFinanceiro(ms, diaSalario, diasDeSalario) {
+  var p = partesBrasil(ms);
+  var dia = textoDia(p);
+  var prox = { y: p.m === 12 ? p.y + 1 : p.y, m: p.m === 12 ? 1 : p.m + 1 };
+  if (dia >= inicioDoMes(prox.y, prox.m, diaSalario, diasDeSalario)) return prox.y + '-' + dois(prox.m);
+  if (dia >= inicioDoMes(p.y, p.m, diaSalario, diasDeSalario)) return p.y + '-' + dois(p.m);
+  var ant = { y: p.m === 1 ? p.y - 1 : p.y, m: p.m === 1 ? 12 : p.m - 1 };
+  return ant.y + '-' + dois(ant.m);
+}
+
+/** Datas 'AAAA-MM-DD' das linhas de Salário que contam (situação OK). */
+function diasDeSalario(movs) {
+  return movs.filter(function (x) { return x.categoria === CAT_SALARIO && x.situacao === SITUACAO.OK && x.dataMs; })
+    .map(function (x) { return textoDia(partesBrasil(x.dataMs)); });
+}
+
+/* ---------- Saldos ---------- */
+
+/** Linhas que entram nos saldos: OK (e as que ainda esperam ser classificadas), desde o ponto de partida. */
+function contaNoSaldo(x) { return x.situacao === SITUACAO.OK; }
+
+/** Soma por meio, em centavos, das linhas que contam, até a data (inclusive). Sem data: todas. */
+function saldosPorMeio(movs, ateMs) {
+  var s = {};
+  movs.forEach(function (x) {
+    if (!contaNoSaldo(x) || !x.meio) return;
+    if (typeof ateMs === 'number' && x.dataMs > ateMs) return;
+    s[x.meio] = (s[x.meio] || 0) + x.valor;
+  });
+  return s;
+}
+
+/* ---------- Conferência (tarefa 4) ---------- */
+
+/**
+ * Fecha uma conferência. Entrada:
+ *   dataMs, primeira (bool), diasDesdeAnterior,
+ *   informado: { conta: centavos, cofrinhos: { nome: centavos }, cartoes: { nome: centavos do limite usado } },
+ *   calculado: saldos por meio (saldosPorMeio), tetoPermilSemana (rendimento máximo por semana, em milésimos).
+ * Devolve { movimentos, sairDoLimite, erro }. A soma das linhas de cada meio informado passa a ser o informado.
+ */
+function fecharConferencia(e) {
+  if (typeof e.informado.conta !== 'number') return { erro: 'Falta o saldo da conta.', movimentos: [] };
+  var idBase = 'cf:' + e.dataMs;
+  var lista = [];
+  var cof = e.informado.cofrinhos || {}, car = e.informado.cartoes || {};
+  var calc = e.calculado || {};
+  function linha(meio, tipo, valor, extra) {
+    lista.push(movimento(Object.assign({
+      id: idBase + ':' + lista.length, dataMs: e.dataMs, tipo: tipo, meio: meio, valor: valor, fonte: FONTE.CONFERENCIA
+    }, extra || {})));
+    return lista[lista.length - 1];
+  }
+
+  if (e.primeira) {
+    linha(MEIO_CONTA, TIPO.INICIAL, e.informado.conta, { quem: 'Saldo inicial' });
+    Object.keys(cof).forEach(function (c) { linha(PREFIXO_COFRINHO + c, TIPO.INICIAL, cof[c], { quem: 'Saldo inicial' }); });
+    Object.keys(car).forEach(function (c) { linha(PREFIXO_CARTAO + c, TIPO.INICIAL, -car[c], { quem: 'Saldo inicial' }); });
+    return { movimentos: lista, sairDoLimite: e.informado.conta >= 0 };
+  }
+
+  var ajConta = e.informado.conta - (calc[MEIO_CONTA] || 0);
+  var nomes = Object.keys(cof);
+  var variacao = {}, somaVar = 0;
+  nomes.forEach(function (c) { variacao[c] = cof[c] - (calc[PREFIXO_COFRINHO + c] || 0); somaVar += variacao[c]; });
+  var D = ajConta + somaVar;
+
+  // Rendimento: só nos cofrinhos que mudaram e já tinham saldo, até o teto proporcional aos dias.
+  var semanas = Math.max(1, (e.diasDesdeAnterior || 7) / 7);
+  var elegiveis = nomes.filter(function (c) { return variacao[c] !== 0 && (calc[PREFIXO_COFRINHO + c] || 0) > 0; });
+  var base = 0;
+  elegiveis.forEach(function (c) { base += calc[PREFIXO_COFRINHO + c]; });
+  var teto = Math.floor(base * (e.tetoPermilSemana || 0) / 1000 * semanas);
+  var rend = {};
+  if (D > 0 && D <= teto && elegiveis.length) {
+    var resto = D;
+    var maior = elegiveis.slice().sort(function (a, b) { return calc[PREFIXO_COFRINHO + b] - calc[PREFIXO_COFRINHO + a]; })[0];
+    elegiveis.forEach(function (c) {
+      rend[c] = Math.floor(D * calc[PREFIXO_COFRINHO + c] / base);
+      resto -= rend[c];
+    });
+    rend[maior] += resto;
+    D = 0;
+  }
+  nomes.forEach(function (c) {
+    var r = rend[c] || 0;
+    var passagem = variacao[c] - r;
+    if (passagem !== 0) {
+      var a = linha(MEIO_CONTA, TIPO.PASSAGEM, -passagem, { quem: PREFIXO_COFRINHO + c, categoria: CAT_PASSAGEM });
+      var b = linha(PREFIXO_COFRINHO + c, TIPO.PASSAGEM, passagem, { quem: MEIO_CONTA, categoria: CAT_PASSAGEM, ligadoA: a.id });
+      a.ligadoA = b.id;
+    }
+    if (r > 0) linha(PREFIXO_COFRINHO + c, TIPO.ENTRADA, r, { categoria: CAT_RENDIMENTO, quem: 'Rendimento' });
+  });
+  if (D !== 0) linha(MEIO_CONTA, TIPO.NAO_EXPLICADO, D, { id: idBase + ':ne:' + MEIO_CONTA, quem: 'Não explicado' });
+
+  Object.keys(car).forEach(function (c) {
+    var meio = PREFIXO_CARTAO + c;
+    var dif = -car[c] - (calc[meio] || 0);
+    if (dif !== 0) linha(meio, TIPO.NAO_EXPLICADO, dif, { id: idBase + ':ne:' + meio, quem: 'Não explicado' });
+  });
+  return { movimentos: lista, sairDoLimite: e.informado.conta >= 0 };
+}
+
+/**
+ * Uma linha que chega com data já conferida (aviso atrasado, extrato) não pode mudar o saldo conferido.
+ * conferencias: [{ dataMs, meios: [...] }] em ordem. Devolve o que fazer:
+ *   { historico: true } se é de antes do ponto de partida;
+ *   { ajustar: { id, valor } } para descontar do Não explicado ainda sem categoria daquela conferência;
+ *   { criar: movimento } para compensar com um Não explicado novo; ou {} se a data ainda não foi conferida.
+ */
+function encaixarAtrasado(mov, conferencias, movsExistentes) {
+  if (!conferencias || !conferencias.length || !contaNoSaldo(mov) || mov.valor === 0) return {};
+  if (mov.dataMs < conferencias[0].dataMs) return { historico: true };
+  var conf = null;
+  for (var i = 0; i < conferencias.length; i++) {
+    var c = conferencias[i];
+    if (c.dataMs >= mov.dataMs && (c.meios || []).indexOf(mov.meio) >= 0) { conf = c; break; }
+  }
+  if (!conf) return {};
+  var idNe = 'cf:' + conf.dataMs + ':ne:' + mov.meio;
+  var ne = (movsExistentes || []).filter(function (x) { return x.id === idNe && x.situacao === SITUACAO.OK && !x.categoria; })[0];
+  if (ne) return { ajustar: { id: idNe, valor: ne.valor - mov.valor } };
+  return {
+    criar: movimento({
+      id: 'cf:' + conf.dataMs + ':at:' + mov.id, dataMs: conf.dataMs, tipo: TIPO.NAO_EXPLICADO, meio: mov.meio,
+      valor: -mov.valor, quem: 'Não explicado', fonte: FONTE.CONFERENCIA, ligadoA: mov.id,
+      descricao: 'Compensa uma linha que chegou depois desta conferência'
+    })
+  };
+}
+
+/* ---------- Classificação (Conferência → Movimentos) ---------- */
+
+/** Linhas que esperam o Isaac: sem categoria e de um tipo que precisa de categoria, ou possível repetido. */
+function precisaClassificar(x) {
+  if (x.situacao === SITUACAO.REPETIDO) return true;
+  if (x.situacao !== SITUACAO.OK || x.categoria) return false;
+  return x.tipo === TIPO.SAIDA || x.tipo === TIPO.ENTRADA || x.tipo === TIPO.NAO_EXPLICADO || x.tipo === TIPO.DESCONHECIDO;
+}
+
+/**
+ * Aplica a escolha da lista A classificar. Devolve { linha: movimento atualizado, extra: movimento ou null }.
+ * O sinal só é decidido pela categoria quando o aviso não dizia (tipo "?"); nos outros casos o valor não muda,
+ * para o saldo conferido não mudar.
+ */
+function classificar(mov, escolha, ajustes) {
+  var x = Object.assign({}, mov);
+  var cat = escolha.categoria;
+  x.motivo = escolha.motivo || x.motivo;
+  if (x.situacao === SITUACAO.REPETIDO) x.situacao = SITUACAO.OK;
+  if (cat === CAT_IGNORAR) { x.situacao = SITUACAO.IGNORADO; x.categoria = cat; return { linha: x, extra: null }; }
+  var saida = (ajustes && ajustes.categoriasSaida || CATEGORIAS_SAIDA_PADRAO).indexOf(cat) >= 0;
+  var entrada = (ajustes && ajustes.categoriasEntrada || CATEGORIAS_ENTRADA_PADRAO).indexOf(cat) >= 0;
+  if (cat === CAT_PASSAGEM) {
+    if (x.tipo === TIPO.DESCONHECIDO) x.valor = -Math.abs(x.valor);
+    x.tipo = TIPO.PASSAGEM;
+    x.categoria = cat;
+    var par = movimento({
+      id: x.id + ':p', dataMs: x.dataMs, tipo: TIPO.PASSAGEM, meio: MEIO_FORA, valor: -x.valor, quem: x.quem,
+      categoria: cat, fonte: x.fonte, ligadoA: x.id, descricao: x.descricao
+    });
+    x.ligadoA = par.id;
+    return { linha: x, extra: par };
+  }
+  if (!saida && !entrada) return { linha: mov, extra: null };
+  if (x.tipo === TIPO.DESCONHECIDO) x.valor = saida ? -Math.abs(x.valor) : Math.abs(x.valor);
+  if (x.tipo === TIPO.DESCONHECIDO || x.tipo === TIPO.NAO_EXPLICADO) x.tipo = x.valor < 0 ? TIPO.SAIDA : TIPO.ENTRADA;
+  x.categoria = cat;
+  x.reembolsoDe = cat === CAT_REEMBOLSO ? (escolha.reembolsoDe || '') : '';
+  return { linha: x, extra: null };
+}
+
+/**
+ * Liga um estorno à compra: mesmo cartão, mesmo valor, até 90 dias antes, ainda sem estorno. Devolve a compra ou
+ * null. A categoria da compra passa para o estorno; numa parcelada, as parcelas futuras ficam canceladas.
+ */
+function acharCompraDoEstorno(estorno, movs) {
+  var cands = movs.filter(function (x) {
+    // Numa parcelada, só a 1ª parcela representa a compra; a data dela é a do vencimento, então pode estar depois.
+    var noPrazo = x.parcela
+      ? x.parcela.indexOf('1/') === 0 && x.dataMs - estorno.dataMs <= 45 * DIA_MS && estorno.dataMs - x.dataMs <= DIAS_ESTORNO * DIA_MS
+      : x.dataMs <= estorno.dataMs && estorno.dataMs - x.dataMs <= DIAS_ESTORNO * DIA_MS;
+    return x.meio === estorno.meio && x.tipo === TIPO.SAIDA && x.situacao === SITUACAO.OK && noPrazo &&
+      !movs.some(function (e) { return e.tipo === TIPO.ENTRADA && e.ligadoA === x.id; }) &&
+      (x.parcela ? totalDaCompra(x, movs) === estorno.valor : -x.valor === estorno.valor);
+  });
+  cands.sort(function (a, b) { return b.dataMs - a.dataMs; });
+  return cands[0] || null;
+}
+
+function totalDaCompra(primeira, movs) {
+  var base = String(primeira.id).split(':')[0];
+  var t = 0;
+  movs.forEach(function (x) { if (String(x.id).split(':')[0] === base && x.parcela) t += -x.valor; });
+  return t;
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = {
+    TIPO: TIPO, SITUACAO: SITUACAO, FONTE: FONTE, MEIO_CONTA: MEIO_CONTA, MEIO_FORA: MEIO_FORA, DIA_MS: DIA_MS,
+    PREFIXO_CARTAO: PREFIXO_CARTAO, PREFIXO_COFRINHO: PREFIXO_COFRINHO,
+    CAT_PASSAGEM: CAT_PASSAGEM, CAT_IGNORAR: CAT_IGNORAR, CAT_REEMBOLSO: CAT_REEMBOLSO, CAT_RENDIMENTO: CAT_RENDIMENTO,
+    CAT_SALARIO: CAT_SALARIO, CATEGORIAS_SAIDA_PADRAO: CATEGORIAS_SAIDA_PADRAO, CATEGORIAS_ENTRADA_PADRAO: CATEGORIAS_ENTRADA_PADRAO,
+    normalizar: normalizar, primeiroValor: primeiroValor, nomeDepois: nomeDepois, limparDocumento: limparDocumento,
+    partesBrasil: partesBrasil, meioDiaBrasil: meioDiaBrasil, textoDia: textoDia, movimento: movimento,
+    cartaoDoApelido: cartaoDoApelido, lerAviso: lerAviso, dataDaParcela: dataDaParcela, parcelar: parcelar,
+    inicioDoMes: inicioDoMes, mesFinanceiro: mesFinanceiro, diasDeSalario: diasDeSalario,
+    contaNoSaldo: contaNoSaldo, saldosPorMeio: saldosPorMeio, fecharConferencia: fecharConferencia,
+    encaixarAtrasado: encaixarAtrasado, precisaClassificar: precisaClassificar, classificar: classificar,
+    acharCompraDoEstorno: acharCompraDoEstorno, totalDaCompra: totalDaCompra
+  };
+}

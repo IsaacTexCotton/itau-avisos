@@ -6,6 +6,11 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 Script 0.5.0: a planilha. O app não muda (continua 0.4.2) e o contrato do envio também não.
 
+### Corrigido (revisão da planilha)
+- Extrato OFX: um valor com um só separador e 3 dígitos depois (`1.234`) é ambíguo; agora o extrato é recusado com aviso
+  em vez de ler R$ 1.234,00 por engano.
+- O estado da planilha agora é medido em bytes (acento conta 2) para caber nos 9 KB da Propriedade.
+
 ### Decisões (planilha, dezembro de 2026)
 - D8: a planilha é uma cópia. O e-mail continua sendo o registro oficial; o aviso entra numa fila na mesma gravação
   do ID e vai para a planilha a cada 5 minutos. Planilha parada não atrasa nem derruba a entrega dos e-mails.

@@ -27,7 +27,11 @@ function dataOfx(t) {
   return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), h, mi, s) - fuso * 3600000;
 }
 
-/** "-1234.56", "-1234,56" ou "1.234,56" para centavos. NaN se não for número. */
+/**
+ * "-1234.56", "-1234,56" ou "1.234,56" para centavos. NaN se não for número.
+ * Um só separador com 3 dígitos depois ("1.234") é ambíguo (R$ 1,234 ou R$ 1.234): devolve NaN, e o extrato
+ * é recusado com aviso, em vez de errar o valor por mil.
+ */
 function valorOfx(t) {
   var s = String(t || '').trim();
   if (!/^[+-]?[\d.,]+$/.test(s)) return NaN;
@@ -36,6 +40,7 @@ function valorOfx(t) {
   var dec = Math.max(s.lastIndexOf(','), s.lastIndexOf('.'));
   var inteiro = s, frac = '';
   if (dec >= 0 && s.length - dec - 1 <= 2) { inteiro = s.substr(0, dec); frac = s.substr(dec + 1); }
+  else if (dec >= 0 && s.length - dec - 1 === 3 && s.replace(/[^.,]/g, '').length === 1) return NaN;
   inteiro = inteiro.replace(/[.,]/g, '');
   if (!/^\d+$/.test(inteiro || '0')) return NaN;
   return sinal * (Number(inteiro || '0') * 100 + Number((frac + '00').substr(0, 2)));

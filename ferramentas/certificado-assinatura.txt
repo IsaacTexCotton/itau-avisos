@@ -1,0 +1,3 @@
+# Impressão digital SHA-256 do certificado da chave fixa do release (docs/assinatura.md).
+# É pública (aparece em qualquer APK assinado) e serve para o workflow "Publicar" conferir que a chave dos segredos
+# é a chave fixa. Uma linha só, com ou sem os dois-pontos. Vazio = ainda não há chave, e nada é publicado.

@@ -9,8 +9,11 @@ por um script do Google Apps Script, com cartão, CPF e conta mascarados. Reposi
 - Roteiro de instalação e testes no Redmi: `docs/roteiro-redmi.md`.
 - Testes no emulador (GitHub): `docs/proposta-emulador.md`.
 
-O APK de teste de cada envio fica em Actions → Checagens → app-debug, por 14 dias.
-Instalação só pelo PC, com ADB (`adb install app-debug.apk`).
+- Assinatura fixa, instalação e atualização pelo celular: `docs/assinatura.md`.
+
+Instalar e atualizar: no celular, logado no GitHub, Releases → versão mais nova → `itau-avisos-X.Y.Z.apk`.
+A primeira troca do app antigo para o da Release exige desinstalar uma vez (passo a passo em `docs/assinatura.md`).
+O `app-debug` de Actions → Checagens é só para teste e não instala por cima do app da Release.
 Quando o contrato do envio muda (docs/contrato.md), **publique o script novo antes de instalar o app novo**:
 o script 0.3.x recusa o formato 3 do app 0.4.0 com `formato_invalido`, e o app para de enviar até alguém tocar em "Tentar de novo".
 O script 0.4.0 aceita os formatos 1, 2 e 3.

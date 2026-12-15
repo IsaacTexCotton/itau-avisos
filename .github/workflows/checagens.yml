@@ -18,11 +18,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Histórico e tags, para a checagem de versão comparar com as versões publicadas.
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 26
           package-manager-cache: false
       - run: node ferramentas/checagens.js
+      - name: Checagem de versão (o app não muda sem subir a versão)
+        run: node ferramentas/versao.js
 
   script:
     name: Script do Google (testes)
@@ -54,6 +59,13 @@ jobs:
         run: ./gradlew :core:test
       - name: Testes do app, compilação e análise
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+      # O release (o APK que vai para a Release) é montado em todo envio, com a análise rápida do release, para que
+      # um erro só dele apareça aqui e não na hora de publicar. Assinado com uma chave de teste sorteada agora;
+      # a chave real só existe no workflow "Publicar".
+      - name: Chave de teste (sorteada agora, nunca vai para o repositório)
+        run: bash ferramentas/chave-teste.sh
+      - name: Montar o release assinado com a chave de teste
+        run: ./gradlew :app:assembleRelease
       - name: Guardar o APK de teste (fica só neste repositório privado)
         uses: actions/upload-artifact@v7
         with:
@@ -71,7 +83,7 @@ jobs:
           retention-days: 7
 
   # Tarefa 3.6 (docs/proposta-emulador.md): Android puro no emulador; a HyperOS não tem emulador. O app de teste
-  # (variante "emulador") e o certificado de teste só existem aqui; o APK que o Isaac instala é o debug.
+  # (variante "emulador") e o certificado de teste só existem aqui; o APK que o Isaac instala é o da Release.
   emulador:
     name: Emulador Android (API 34)
     needs: app
@@ -101,6 +113,14 @@ jobs:
           cp "$PASTA_TESTE/cert.pem" app/src/emulador/res/raw/ca_emulador.pem
       - name: Compilar o app de teste (variante emulador) e o app de avisos falsos
         run: ./gradlew :app:assembleEmulador :avisos-falsos:assembleDebug
+      - name: Chave de teste (sorteada agora, nunca vai para o repositório)
+        run: bash ferramentas/chave-teste.sh
+      - name: Montar o release duas vezes, versões N e N+1, com a mesma chave de teste
+        run: |
+          ./gradlew :app:assembleRelease -PversaoCodigoTeste=1000
+          cp app/build/outputs/apk/release/app-release.apk "$PASTA_TESTE/release-n.apk"
+          ./gradlew :app:assembleRelease -PversaoCodigoTeste=1001
+          cp app/build/outputs/apk/release/app-release.apk "$PASTA_TESTE/release-n1.apk"
       - name: Liberar o KVM para o emulador
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -114,13 +134,16 @@ jobs:
           CERT: ${{ github.workspace }}/.teste-emulador/cert.pem
           CHAVE_CERT: ${{ github.workspace }}/.teste-emulador/chave-cert.pem
           REGISTRO: ${{ github.workspace }}/.teste-emulador/servidor.log
+          APK_RELEASE_N: ${{ github.workspace }}/.teste-emulador/release-n.apk
+          APK_RELEASE_N1: ${{ github.workspace }}/.teste-emulador/release-n1.apk
         with:
           api-level: 34
           target: google_apis
           arch: x86_64
           disable-animations: true
           force-avd-creation: true
-          script: bash ferramentas/emulador-leitura.sh
+          # Depois dos 9 casos, o caso 10 (atualização do release por cima). Os dois rodam mesmo se um falhar.
+          script: r=0; bash ferramentas/emulador-leitura.sh || r=1; bash ferramentas/emulador-release.sh || r=1; exit $r
       - name: Guardar o registro, a tela e o log do servidor falso
         if: always()
         uses: actions/upload-artifact@v7

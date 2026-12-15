@@ -11,14 +11,34 @@ android {
         applicationId = "app.itauavisos"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "0.4.1"
+        // A propriedade "versaoCodigoTeste" só existe no teste de atualização do emulador (monta N e N+1).
+        versionCode = (findProperty("versaoCodigoTeste") as String?)?.toInt() ?: 17
+        versionName = "0.4.2"
+    }
+
+    // Assinatura fixa do release (docs/assinatura.md). A chave nunca está no repositório: o GitHub a entrega
+    // por variáveis de ambiente só na hora de montar (chave de teste nas checagens, chave real ao publicar).
+    val arquivoAssinatura = System.getenv("ASSINATURA_ARQUIVO")
+    signingConfigs {
+        if (arquivoAssinatura != null) {
+            create("fixa") {
+                storeFile = file(arquivoAssinatura)
+                storeType = "PKCS12"
+                storePassword = System.getenv("ASSINATURA_SENHA")
+                keyAlias = System.getenv("ASSINATURA_NOME")
+                // No PKCS12 a senha da chave é a mesma do arquivo.
+                keyPassword = System.getenv("ASSINATURA_SENHA")
+            }
+        }
     }
 
     buildTypes {
-        release { isMinifyEnabled = false }
+        release {
+            isMinifyEnabled = false
+            if (arquivoAssinatura != null) signingConfig = signingConfigs.getByName("fixa")
+        }
         // Só para os testes no emulador do GitHub Actions (src/emulador): confia num certificado de teste e
-        // aceita endereço e chave por adb. O APK que o Isaac instala continua sendo o debug.
+        // aceita endereço e chave por adb. O APK que o Isaac instala é o release da Release do GitHub.
         create("emulador") {
             initWith(getByName("debug"))
             matchingFallbacks += listOf("debug")
@@ -37,7 +57,8 @@ android {
 
     lint {
         abortOnError = true
-        checkReleaseBuilds = false
+        // A análise rápida do release (lintVitalRelease) roda junto da montagem do release.
+        checkReleaseBuilds = true
     }
 }
 

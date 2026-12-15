@@ -184,3 +184,12 @@ test('fila acima da metade avisa uma vez por dia', () => {
   amb.ctx.processar();
   assert.ok(amb.alertas().some((a) => /fila da planilha passou da metade/.test(a)));
 });
+
+test('guardarEstado conta bytes, não caracteres: o estado com acentos cabe nos 9 KB da Propriedade', () => {
+  const amb = comPlanilha();
+  const estado = P.estadoNovo();
+  for (let i = 0; i < 60; i++) estado.conferencias.push({ dataMs: i, meios: ['Cartão Crédito Ação', 'Cofrinho Poupança'], x: 'ãõç'.repeat(15) });
+  const t = amb.ctx.guardarEstado(estado);
+  assert.ok(Buffer.byteLength(t, 'utf8') <= 8500, 'bytes: ' + Buffer.byteLength(t, 'utf8'));
+  assert.ok(JSON.parse(t).conferencias.length >= 2);
+});

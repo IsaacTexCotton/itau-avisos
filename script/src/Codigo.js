@@ -404,10 +404,10 @@ function processar() {
   }
 }
 
-/** O estado cabe numa Propriedade (9 KB): se crescer, as conferências mais antigas saem (a primeira fica). */
+/** O estado cabe numa Propriedade (9 KB, em bytes: acento conta 2): se crescer, as conferências mais antigas saem (a primeira fica). */
 function guardarEstado(estado) {
   var t = JSON.stringify(estado);
-  while (t.length > 8500 && estado.conferencias.length > 2) {
+  while (bytesDe(estado) > 8500 && estado.conferencias.length > 2) {
     estado.conferencias.splice(1, 1);
     t = JSON.stringify(estado);
   }

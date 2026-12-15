@@ -66,6 +66,12 @@ test('valores e datas do OFX', () => {
   assert.strictEqual(E.valorOfx('1.234,5'), 123450);
   assert.strictEqual(E.valorOfx('-7'), -700);
   assert.ok(isNaN(E.valorOfx('abc')));
+  // Um só separador com 3 dígitos depois ("1.234") pode ser R$ 1,234 ou R$ 1.234: não se adivinha, recusa.
+  assert.ok(isNaN(E.valorOfx('1.234')));
+  assert.ok(isNaN(E.valorOfx('-1,234')));
+  assert.strictEqual(E.valorOfx('1.234.567,89'), 123456789);
+  assert.strictEqual(E.valorOfx('1,234.56'), 123456);
+  assert.strictEqual(E.valorOfx('-12.5'), -1250);
   assert.strictEqual(E.dataOfx('20270105'), Date.parse('2027-01-05T12:00:00-03:00'));
   assert.strictEqual(E.dataOfx('20270105153000[0:GMT]'), Date.parse('2027-01-05T15:30:00Z'));
 });

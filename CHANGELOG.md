@@ -4,6 +4,12 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Adicionado (G1 e G2, documentação)
+- `docs/registro-claude.md`: como o Claude registra os lançamentos a partir dos e-mails (ler antes os alertas e o último
+  resumo, `id` como chave de idempotência, buracos na sequência junto com `pendentes_no_celular` e os contadores, ordem e
+  data, classificação, valores exatos, revisão em vez de descarte, marcador `processado` só depois de gravar) e a
+  reconciliação mensal com o extrato CSV/OFX, que lista diferenças e não corrige sozinha.
+
 Script 0.5.0: a planilha. O app não muda (continua 0.4.2) e o contrato do envio também não.
 
 ### Corrigido (revisão da planilha)

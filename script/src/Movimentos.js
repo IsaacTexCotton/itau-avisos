@@ -212,6 +212,17 @@ function dataDaParcela(compraMs, k, cartao) {
   return meioDiaBrasil(p.y, mesVenc + k - 1, venc);
 }
 
+function dataCurta(ms) { var p = partesBrasil(ms); return dois(p.d) + '/' + dois(p.m) + '/' + p.y; }
+
+/**
+ * Data que vale para saldo e conferência: numa parcela, a da compra (o limite usado do cartão já inclui as
+ * parcelas futuras); nas outras linhas, a própria data.
+ */
+function dataEfetiva(x) {
+  var m = /de (\d{2})\/(\d{2})\/(\d{4})$/.exec(String(x.parcela || ''));
+  return m ? meioDiaBrasil(Number(m[3]), Number(m[2]), Number(m[1])) : x.dataMs;
+}
+
 /** Divide o total em qtd parcelas (a última leva a sobra dos centavos), cada uma na data da sua fatura. */
 function parcelar(compra, totalCentavos, qtd, cartao) {
   var cada = Math.floor(totalCentavos / qtd);
@@ -221,7 +232,7 @@ function parcelar(compra, totalCentavos, qtd, cartao) {
     lista.push(movimento(Object.assign({}, compra, {
       id: k === 1 ? compra.id : compra.id + ':' + k,
       dataMs: dataDaParcela(compra.dataMs, k, cartao),
-      tipo: TIPO.SAIDA, valor: -valor, parcela: k + '/' + qtd,
+      tipo: TIPO.SAIDA, valor: -valor, parcela: k + '/' + qtd + ' de ' + dataCurta(compra.dataMs),
       ligadoA: k === 1 ? '' : compra.id
     })));
   }
@@ -271,7 +282,7 @@ function saldosPorMeio(movs, ateMs) {
   var s = {};
   movs.forEach(function (x) {
     if (!contaNoSaldo(x) || !x.meio) return;
-    if (typeof ateMs === 'number' && x.dataMs > ateMs) return;
+    if (typeof ateMs === 'number' && dataEfetiva(x) > ateMs) return;
     s[x.meio] = (s[x.meio] || 0) + x.valor;
   });
   return s;
@@ -358,11 +369,12 @@ function fecharConferencia(e) {
  */
 function encaixarAtrasado(mov, conferencias, movsExistentes) {
   if (!conferencias || !conferencias.length || !contaNoSaldo(mov) || mov.valor === 0) return {};
-  if (mov.dataMs < conferencias[0].dataMs) return { historico: true };
+  var quando = dataEfetiva(mov);
+  if (quando < conferencias[0].dataMs) return { historico: true };
   var conf = null;
   for (var i = 0; i < conferencias.length; i++) {
     var c = conferencias[i];
-    if (c.dataMs >= mov.dataMs && (c.meios || []).indexOf(mov.meio) >= 0) { conf = c; break; }
+    if (c.dataMs >= quando && (c.meios || []).indexOf(mov.meio) >= 0) { conf = c; break; }
   }
   if (!conf) return {};
   var idNe = 'cf:' + conf.dataMs + ':ne:' + mov.meio;
@@ -424,10 +436,10 @@ function classificar(mov, escolha, ajustes) {
  */
 function acharCompraDoEstorno(estorno, movs) {
   var cands = movs.filter(function (x) {
-    // Numa parcelada, só a 1ª parcela representa a compra; a data dela é a do vencimento, então pode estar depois.
-    var noPrazo = x.parcela
-      ? x.parcela.indexOf('1/') === 0 && x.dataMs - estorno.dataMs <= 45 * DIA_MS && estorno.dataMs - x.dataMs <= DIAS_ESTORNO * DIA_MS
-      : x.dataMs <= estorno.dataMs && estorno.dataMs - x.dataMs <= DIAS_ESTORNO * DIA_MS;
+    // Numa parcelada, só a 1ª parcela representa a compra, pela data da compra.
+    var quando = dataEfetiva(x);
+    var noPrazo = (!x.parcela || x.parcela.indexOf('1/') === 0) && quando <= estorno.dataMs &&
+      estorno.dataMs - quando <= DIAS_ESTORNO * DIA_MS;
     return x.meio === estorno.meio && x.tipo === TIPO.SAIDA && x.situacao === SITUACAO.OK && noPrazo &&
       !movs.some(function (e) { return e.tipo === TIPO.ENTRADA && e.ligadoA === x.id; }) &&
       (x.parcela ? totalDaCompra(x, movs) === estorno.valor : -x.valor === estorno.valor);
@@ -455,6 +467,6 @@ if (typeof module !== 'undefined') {
     inicioDoMes: inicioDoMes, mesFinanceiro: mesFinanceiro, diasDeSalario: diasDeSalario,
     contaNoSaldo: contaNoSaldo, saldosPorMeio: saldosPorMeio, fecharConferencia: fecharConferencia,
     encaixarAtrasado: encaixarAtrasado, precisaClassificar: precisaClassificar, classificar: classificar,
-    acharCompraDoEstorno: acharCompraDoEstorno, totalDaCompra: totalDaCompra
+    acharCompraDoEstorno: acharCompraDoEstorno, totalDaCompra: totalDaCompra, dataEfetiva: dataEfetiva, dataCurta: dataCurta, DIAS_ESTORNO: DIAS_ESTORNO
   };
 }

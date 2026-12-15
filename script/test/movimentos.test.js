@@ -96,7 +96,8 @@ test('parcelada: uma linha por parcela, na data do vencimento de cada fatura', (
   assert.deepStrictEqual(r.movimentos.map((x) => x.valor), [-3333, -3333, -3334]);
   // Fechamento 25, vencimento 5: compra de 10/01 fecha em 25/01 e vence em 05/02.
   assert.deepStrictEqual(r.movimentos.map((x) => dia(x.dataMs)), ['2027-02-05', '2027-03-05', '2027-04-05']);
-  assert.deepStrictEqual(r.movimentos.map((x) => x.parcela), ['1/3', '2/3', '3/3']);
+  assert.deepStrictEqual(r.movimentos.map((x) => x.parcela), ['1/3 de 10/01/2027', '2/3 de 10/01/2027', '3/3 de 10/01/2027']);
+  assert.strictEqual(dia(M.dataEfetiva(r.movimentos[2])), '2027-01-10');
 });
 
 test('parcela depois do fechamento cai na fatura seguinte; "10x de R$" usa o valor da parcela', () => {
@@ -242,4 +243,12 @@ test('estorno acha a compra do mesmo cartão e valor; numa parcelada, pelo total
   assert.strictEqual(M.acharCompraDoEstorno(est2, parc.slice(0, 1).concat(parc.slice(1))).id, parc[0].id);
   // Compra já estornada não casa de novo.
   assert.strictEqual(M.acharCompraDoEstorno(est, [compra, Object.assign({}, est, { ligadoA: 'k1' })]), null);
+});
+
+test('limite usado já inclui parcelas futuras: saldo do cartão numa data conta a parcela pela data da compra', () => {
+  const parc = M.lerAviso(aviso('Compra aprovada', 'Compra de R$ 300,00 em 3x aprovada no cartão final #a1b2, em LOJA.', '2027-01-10T14:30:00-03:00'), ajustes()).movimentos;
+  const s = M.saldosPorMeio(parc, ms('2027-01-17T10:00:00-03:00'));
+  assert.strictEqual(s['Cartão Principal'], -30000);
+  const c = [{ dataMs: ms('2027-01-17T10:00:00-03:00'), meios: ['Cartão Principal'] }];
+  assert.deepStrictEqual(M.encaixarAtrasado(parc[2], c, []), { historico: true });
 });

@@ -4,6 +4,19 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Corrigido (revisão do projeto, script 0.5.1)
+- Um aviso que virou e-mail não fica mais fora da planilha quando a gravação logo depois do e-mail falha: a entrada da
+  fila é gravada junto com os IDs no caminho de erro (e a conta de avisos fora da fila também).
+- A planilha acha o cartão em todas as formas que a máscara deixa o apelido ("cartão #a3f9", "terminado em #a3f9",
+  "terminação #a3f9", "final: #a3f9"), e não só em "final #a3f9". Antes, essas compras e estornos caíam na conta.
+- O alerta de entrada no Limite da Conta que o Gmail recusar é tentado de novo na passada seguinte, em vez de se perder.
+- Extrato OFX: duas linhas com o mesmo identificador (FITID) no mesmo arquivo entram as duas; antes a segunda era
+  tomada por repetida. O que já foi importado continua sem repetir.
+- Resumo diário: com o script ocupado às 23h, ele não se perde; o gatilho de hora em hora cria o resumo antes da
+  meia-noite.
+- Planilha: se o Isaac mexe em Movimentos ou na Conferência enquanto a passada roda, ela não grava (para não apagar o
+  que foi digitado) e a passada seguinte lê tudo de novo.
+
 ### Adicionado (G1 e G2, documentação)
 - `docs/registro-claude.md`: como o Claude registra os lançamentos a partir dos e-mails (ler antes os alertas e o último
   resumo, `id` como chave de idempotência, buracos na sequência junto com `pendentes_no_celular` e os contadores, ordem e
@@ -42,6 +55,13 @@ Script 0.5.0: a planilha. O app não muda (continua 0.4.2) e o contrato do envio
   `criarPlanilhaTeste` (autoriza) antes de publicar a versão nova do app da Web.
 - O Painel é calculado pelo script, não por fórmulas: as regras (mês do salário, parcelas, reembolsos, situações)
   ficam num lugar só e não dependem da localidade da planilha.
+
+## [0.4.3] - 2026-12-15
+
+### Corrigido (revisão do projeto)
+- Máscara no celular: o final do cartão seguido de "_" ou de letra com acento ("final 1234_", "final 1234é") agora é
+  escondido antes de gravar, como o script já fazia. Os casos entraram em `exemplos/mascara.tsv`.
+- A anotação do autoteste no arquivo saiu da thread principal: vai para a mesma fila de gravação dos avisos.
 
 ## [0.4.2] - 2026-12-15
 

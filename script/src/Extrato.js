@@ -106,12 +106,15 @@ function casarExtrato(transacoes, movs, ajustes) {
     if (partes[2]) chaves[partes[2]] = true;
     usados[x.id] = true;
   });
-  var vezes = {};
+  var vezes = {}, vezesFitid = {};
   transacoes.forEach(function (tr) {
     // Duas compras iguais no mesmo dia são duas linhas: a chave leva o número da vez dentro do arquivo.
     var ch = chaveExtrato(tr);
     vezes[ch] = (vezes[ch] || 0) + 1;
-    var hf = tr.fitid ? hashCurto('f' + tr.fitid) : '';
+    // O mesmo FITID em mais de uma linha do arquivo (há bancos que repetem): da segunda em diante leva o número da vez,
+    // para não ser tomado pela primeira. A primeira guarda o hash de antes, e o que já foi importado continua igual.
+    var vf = tr.fitid ? (vezesFitid[tr.fitid] = (vezesFitid[tr.fitid] || 0) + 1) : 0;
+    var hf = tr.fitid ? hashCurto('f' + tr.fitid + (vf > 1 ? '#' + vf : '')) : '';
     var hc = hashCurto('c' + ch + '#' + vezes[ch]);
     if ((hf && fitids[hf]) || chaves[hc]) { res.jaExistiam++; return; }
     if (hf) fitids[hf] = true;

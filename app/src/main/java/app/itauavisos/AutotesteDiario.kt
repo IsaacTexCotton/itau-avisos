@@ -58,11 +58,16 @@ object AutotesteDiario {
     /**
      * Chamado pela leitura para cada notificação. Devolve true se era a notificação de teste do app
      * (vista ou de um teste antigo); nesse caso ela sai da barra e não é tratada como aviso.
+     * [gravar] recebe a anotação no arquivo (com fsync): a leitura a manda para a sua thread de gravação, fora da
+     * thread principal. A marca é lida na hora, antes de o Android reaproveitar os extras.
      */
-    fun visto(ctx: Context, pacote: String?, tag: String?, extras: Bundle?, agoraMs: Long = System.currentTimeMillis()): Boolean {
+    fun visto(
+        ctx: Context, pacote: String?, tag: String?, extras: Bundle?, agoraMs: Long = System.currentTimeMillis(),
+        gravar: (() -> Unit) -> Unit = { it() },
+    ): Boolean {
         if (pacote != ctx.packageName || tag != TAG) return false
         val marca = extras?.getLong(EXTRA_MARCA, 0L) ?: 0L
-        Caderno.guarda(ctx).mudar { it.anotarAutotesteVisto(marca, agoraMs) }
+        gravar { Caderno.guarda(ctx).mudar { it.anotarAutotesteVisto(marca, agoraMs) } }
         gerente(ctx).cancel(TAG, ID_NOTIFICACAO)
         return true
     }

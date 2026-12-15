@@ -112,7 +112,8 @@ function meioDoCartao(apelido, ajustes) {
   return { meio: PREFIXO_CARTAO + (c ? c.nome : apelido), cartao: c, novo: !c };
 }
 
-var RE_APELIDO = /final\s+(#[0-9a-f]{4}|\*{4})/i;
+// As mesmas palavras da máscara do final do cartão (RE_FINAL_CARTAO em Regras.js): todas deixam "#xxxx" ou "****".
+var RE_APELIDO = /\b(?:final|terminad[oa] em|termina[çc][ãa]o|cart[ãa]o)\s*:?\s*(#[0-9a-f]{4}|\*{4})/i;
 
 /* ---------- De aviso a movimento (tarefa 2) ---------- */
 

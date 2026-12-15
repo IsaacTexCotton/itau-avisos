@@ -6,9 +6,11 @@ import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Bundle
 import android.provider.Settings
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
+import app.itauavisos.core.Autoteste
 import app.itauavisos.core.FormatoNotificacao
 import app.itauavisos.core.NotificacaoLida
 import app.itauavisos.core.Vigia.Acao
@@ -192,6 +194,17 @@ class ProtecaoTest {
         assertEquals((1..50).map { "Compra numero $it de R$ 10,00" }, fila.map { it.aviso.texto })
         assertEquals("gravador-avisos", ouvinte.threadDaUltimaGravacao)
         assertEquals(50, Caderno.ler(app).formatos.single().vezes)
+    }
+
+    @Test fun `notificacao de autoteste vista pela leitura e anotada fora da thread principal`() {
+        val ouvinte = Robolectric.buildService(OuvinteItau::class.java).create().get()
+        Caderno.guarda(app).mudar { it.iniciarAutoteste(1_000) }
+        val extras = Bundle().apply { putLong(AutotesteDiario.EXTRA_MARCA, 1_000L) }
+        assertFalse(ouvinte.verAutoteste("com.itau", AutotesteDiario.TAG, extras))
+        assertTrue(ouvinte.verAutoteste(app.packageName, AutotesteDiario.TAG, extras))
+        ouvinte.aguardarGravacoes()
+        assertEquals(Autoteste.Resultado.PASSOU, Caderno.ler(app).autoteste.ultimoResultado)
+        assertEquals("gravador-avisos", ouvinte.threadDaUltimaGravacao)
     }
 
     @Test fun `aviso de seguranca conta uma vez ao chegar e nao de novo na releitura da barra`() {

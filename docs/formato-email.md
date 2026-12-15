@@ -38,7 +38,8 @@ Eles não mudam o e-mail do aviso acima, que continua no formato 1.
 
 ## `[ITAU-RESUMO]` (script 0.3.0 em diante)
 
-Um por dia, às 23h, só no marcador "Itaú/Avisos" (não vai para a caixa de entrada).
+Um por dia, às 23h, só no marcador "Itaú/Avisos" (não vai para a caixa de entrada). Se o script estiver ocupado às
+23h, o resumo sai na mesma noite, antes da meia-noite (script 0.5.1).
 Assunto: `[ITAU-RESUMO] 10/12/2026`.
 
 ```
@@ -61,7 +62,7 @@ retidos: 0
 repetidos_ignorados: 0
 versao_app: 0.4.0
 versao_sistema: OS1.0.11.0.UNQMIXM
-versao_script: 0.5.0
+versao_script: 0.5.1
 
 Tudo certo.
 ```

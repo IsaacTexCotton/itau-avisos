@@ -1,0 +1,799 @@
+/**
+ * Planilha (script 0.5.0): o que uma passada do gatilho "processar" faz com as abas.
+ * passadaPura recebe os valores lidos das abas e devolve o que gravar; não fala com o Google, então é
+ * testada no computador. A leitura e a gravação (serviço avançado Sheets) ficam em Codigo.js.
+ *
+ * Regras de gravação: tudo em modo RAW (texto nunca vira fórmula); datas como número de série;
+ * colunas achadas pelo nome no cabeçalho; colunas que o script não conhece são preservadas.
+ */
+if (typeof module !== 'undefined') {
+  Object.assign(globalThis, require('./Regras.js'));
+  Object.assign(globalThis, require('./Movimentos.js'));
+  Object.assign(globalThis, require('./Extrato.js'));
+}
+
+var ABA = { PAINEL: 'Painel', MOV: 'Movimentos', CONF: 'Conferência', IMP: 'Importar', AJ: 'Ajustes' };
+
+var COLUNAS_MOV = [
+  ['ID', 'id'], ['Data', 'dataMs'], ['Mês', 'mes'], ['Tipo', 'tipo'], ['Meio', 'meio'], ['Valor', 'valor'],
+  ['Categoria', 'categoria'], ['Reembolso de', 'reembolsoDe'], ['Quem', 'quem'], ['Motivo', 'motivo'],
+  ['Descrição', 'descricao'], ['Fonte', 'fonte'], ['Situação', 'situacao'], ['Parcela', 'parcela'],
+  ['Ligado a', 'ligadoA'], ['ID extrato', 'idExtrato']
+];
+var COLUNAS_LISTA = ['ID', 'Data', 'Valor', 'Quem', 'Descrição', 'Categoria', 'Reembolso de', 'Motivo'];
+var LISTA_MAX = 30;
+var ITEM_CONTA = 'Conta corrente';
+var SUFIXO_LIMITE = ' (limite usado)';
+var TEXTO_CONCLUIR = 'Concluir conferência';
+var DIAS_CONFERENCIA_ATRASADA = 8;
+var CONFERENCIAS_GUARDADAS = 40;
+
+var AJ_COLUNAS = {
+  saida: 'Categorias de saída', entrada: 'Categorias de entrada', nomes: 'Meus nomes', cofrinhos: 'Cofrinhos',
+  cartao: 'Cartão', apelidos: 'Apelidos', fechamento: 'Fechamento', vencimento: 'Vencimento',
+  ajuste: 'Ajuste', valorAjuste: 'Valor', sistema: 'Sistema'
+};
+var AJ_SALARIO = 'Dia do salário';
+var AJ_DIAS_SEM_JUROS = 'Dias sem juros por mês';
+var AJ_RENDIMENTO = 'Rendimento máximo por semana (%)';
+var SISTEMA_LINHAS = ['Ponto de partida', 'Última conferência', 'No limite desde', 'Dias no limite neste mês', 'Atualizado em'];
+
+/* ---------- Conversões ---------- */
+
+/** ms para número de série do Sheets, na hora de Brasília. */
+function serialDeMs(ms) { return (ms + OFFSET_BRASIL_MIN * 60000) / DIA_MS + 25569; }
+
+/** Número de série (hora de Brasília) para ms. Aceita também "dd/mm/aaaa" digitado como texto. */
+function msDeSerial(v) {
+  if (typeof v === 'number' && isFinite(v)) return Math.round(((v - 25569) * DIA_MS - OFFSET_BRASIL_MIN * 60000) / 1000) * 1000;
+  var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(v || '').trim());
+  return m ? meioDiaBrasil(Number(m[3]), Number(m[2]), Number(m[1])) : 0;
+}
+
+/** Valor da célula (reais) para centavos. */
+function centavosDe(v) {
+  if (typeof v === 'number' && isFinite(v)) return Math.round(v * 100);
+  var p = primeiroValor('R$ ' + String(v || '').replace(/^\s*-?\s*R\$\s*/, ''));
+  if (!p) return 0;
+  return /^\s*-/.test(String(v)) ? -p.centavos : p.centavos;
+}
+
+function reaisDe(c) { return Math.round(c) / 100; }
+
+function texto(v) { return v === null || v === undefined ? '' : String(v).trim(); }
+
+/** Letra da coluna (1 = A). */
+function letraColuna(n) {
+  var s = '';
+  while (n > 0) { var r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); }
+  return s;
+}
+
+function faixa(aba, col1, lin1, col2, lin2) {
+  return "'" + aba + "'!" + letraColuna(col1) + lin1 + ':' + letraColuna(col2) + lin2;
+}
+
+/** Mapa nome do cabeçalho → índice (0 = coluna A). */
+function mapaCabecalho(linha) {
+  var m = {};
+  (linha || []).forEach(function (v, i) { var t = texto(v); if (t && !(t in m)) m[t] = i; });
+  return m;
+}
+
+function dataHoraCurta(ms) {
+  var p = partesBrasil(ms);
+  var d = new Date(ms + OFFSET_BRASIL_MIN * 60000);
+  return dois(p.d) + '/' + dois(p.m) + ' ' + dois(d.getUTCHours()) + ':' + dois(d.getUTCMinutes());
+}
+
+function reaisTexto(c) {
+  var s = Math.abs(c), i = String(Math.floor(s / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return (c < 0 ? '-' : '') + 'R$ ' + i + ',' + dois(s % 100);
+}
+
+/* ---------- Planilha nova ---------- */
+
+var LINHA_CAB_LISTA = 2;
+var LINHA_CONCLUIR = LINHA_CAB_LISTA + LISTA_MAX + 4;
+
+/** Valores iniciais de cada aba (criarPlanilha grava em RAW e depois aplica formatos e listas). */
+function valoresIniciais() {
+  var conf = [['A classificar: 0'], COLUNAS_LISTA.slice()];
+  while (conf.length < LINHA_CONCLUIR - 2) conf.push([]);
+  conf.push(['Saldos da semana', 'Digite os saldos do app do Itaú e marque a caixa abaixo.']);
+  conf.push([TEXTO_CONCLUIR, false]);
+  conf.push(['']);
+  conf.push(['Item', 'Saldo']);
+  conf.push([ITEM_CONTA, '']);
+  var aj = [[AJ_COLUNAS.saida, AJ_COLUNAS.entrada, AJ_COLUNAS.nomes, AJ_COLUNAS.cofrinhos, '', AJ_COLUNAS.cartao,
+    AJ_COLUNAS.apelidos, AJ_COLUNAS.fechamento, AJ_COLUNAS.vencimento, '', AJ_COLUNAS.ajuste, AJ_COLUNAS.valorAjuste, '',
+    AJ_COLUNAS.sistema, 'Valor (sistema)']];
+  var chaves = [[AJ_SALARIO, ''], [AJ_DIAS_SEM_JUROS, ''], [AJ_RENDIMENTO, 0.5]];
+  var n = Math.max(CATEGORIAS_SAIDA_PADRAO.length, CATEGORIAS_ENTRADA_PADRAO.length, SISTEMA_LINHAS.length);
+  for (var i = 0; i < n; i++) {
+    aj.push([CATEGORIAS_SAIDA_PADRAO[i] || '', CATEGORIAS_ENTRADA_PADRAO[i] || '', '', '', '', '', '', '', '', '',
+      chaves[i] ? chaves[i][0] : '', chaves[i] ? chaves[i][1] : '', '', SISTEMA_LINHAS[i] || '', '']);
+  }
+  var abas = {};
+  abas[ABA.PAINEL] = [['Avisos Itaú', 'Ainda não atualizado']];
+  abas[ABA.MOV] = [COLUNAS_MOV.map(function (c) { return c[0]; })];
+  abas[ABA.CONF] = conf;
+  abas[ABA.IMP] = [['Cole o extrato OFX a partir da célula A2. O script lê, importa e limpa esta aba.']];
+  abas[ABA.AJ] = aj;
+  return abas;
+}
+
+/* ---------- Leitura das abas ---------- */
+
+/** Linhas de Movimentos para movimentos. Devolve { movs, mapa, faltando, largura }. */
+function lerMovimentos(valores) {
+  var cab = (valores && valores[0]) || [];
+  var mapa = mapaCabecalho(cab);
+  var faltando = COLUNAS_MOV.filter(function (c) { return !(c[0] in mapa); }).map(function (c) { return c[0]; });
+  var movs = [];
+  if (faltando.length) return { movs: movs, mapa: mapa, faltando: faltando, largura: cab.length };
+  for (var r = 1; r < valores.length; r++) {
+    var row = valores[r] || [];
+    var id = texto(row[mapa.ID]);
+    if (!id) continue;
+    var x = movimento({});
+    COLUNAS_MOV.forEach(function (c) {
+      var v = row[mapa[c[0]]];
+      if (c[1] === 'dataMs') x.dataMs = msDeSerial(v);
+      else if (c[1] === 'valor') x.valor = centavosDe(v);
+      else x[c[1]] = texto(v);
+    });
+    x._linha = r + 1;
+    x._row = row;
+    movs.push(x);
+  }
+  return { movs: movs, mapa: mapa, faltando: [], largura: cab.length };
+}
+
+/** Linha da planilha para um movimento, mantendo o que houver nas colunas que o script não conhece. */
+function linhaDeMovimento(x, mapa, largura) {
+  var row = [];
+  for (var i = 0; i < largura; i++) row.push(x._row && x._row[i] !== undefined ? x._row[i] : '');
+  COLUNAS_MOV.forEach(function (c) {
+    var v = x[c[1]];
+    if (c[1] === 'dataMs') v = x.dataMs ? serialDeMs(x.dataMs) : '';
+    else if (c[1] === 'valor') v = reaisDe(x.valor);
+    row[mapa[c[0]]] = v === undefined || v === null ? '' : v;
+  });
+  return row;
+}
+
+/** Ajustes: listas, cartões e valores. */
+function lerAjustes(valores) {
+  var cab = mapaCabecalho(valores && valores[0]);
+  function coluna(nome) {
+    if (!(nome in cab)) return [];
+    var lista = [];
+    for (var r = 1; r < valores.length; r++) {
+      var t = texto((valores[r] || [])[cab[nome]]);
+      if (t && lista.indexOf(t) < 0) lista.push(t);
+    }
+    return lista;
+  }
+  function celula(r, nome) { return nome in cab ? (valores[r] || [])[cab[nome]] : ''; }
+  var a = {
+    categoriasSaida: coluna(AJ_COLUNAS.saida), categoriasEntrada: coluna(AJ_COLUNAS.entrada),
+    meusNomes: coluna(AJ_COLUNAS.nomes), cofrinhos: coluna(AJ_COLUNAS.cofrinhos), cartoes: [],
+    diaSalario: 0, diasSemJuros: 0, tetoPermilSemana: 5, linhasCartao: 0
+  };
+  if (!a.categoriasSaida.length) a.categoriasSaida = CATEGORIAS_SAIDA_PADRAO.slice();
+  if (!a.categoriasEntrada.length) a.categoriasEntrada = CATEGORIAS_ENTRADA_PADRAO.slice();
+  [CAT_REEMBOLSO, CAT_RENDIMENTO, CAT_SALARIO].forEach(function (c) { if (a.categoriasEntrada.indexOf(c) < 0) a.categoriasEntrada.push(c); });
+  for (var r = 1; r < (valores || []).length; r++) {
+    var nome = texto(celula(r, AJ_COLUNAS.cartao));
+    if (nome) {
+      a.linhasCartao = r;
+      a.cartoes.push({
+        nome: nome,
+        apelidos: texto(celula(r, AJ_COLUNAS.apelidos)).split(/[,;\s]+/).map(function (s) { return s.toLowerCase(); }).filter(Boolean),
+        fechamento: Number(celula(r, AJ_COLUNAS.fechamento)) || 0,
+        vencimento: Number(celula(r, AJ_COLUNAS.vencimento)) || 0
+      });
+    }
+    var chave = texto(celula(r, AJ_COLUNAS.ajuste));
+    var v = celula(r, AJ_COLUNAS.valorAjuste);
+    if (chave === AJ_SALARIO) a.diaSalario = Number(v) || 0;
+    if (chave === AJ_DIAS_SEM_JUROS) a.diasSemJuros = Number(v) || 0;
+    if (chave === AJ_RENDIMENTO && texto(v) !== '') {
+      var pct = typeof v === 'number' ? v : Number(texto(v).replace(',', '.').replace('%', ''));
+      // O Sheets pode guardar "0,5%" como 0,005.
+      if (isFinite(pct)) a.tetoPermilSemana = Math.round((pct < 0.05 && pct > 0 && typeof v === 'number' ? pct * 100 : pct) * 10);
+    }
+  }
+  a._cab = cab;
+  return a;
+}
+
+/** Todas as categorias que a lista A classificar oferece. */
+function opcoesDeCategoria(aj) {
+  return aj.categoriasSaida.concat(aj.categoriasEntrada.filter(function (c) { return aj.categoriasSaida.indexOf(c) < 0; }))
+    .concat([CAT_PASSAGEM, CAT_IGNORAR]);
+}
+
+/** Conferência: a lista A classificar e o bloco de saldos, achados pelo cabeçalho. */
+function lerConferencia(valores) {
+  var v = valores || [];
+  var c = { lista: [], linhaCab: 0, mapa: null, linhaConcluir: 0, concluir: false, linhaItens: 0, itens: [] };
+  for (var r = 0; r < v.length; r++) {
+    var a = texto((v[r] || [])[0]);
+    if (!c.linhaCab && a === 'ID' && (v[r] || []).map(texto).indexOf('Categoria') >= 0) { c.linhaCab = r + 1; c.mapa = mapaCabecalho(v[r]); }
+    if (!c.linhaConcluir && a === TEXTO_CONCLUIR) { c.linhaConcluir = r + 1; c.concluir = (v[r] || [])[1] === true; }
+    if (!c.linhaItens && a === 'Item' && texto((v[r] || [])[1]) === 'Saldo') c.linhaItens = r + 1;
+  }
+  if (c.linhaCab) {
+    var m = c.mapa;
+    for (var i = 0; i < LISTA_MAX; i++) {
+      var row = v[c.linhaCab + i] || [];
+      var id = texto(row[m.ID]);
+      if (!id) continue;
+      c.lista.push({
+        id: id, categoria: texto(row[m.Categoria]), reembolsoDe: 'Reembolso de' in m ? texto(row[m['Reembolso de']]) : '',
+        motivo: 'Motivo' in m ? texto(row[m.Motivo]) : ''
+      });
+    }
+  }
+  if (c.linhaItens) {
+    for (var k = c.linhaItens; k < v.length; k++) {
+      var nome = texto((v[k] || [])[0]);
+      if (!nome) break;
+      var bruto = (v[k] || [])[1];
+      c.itens.push({ nome: nome, valor: texto(bruto) === '' ? null : centavosDe(bruto) });
+    }
+  }
+  return c;
+}
+
+/** Texto colado na aba Importar (da linha 2 para baixo, coluna A). */
+function textoImportar(valores) {
+  var linhas = [];
+  for (var r = 1; r < (valores || []).length; r++) linhas.push(texto((valores[r] || [])[0]));
+  while (linhas.length && !linhas[linhas.length - 1]) linhas.pop();
+  return linhas.join('\n');
+}
+
+/* ---------- Estado guardado nas Propriedades ---------- */
+
+function estadoNovo() {
+  return {
+    ponto: 0, conferencias: [], limiteDesde: 0, periodosLimite: [], cartoes: {}, assinaturas: {},
+    confAssinatura: '', importarAssinatura: '', listaAssinatura: '', painelAssinatura: '', opcoesAssinatura: '',
+    ultimaGravacao: 0
+  };
+}
+
+/** Assinatura curta de qualquer valor, para comparar passadas. */
+function assinatura(v) { return hashCurto(JSON.stringify(v)); }
+
+/* ---------- Limite da conta ---------- */
+
+/** Dias do mês do calendário de agora em que a conta esteve no limite. */
+function diasNoLimite(periodos, agora) {
+  var mes = textoDia(partesBrasil(agora)).substr(0, 7);
+  var dias = {};
+  (periodos || []).forEach(function (q) {
+    var ate = q.ate || agora;
+    for (var t = q.de; ; t += DIA_MS) {
+      var d = textoDia(partesBrasil(Math.min(t, ate)));
+      if (d.substr(0, 7) === mes) dias[d] = true;
+      if (t >= ate) break;
+    }
+  });
+  return Object.keys(dias).length;
+}
+
+function entrarNoLimite(estado, ms) {
+  if (estado.limiteDesde) return false;
+  estado.limiteDesde = ms;
+  estado.periodosLimite.push({ de: ms, ate: 0 });
+  return true;
+}
+
+function sairDoLimite(estado, ms) {
+  if (!estado.limiteDesde) return;
+  estado.limiteDesde = 0;
+  estado.periodosLimite.forEach(function (q) { if (!q.ate) q.ate = ms; });
+}
+
+/** Guarda só os períodos deste mês e do anterior. */
+function podarPeriodos(estado, agora) {
+  var corte = agora - 62 * DIA_MS;
+  estado.periodosLimite = estado.periodosLimite.filter(function (q) { return !q.ate || q.ate >= corte; });
+}
+
+/* ---------- A passada ---------- */
+
+/**
+ * Uma passada. dados: valores das abas { mov, conf, imp, aj } (linha 0 = linha 1 da planilha).
+ * fila: entradas { i, h, t, x } (ID, hora do Itaú, título e texto já mascarados).
+ * Devolve { ok, erro, faltando, estado, gravar: [{ range, values }], limpar: [range], opcoes, processados,
+ *           alertas: [{ tipo, ... }], resumo }.
+ */
+function passadaPura(dados, estadoAntigo, fila, agora) {
+  var estado = JSON.parse(JSON.stringify(estadoAntigo || estadoNovo()));
+  Object.keys(estadoNovo()).forEach(function (k) { if (!(k in estado)) estado[k] = estadoNovo()[k]; });
+  var lidos = lerMovimentos(dados.mov);
+  if (lidos.faltando.length) return { ok: false, erro: 'coluna', faltando: lidos.faltando, estado: estadoAntigo };
+  var conf = lerConferencia(dados.conf);
+  if (!conf.linhaCab || !conf.linhaConcluir || !conf.linhaItens) {
+    return { ok: false, erro: 'coluna', faltando: ['Conferência (cabeçalhos)'], estado: estadoAntigo };
+  }
+  var aj = lerAjustes(dados.aj || []);
+  var movs = lidos.movs;
+  var porId = {};
+  movs.forEach(function (x) { porId[x.id] = x; });
+  var mudou = {};
+  var novas = [];
+  var alertas = [];
+  var resumo = { avisos: 0, classificados: 0, importados: '', conferencia: '' };
+  var gravar = [], limpar = [];
+  var ajustesNovos = [];
+
+  function todos() { return movs.concat(novas); }
+  function marcar(x) { if (x._linha) mudou[x.id] = x; }
+  function adicionar(x) {
+    if (porId[x.id]) return;
+    // Linhas da própria conferência (saldo inicial, passagens, diferenças) já são o saldo conferido.
+    var enc = x.fonte === FONTE.CONFERENCIA ? {} : encaixarAtrasado(x, estado.conferencias, todos());
+    if (enc.historico) x.situacao = SITUACAO.HISTORICO;
+    if (enc.ajustar) {
+      var ne = porId[enc.ajustar.id];
+      ne.valor = enc.ajustar.valor;
+      if (ne.valor === 0) ne.situacao = SITUACAO.CANCELADA;
+      marcar(ne);
+    }
+    porId[x.id] = x;
+    novas.push(x);
+    if (enc.criar) adicionar(enc.criar);
+  }
+
+  // 1. Cartões renomeados em Ajustes: o meio antigo passa a ter o nome novo.
+  var mapaCartoes = {};
+  aj.cartoes.forEach(function (c) { c.apelidos.forEach(function (ap) { mapaCartoes[ap] = c.nome; }); });
+  Object.keys(estado.cartoes).forEach(function (ap) {
+    var antes = estado.cartoes[ap], agoraNome = mapaCartoes[ap];
+    if (!agoraNome || agoraNome === antes) return;
+    var de = PREFIXO_CARTAO + antes, para = PREFIXO_CARTAO + agoraNome;
+    movs.forEach(function (x) {
+      if (x.meio === de) { x.meio = para; marcar(x); }
+      if (x.quem === de) { x.quem = para; marcar(x); }
+    });
+    estado.conferencias.forEach(function (c) { c.meios = c.meios.map(function (m) { return m === de ? para : m; }); });
+  });
+  estado.cartoes = mapaCartoes;
+
+  // 2. Fila de avisos.
+  var processados = [];
+  (fila || []).forEach(function (e) {
+    processados.push(e.i);
+    if (porId[chaveCurta(e.i)]) return;
+    var r = lerAviso({ id: e.i, hora_itau: e.h, titulo: e.t, texto: e.x }, aj);
+    if (r.limite && entrarNoLimite(estado, Date.parse(e.h))) alertas.push({ tipo: 'limite', desde: horaBrasilIso(e.h) });
+    if (r.apelidoNovo && !mapaCartoes[r.apelidoNovo]) {
+      mapaCartoes[r.apelidoNovo] = r.apelidoNovo;
+      aj.cartoes.push({ nome: r.apelidoNovo, apelidos: [r.apelidoNovo], fechamento: 0, vencimento: 0 });
+      ajustesNovos.push(r.apelidoNovo);
+    }
+    var lista = r.movimentos;
+    if (r.estorno && lista[0]) {
+      var est = lista[0];
+      var compra = acharCompraDoEstorno(est, todos());
+      if (compra) {
+        est.ligadoA = compra.id;
+        est.categoria = compra.categoria;
+        if (compra.parcela) {
+          // Parcelas que ainda não venceram somem; o estorno devolve só o que já foi cobrado.
+          var base = String(compra.id).split(':')[0], canceladas = 0;
+          todos().forEach(function (x) {
+            if (String(x.id).split(':')[0] === base && x.parcela && x.situacao === SITUACAO.OK && x.dataMs > est.dataMs) {
+              x.situacao = SITUACAO.CANCELADA;
+              canceladas += -x.valor;
+              marcar(x);
+            }
+          });
+          est.valor -= canceladas;
+        }
+      }
+    }
+    lista.forEach(function (x) { if (x.valor !== 0) adicionar(x); });
+    if (lista.length) resumo.avisos++;
+  });
+
+  // 3. Extrato colado em Importar: lido depois de duas passadas iguais (o Sheets termina de colar).
+  var colado = textoImportar(dados.imp);
+  if (colado) {
+    var asImp = assinatura(colado);
+    if (estado.importarAssinatura === asImp) {
+      var ofx = lerOfx(colado);
+      if (!ofx.ok) {
+        resumo.importados = 'Não importado: ' + ofx.erro;
+      } else {
+        var cas = casarExtrato(ofx.transacoes, todos(), aj);
+        cas.ligar.forEach(function (l) { var x = porId[l.id]; x.idExtrato = l.idExtrato; marcar(x); });
+        var antes = novas.length;
+        cas.novas.forEach(function (x) {
+          if (estado.ponto && dataEfetiva(x) < estado.ponto) x.situacao = x.situacao === SITUACAO.OK ? SITUACAO.HISTORICO : x.situacao;
+          adicionar(x);
+        });
+        resumo.importados = dataHoraCurta(agora) + ': ' + (novas.length - antes) + ' linhas novas, ' + cas.ligar.length +
+          ' ligadas a avisos, ' + cas.jaExistiam + ' já existiam, ' + cas.repetidos + ' possíveis repetidos.';
+      }
+      estado.importarAssinatura = '';
+      gravar.push({ range: faixa(ABA.IMP, 1, 1, 1, 1), values: [[resumo.importados]] });
+      limpar.push("'" + ABA.IMP + "'!A2:A");
+    } else {
+      estado.importarAssinatura = asImp;
+    }
+  } else {
+    estado.importarAssinatura = '';
+  }
+
+  // 4. Classificações: da lista A classificar e das que o Isaac fez direto em Movimentos.
+  var escolhas = {};
+  conf.lista.forEach(function (l) { if (l.categoria) escolhas[l.id] = l; });
+  movs.forEach(function (x) {
+    if (escolhas[x.id] || !x.categoria) return;
+    var precisa = x.tipo === TIPO.DESCONHECIDO || x.tipo === TIPO.NAO_EXPLICADO || x.situacao === SITUACAO.REPETIDO ||
+      (x.categoria === CAT_PASSAGEM && x.tipo !== TIPO.PASSAGEM) ||
+      (x.categoria === CAT_IGNORAR && x.situacao === SITUACAO.OK);
+    if (precisa) escolhas[x.id] = { id: x.id, categoria: x.categoria, reembolsoDe: x.reembolsoDe, motivo: x.motivo };
+  });
+  var assinaturas = {};
+  Object.keys(escolhas).forEach(function (id) {
+    var e = escolhas[id], x = porId[id];
+    if (!x) return;
+    var as = assinatura([e.categoria, e.reembolsoDe, e.motivo]);
+    if (estado.assinaturas[id] !== as) { assinaturas[id] = as; return; }
+    var r = classificar(x, e, aj);
+    if (r.linha === x) { assinaturas[id] = as; return; } // categoria que não existe em Ajustes: espera
+    Object.assign(x, r.linha);
+    marcar(x);
+    if (r.extra) adicionar(r.extra);
+    resumo.classificados++;
+  });
+  estado.assinaturas = assinaturas;
+
+  // 5. Conferência: concluída quando a caixa está marcada e os saldos ficaram iguais em duas passadas.
+  var itensEsperados = itensDaConferencia(aj);
+  var valoresConf = {};
+  conf.itens.forEach(function (it) { valoresConf[it.nome] = it.valor; });
+  var resultadoConf = '';
+  var desmarcar = false, prefill = null;
+  if (conf.concluir) {
+    var asConf = assinatura(conf.itens);
+    if (estado.confAssinatura === asConf) {
+      var informado = { conta: valoresConf[ITEM_CONTA], cofrinhos: {}, cartoes: {} };
+      aj.cofrinhos.forEach(function (c) {
+        var v = valoresConf[PREFIXO_COFRINHO + c];
+        if (typeof v === 'number') informado.cofrinhos[c] = v;
+      });
+      aj.cartoes.forEach(function (c) {
+        var v = valoresConf[PREFIXO_CARTAO + c.nome + SUFIXO_LIMITE];
+        if (typeof v === 'number') informado.cartoes[c.nome] = v;
+      });
+      var anterior = estado.conferencias[estado.conferencias.length - 1];
+      var fc = fecharConferencia({
+        dataMs: agora, primeira: !estado.ponto, diasDesdeAnterior: anterior ? (agora - anterior.dataMs) / DIA_MS : 7,
+        informado: informado, calculado: saldosPorMeio(todos(), agora), tetoPermilSemana: aj.tetoPermilSemana
+      });
+      if (fc.erro) {
+        resultadoConf = 'Não concluída: ' + fc.erro;
+      } else {
+        if (!estado.ponto) {
+          // Ponto de partida: o que veio antes (avisos e extrato) vira histórico e não mexe mais nos saldos.
+          todos().forEach(function (x) {
+            if (x.situacao === SITUACAO.OK && dataEfetiva(x) <= agora) { x.situacao = SITUACAO.HISTORICO; marcar(x); }
+          });
+          estado.ponto = agora;
+        }
+        fc.movimentos.forEach(adicionar);
+        var meios = [MEIO_CONTA].concat(Object.keys(informado.cofrinhos).map(function (c) { return PREFIXO_COFRINHO + c; }))
+          .concat(Object.keys(informado.cartoes).map(function (c) { return PREFIXO_CARTAO + c; }));
+        estado.conferencias.push({ dataMs: agora, meios: meios });
+        if (estado.conferencias.length > CONFERENCIAS_GUARDADAS) estado.conferencias.splice(1, 1);
+        if (fc.sairDoLimite) sairDoLimite(estado, agora); else entrarNoLimite(estado, agora);
+        var ne = fc.movimentos.filter(function (x) { return x.tipo === TIPO.NAO_EXPLICADO; }).length;
+        resultadoConf = 'Conferida em ' + dataHoraCurta(agora) + '.' + (ne ? ' ' + ne + ' diferença(s) para explicar na lista.' : ' Tudo bateu.');
+        resumo.conferencia = resultadoConf;
+        prefill = { cofrinhos: informado.cofrinhos };
+      }
+      desmarcar = true;
+      estado.confAssinatura = '';
+    } else {
+      estado.confAssinatura = asConf;
+    }
+  } else {
+    estado.confAssinatura = '';
+  }
+
+  // 6. Mês financeiro de todas as linhas (muda quando um Salário é classificado).
+  var salarios = diasDeSalario(todos());
+  todos().forEach(function (x) {
+    var m = x.dataMs ? mesFinanceiro(x.dataMs, aj.diaSalario, salarios) : '';
+    if (x.mes !== m) { x.mes = m; marcar(x); }
+  });
+
+  // 7. Limite: sai quando o saldo calculado da conta volta a ficar positivo.
+  var saldos = saldosPorMeio(todos(), agora);
+  if (estado.limiteDesde && estado.ponto && (saldos[MEIO_CONTA] || 0) >= 0) sairDoLimite(estado, agora);
+  podarPeriodos(estado, agora);
+  var usados = diasNoLimite(estado.periodosLimite, agora);
+  if (aj.diasSemJuros > 0 && estado.limiteDesde && aj.diasSemJuros - usados <= 2) {
+    alertas.push({ tipo: 'dias_sem_juros', usados: usados, por_mes: aj.diasSemJuros });
+  }
+
+  // 8. O que gravar em Movimentos.
+  Object.keys(mudou).forEach(function (id) {
+    var x = mudou[id];
+    gravar.push({ range: faixa(ABA.MOV, 1, x._linha, lidos.largura, x._linha), values: [linhaDeMovimento(x, lidos.mapa, lidos.largura)] });
+  });
+  var proxima = Math.max(1, dados.mov.length) + 1;
+  var linhasNovas = novas.map(function (x) { return linhaDeMovimento(x, lidos.mapa, lidos.largura); });
+  if (linhasNovas.length) {
+    gravar.push({ range: faixa(ABA.MOV, 1, proxima, lidos.largura, proxima + linhasNovas.length - 1), values: linhasNovas });
+  }
+  var ultimaLinha = proxima + linhasNovas.length - 1;
+  var finais = todos();
+  // Mesma ordem de linhas que a planilha terá depois da gravação.
+  novas.forEach(function (x, i) { x._linha = proxima + i; });
+
+  // 9. Lista A classificar (só reescrita quando muda; mantém o que o Isaac já digitou).
+  var pendentes = finais.filter(precisaClassificar).sort(function (a, b) { return b.dataMs - a.dataMs; });
+  var digitado = {};
+  conf.lista.forEach(function (l) { digitado[l.id] = l; });
+  var m = conf.mapa, largLista = Math.max.apply(null, Object.keys(m).map(function (k) { return m[k]; })) + 1;
+  var linhasLista = [];
+  for (var i = 0; i < LISTA_MAX; i++) {
+    var row = []; for (var j = 0; j < largLista; j++) row.push('');
+    var x = pendentes[i];
+    if (x) {
+      var d = digitado[x.id] || {};
+      var put = function (nome, v) { if (nome in m) row[m[nome]] = v; };
+      put('ID', x.id); put('Data', dataHoraCurta(x.dataMs)); put('Valor', reaisDe(x.valor)); put('Quem', x.quem);
+      put('Descrição', (x.situacao === SITUACAO.REPETIDO ? '[possível repetido] ' : '') + (x.tipo === TIPO.NAO_EXPLICADO ? '[diferença da conferência] ' : '') + x.descricao);
+      put('Categoria', d.categoria || ''); put('Reembolso de', d.reembolsoDe || ''); put('Motivo', d.motivo || x.motivo || '');
+    }
+    linhasLista.push(row);
+  }
+  var nota = []; for (var k = 0; k < largLista; k++) nota.push('');
+  var somaPend = pendentes.reduce(function (s, x) { return s + Math.abs(x.valor); }, 0);
+  nota[0] = pendentes.length > LISTA_MAX ? 'Mais ' + (pendentes.length - LISTA_MAX) + ' itens aparecem quando estes forem classificados.' : '';
+  linhasLista.push(nota);
+  var asLista = assinatura(linhasLista);
+  if (asLista !== estado.listaAssinatura) {
+    gravar.push({ range: faixa(ABA.CONF, 1, conf.linhaCab + 1, largLista, conf.linhaCab + LISTA_MAX + 1), values: linhasLista });
+    estado.listaAssinatura = asLista;
+  }
+  if (conf.linhaCab > 1) {
+    gravar.push({ range: faixa(ABA.CONF, 1, conf.linhaCab - 1, 1, conf.linhaCab - 1), values: [['A classificar: ' + pendentes.length + (pendentes.length ? ' (' + reaisTexto(somaPend) + ')' : '')]] });
+  }
+
+  // 10. Bloco de saldos: itens conforme Ajustes; depois de concluir, desmarca e deixa a conta em branco.
+  var nomesAtuais = conf.itens.map(function (it) { return it.nome; });
+  var mesmaLista = JSON.stringify(nomesAtuais) === JSON.stringify(itensEsperados);
+  if (desmarcar) gravar.push({ range: faixa(ABA.CONF, 2, conf.linhaConcluir, 2, conf.linhaConcluir), values: [[false]] });
+  if (resultadoConf) gravar.push({ range: faixa(ABA.CONF, 1, conf.linhaConcluir + 1, 1, conf.linhaConcluir + 1), values: [[resultadoConf]] });
+  if (prefill || !mesmaLista) {
+    var bloco = itensEsperados.map(function (nome) {
+      var v;
+      if (prefill) v = nome.indexOf(PREFIXO_COFRINHO) === 0 && typeof prefill.cofrinhos[nome.substr(PREFIXO_COFRINHO.length)] === 'number'
+        ? reaisDe(prefill.cofrinhos[nome.substr(PREFIXO_COFRINHO.length)]) : '';
+      else v = typeof valoresConf[nome] === 'number' ? reaisDe(valoresConf[nome]) : '';
+      return [nome, v];
+    });
+    var total = Math.max(bloco.length, conf.itens.length);
+    while (bloco.length < total) bloco.push(['', '']);
+    if (total) gravar.push({ range: faixa(ABA.CONF, 1, conf.linhaItens + 1, 2, conf.linhaItens + total), values: bloco });
+  }
+
+  // 11. Ajustes: cartões novos e o bloco Sistema.
+  if (ajustesNovos.length && (AJ_COLUNAS.cartao in aj._cab) && (AJ_COLUNAS.apelidos in aj._cab)) {
+    var lin = aj.linhasCartao + 2;
+    ajustesNovos.forEach(function (ap) {
+      gravar.push({ range: faixa(ABA.AJ, aj._cab[AJ_COLUNAS.cartao] + 1, lin, aj._cab[AJ_COLUNAS.cartao] + 1, lin), values: [[ap]] });
+      gravar.push({ range: faixa(ABA.AJ, aj._cab[AJ_COLUNAS.apelidos] + 1, lin, aj._cab[AJ_COLUNAS.apelidos] + 1, lin), values: [[ap]] });
+      lin++;
+    });
+  }
+  var ultimaConf = estado.conferencias[estado.conferencias.length - 1];
+  var sistema = [
+    estado.ponto ? dataCurta(estado.ponto) : 'ainda não houve conferência',
+    ultimaConf ? dataHoraCurta(ultimaConf.dataMs) : '—',
+    estado.limiteDesde ? dataHoraCurta(estado.limiteDesde) : '—',
+    usados,
+    dataHoraCurta(agora)
+  ];
+  if (AJ_COLUNAS.sistema in aj._cab) {
+    var cs = aj._cab[AJ_COLUNAS.sistema] + 1;
+    gravar.push({ range: faixa(ABA.AJ, cs, 2, cs + 1, SISTEMA_LINHAS.length + 1), values: SISTEMA_LINHAS.map(function (n, i) { return [n, sistema[i]]; }) });
+  }
+
+  // 12. Painel (o script calcula; sem fórmulas, para não depender da localidade da planilha).
+  var painel = montarPainel(finais, aj, estado, usados, agora);
+  var asPainel = assinatura(painel.slice(1));
+  if (asPainel !== estado.painelAssinatura || linhasNovas.length || Object.keys(mudou).length) {
+    gravar.push({ range: faixa(ABA.PAINEL, 1, 1, 2, painel.length), values: painel });
+    limpar.push("'" + ABA.PAINEL + "'!A" + (painel.length + 1) + ':B');
+    estado.painelAssinatura = asPainel;
+  }
+
+  // 13. Listas de categorias (validação) mudam quando Ajustes muda.
+  var opcoes = { categorias: opcoesDeCategoria(aj), reembolso: aj.categoriasSaida.slice() };
+  var asOpcoes = assinatura(opcoes);
+  var trocarOpcoes = asOpcoes !== estado.opcoesAssinatura;
+  estado.opcoesAssinatura = asOpcoes;
+
+  if (linhasNovas.length || Object.keys(mudou).length) estado.ultimaGravacao = agora;
+  estado.pendentes = { n: pendentes.length, soma: somaPend };
+  return {
+    ok: true, estado: estado, gravar: gravar, limpar: limpar, processados: processados, alertas: alertas,
+    resumo: resumo, ultimaLinha: ultimaLinha, opcoes: trocarOpcoes ? opcoes : null,
+    colunas: { data: lidos.mapa.Data, valor: lidos.mapa.Valor, categoria: lidos.mapa.Categoria, reembolso: lidos.mapa['Reembolso de'] },
+    listaFaixa: { linha: conf.linhaCab + 1, colCategoria: m.Categoria, colReembolso: m['Reembolso de'] }
+  };
+}
+
+/** Itens do bloco de saldos, na ordem: conta, cofrinhos, cartões. */
+function itensDaConferencia(aj) {
+  return [ITEM_CONTA].concat(aj.cofrinhos.map(function (c) { return PREFIXO_COFRINHO + c; }))
+    .concat(aj.cartoes.map(function (c) { return PREFIXO_CARTAO + c.nome + SUFIXO_LIMITE; }));
+}
+
+/** Soma do mês financeiro: entradas, saídas por categoria (reembolsos e estornos descontados), sem categoria. */
+function somarMes(movs, mes, aj) {
+  var r = { entradas: 0, saidas: {}, totalSaidas: 0, semCategoria: 0, naoExplicado: 0 };
+  movs.forEach(function (x) {
+    if (x.mes !== mes || (x.situacao !== SITUACAO.OK && x.situacao !== SITUACAO.HISTORICO)) return;
+    if (x.tipo === TIPO.PASSAGEM || x.tipo === TIPO.INICIAL) return;
+    if (x.tipo === TIPO.NAO_EXPLICADO) { r.naoExplicado += x.valor; return; }
+    if (!x.categoria) { r.semCategoria += Math.abs(x.valor); return; }
+    if (x.categoria === CAT_IGNORAR) return;
+    var cat = x.categoria === CAT_REEMBOLSO ? x.reembolsoDe : x.categoria;
+    if (aj.categoriasSaida.indexOf(cat) >= 0) {
+      r.saidas[cat] = (r.saidas[cat] || 0) - x.valor;
+      r.totalSaidas -= x.valor;
+    } else if (x.categoria !== CAT_REEMBOLSO) {
+      r.entradas += x.valor;
+    }
+  });
+  return r;
+}
+
+/** Linhas do Painel: [rótulo, valor]. Valores em reais (número) ou texto. */
+function montarPainel(movs, aj, estado, usados, agora) {
+  var linhas = [['Avisos Itaú', 'Atualizado em ' + dataHoraCurta(agora)]];
+  var saldos = saldosPorMeio(movs, agora);
+  var ultima = estado.conferencias[estado.conferencias.length - 1];
+  linhas.push(['', '']);
+  linhas.push(['Saldo da conta (calculado)', estado.ponto ? reaisDe(saldos[MEIO_CONTA] || 0) : 'faça a 1ª conferência']);
+  if (ultima) {
+    var dias = Math.floor((agora - ultima.dataMs) / DIA_MS);
+    linhas.push(['Última conferência', dataCurta(ultima.dataMs) + ' (há ' + dias + ' dia' + (dias === 1 ? '' : 's') + ')' +
+      (dias > DIAS_CONFERENCIA_ATRASADA ? ' ATRASADA' : '')]);
+  } else {
+    linhas.push(['Última conferência', 'nenhuma ainda']);
+  }
+  linhas.push(['No limite desde', estado.limiteDesde ? dataHoraCurta(estado.limiteDesde) : 'não está no limite']);
+  if (aj.diasSemJuros > 0) linhas.push(['Dias sem juros usados no mês', usados + ' de ' + aj.diasSemJuros]);
+  aj.cofrinhos.forEach(function (c) { linhas.push([PREFIXO_COFRINHO + c, reaisDe(saldos[PREFIXO_COFRINHO + c] || 0)]); });
+  aj.cartoes.forEach(function (c) {
+    var meio = PREFIXO_CARTAO + c.nome;
+    var todasLinhas = saldosPorMeio(movs);
+    var futuras = 0;
+    movs.forEach(function (x) { if (x.meio === meio && x.parcela && x.situacao === SITUACAO.OK && x.dataMs > agora) futuras += -x.valor; });
+    linhas.push([meio + ': dívida total', reaisDe(-(todasLinhas[meio] || 0))]);
+    linhas.push([meio + ': parcelas futuras', reaisDe(futuras)]);
+  });
+  var pend = movs.filter(precisaClassificar);
+  linhas.push(['A classificar', pend.length + ' (' + reaisTexto(pend.reduce(function (s, x) { return s + Math.abs(x.valor); }, 0)) + ')']);
+  var salarios = diasDeSalario(movs);
+  var mesAtual = mesFinanceiro(agora, aj.diaSalario, salarios);
+  var p = partesBrasil(agora);
+  var antes = mesFinanceiro(meioDiaBrasil(p.y, p.m - 1, Math.min(p.d, 28)), aj.diaSalario, salarios);
+  if (antes === mesAtual) antes = mesFinanceiro(meioDiaBrasil(p.y, p.m - 2, Math.min(p.d, 28)), aj.diaSalario, salarios);
+  [mesAtual, antes].forEach(function (mes, i) {
+    var s = somarMes(movs, mes, aj);
+    linhas.push(['', '']);
+    linhas.push([(i === 0 ? 'Mês atual ' : 'Mês anterior ') + mes, '']);
+    linhas.push(['Entradas', reaisDe(s.entradas)]);
+    linhas.push(['Saídas', reaisDe(s.totalSaidas)]);
+    aj.categoriasSaida.forEach(function (c) { if (s.saidas[c]) linhas.push(['  ' + c, reaisDe(s.saidas[c])]); });
+    if (s.semCategoria) linhas.push(['Ainda sem categoria', reaisDe(s.semCategoria)]);
+    if (s.naoExplicado) linhas.push(['Diferenças não explicadas', reaisDe(s.naoExplicado)]);
+  });
+  return linhas;
+}
+
+/* ---------- Fila de avisos para a planilha (gravada pelo doPost junto com os IDs) ---------- */
+
+var FILA_BALDES = 30;
+var BYTES_MAX_FILA = 8500;
+
+/** O que a planilha precisa de um aviso, já mascarado. Aviso de segurança entra sem o conteúdo. */
+function entradaDaFila(aviso) {
+  var seg = ehAvisoDeSeguranca(aviso.titulo, aviso.texto);
+  return {
+    i: aviso.id, h: aviso.hora_itau,
+    t: seg ? TEXTO_OMITIDO : umaLinha(mascarar(aviso.titulo)).substr(0, 200),
+    x: seg ? TEXTO_OMITIDO : umaLinha(mascarar(aviso.texto)).substr(0, 800)
+  };
+}
+
+function bytesDe(v) { return unescape(encodeURIComponent(JSON.stringify(v))).length; }
+
+/** Põe a entrada no primeiro balde com espaço. Devolve o número do balde, ou -1 se a fila está cheia. */
+function colocarNaFila(baldes, entrada) {
+  for (var k = 0; k < FILA_BALDES; k++) {
+    var b = baldes[k] || (baldes[k] = []);
+    if (bytesDe(b.concat([entrada])) <= BYTES_MAX_FILA) { b.push(entrada); return k; }
+  }
+  return -1;
+}
+
+/** Tira da fila as entradas processadas. Devolve os números dos baldes que mudaram. */
+function tirarDaFila(baldes, ids) {
+  var fora = {};
+  (ids || []).forEach(function (i) { fora[i] = true; });
+  var mudaram = [];
+  baldes.forEach(function (b, k) {
+    var resto = (b || []).filter(function (e) { return !fora[e.i]; });
+    if (resto.length !== (b || []).length) { baldes[k] = resto; mudaram.push(k); }
+  });
+  return mudaram;
+}
+
+/** Quanto da fila está ocupado, de 0 a 100. */
+function ocupacaoDaFila(baldes) {
+  var usado = 0;
+  baldes.forEach(function (b) { if (b && b.length) usado += bytesDe(b); });
+  return Math.round(usado * 100 / (FILA_BALDES * BYTES_MAX_FILA));
+}
+
+/* ---------- E-mail semanal ---------- */
+
+/** [ITAU-SEMANA]: lembrete da conferência, itens a classificar e, na 1ª semana do mês, o extrato OFX. */
+function montarEmailSemana(estado, link, agora) {
+  var e = estado || estadoNovo();
+  var ultima = e.conferencias && e.conferencias[e.conferencias.length - 1];
+  var dias = ultima ? Math.floor((agora - ultima.dataMs) / DIA_MS) : -1;
+  var pend = e.pendentes || { n: 0, soma: 0 };
+  var linhas = [
+    'tipo: semana',
+    'hora: ' + horaBrasilIso(agora),
+    'a_classificar: ' + pend.n + (pend.n ? ' (' + reaisTexto(pend.soma) + ')' : ''),
+    'ultima_conferencia: ' + (ultima ? dataCurta(ultima.dataMs) + ' (há ' + dias + ' dias)' : 'nenhuma'),
+    'no_limite_desde: ' + (e.limiteDesde ? horaBrasilIso(e.limiteDesde) : 'não está no limite'),
+    '',
+    'Conferência da semana: abra a planilha, aba Conferência, digite o saldo da conta e dos cofrinhos que mudaram ' +
+      '(no app do Itaú) e marque "' + TEXTO_CONCLUIR + '".'
+  ];
+  if (pend.n) linhas.push('Itens a classificar: escolha a categoria de cada um na lista da mesma aba.');
+  if (partesBrasil(agora).d <= 7) {
+    linhas.push('Primeira semana do mês: no site do Itaú (no computador), exporte o extrato do mês passado em OFX, ' +
+      'abra o arquivo no Bloco de Notas, copie tudo e cole na célula A2 da aba Importar.');
+  }
+  linhas.push('', 'Planilha: ' + link);
+  return {
+    assunto: '[ITAU-SEMANA] ' + horaBrasilCurta(agora) + ' conferência da semana' + (pend.n ? ', ' + pend.n + ' a classificar' : ''),
+    corpo: linhas.join('\r\n') + '\r\n'
+  };
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = {
+    FILA_BALDES: FILA_BALDES, BYTES_MAX_FILA: BYTES_MAX_FILA, entradaDaFila: entradaDaFila, colocarNaFila: colocarNaFila,
+    tirarDaFila: tirarDaFila, ocupacaoDaFila: ocupacaoDaFila, montarEmailSemana: montarEmailSemana, reaisTexto: reaisTexto,
+    ABA: ABA, COLUNAS_MOV: COLUNAS_MOV, COLUNAS_LISTA: COLUNAS_LISTA, LISTA_MAX: LISTA_MAX, ITEM_CONTA: ITEM_CONTA,
+    SUFIXO_LIMITE: SUFIXO_LIMITE, TEXTO_CONCLUIR: TEXTO_CONCLUIR, AJ_COLUNAS: AJ_COLUNAS, AJ_SALARIO: AJ_SALARIO,
+    AJ_DIAS_SEM_JUROS: AJ_DIAS_SEM_JUROS, AJ_RENDIMENTO: AJ_RENDIMENTO, SISTEMA_LINHAS: SISTEMA_LINHAS,
+    valoresIniciais: valoresIniciais, LINHA_CAB_LISTA: LINHA_CAB_LISTA, LINHA_CONCLUIR: LINHA_CONCLUIR,
+    serialDeMs: serialDeMs, msDeSerial: msDeSerial, centavosDe: centavosDe, letraColuna: letraColuna, faixa: faixa,
+    lerMovimentos: lerMovimentos, linhaDeMovimento: linhaDeMovimento, lerAjustes: lerAjustes, lerConferencia: lerConferencia,
+    textoImportar: textoImportar, estadoNovo: estadoNovo, diasNoLimite: diasNoLimite, passadaPura: passadaPura,
+    itensDaConferencia: itensDaConferencia, somarMes: somarMes, montarPainel: montarPainel, opcoesDeCategoria: opcoesDeCategoria
+  };
+}

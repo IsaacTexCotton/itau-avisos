@@ -14,12 +14,21 @@
  *   ALERTAS_FALHOS  alertas que o Gmail recusou (JSON), tentados de novo no envio seguinte
  *   RESUMO_DIA      data do último resumo diário criado
  *   IDS_0 .. IDS_f  IDs já entregues, divididos pelo primeiro caractere (ver Regras.js)
+ *   PLANILHA_ID     planilha criada por criarPlanilha (sem ela, nada vai para a planilha)
+ *   PLANILHA_TESTE  '1' quando a planilha ligada é a de teste
+ *   PLANILHA_OK     ms da última passada que conseguiu ler e gravar a planilha
+ *   FILA_PLANILHA_0 .. FILA_PLANILHA_29  avisos esperando para entrar na planilha (ver Planilha.js)
+ *   FILA_FORA       avisos que não couberam na fila cheia (ficaram só no e-mail)
+ *   ESTADO_PLANILHA conferências, limite e o que a passada anterior viu (JSON, ver Planilha.js)
  *
  * Um lote vazio (avisos: []) é aceito e só registra o contato, como sinal de vida do celular.
+ *
+ * A planilha é uma cópia: o e-mail continua sendo o registro oficial (D8). O doPost só põe o aviso na fila,
+ * na mesma gravação do ID; o gatilho "processar" (a cada 5 minutos) grava na planilha.
  */
 
 var NOME_MARCADOR = 'Itaú/Avisos';
-var VERSAO_SCRIPT = '0.4.0';
+var VERSAO_SCRIPT = '0.5.0';
 
 function doGet() {
   return ContentService.createTextOutput('');
@@ -46,6 +55,8 @@ function doPost(e) {
     var endereco = Session.getEffectiveUser().getEmail();
     var horaEntrega = new Date(agora).toISOString();
     var criados = [];
+    var fila = props.getProperty('PLANILHA_ID') ? lerFila(props.getProperties()) : null;
+    var foraDaFila = 0;
 
     try {
       for (var i = 0; i < corpo.avisos.length; i++) {
@@ -61,8 +72,14 @@ function doPost(e) {
         resultados.push({ id: aviso.id, situacao: 'criado', gmail_id: gmailId });
         criados.push(aviso);
         // O ID vai para as Propriedades logo depois do e-mail, não só no fim do laço: se o script morrer
-        // aqui, o reenvio acha o ID e não cria o e-mail de novo.
-        gravarIds(props, ids, agora);
+        // aqui, o reenvio acha o ID e não cria o e-mail de novo. A entrada da fila da planilha vai na mesma gravação.
+        var extra = {};
+        if (fila) {
+          var balde = colocarNaFila(fila, entradaDaFila(aviso));
+          if (balde >= 0) extra['FILA_PLANILHA_' + balde] = JSON.stringify(fila[balde]);
+          else foraDaFila++;
+        }
+        gravarIds(props, ids, agora, extra);
       }
     } catch (err) {
       // Qualquer exceção no laço (Gmail ou não): guarda o que já foi criado e devolve os resultados, para
@@ -73,6 +90,7 @@ function doPost(e) {
       return responder({ ok: false, erro: 'falha_gmail', resultados: resultados });
     }
     gravarIds(props, ids, agora);
+    if (foraDaFila) props.setProperty('FILA_FORA', String((Number(props.getProperty('FILA_FORA')) || 0) + foraDaFila));
     anotarPeriodo(props, criados, agora);
     anotarUltimoAviso(props, criados, agora);
     cuidarDosAlertas(props, endereco, corpo, criados, agora);
@@ -178,14 +196,15 @@ function lerIds(props) {
   return ids;
 }
 
-/** Grava os 16 baldes, sem os IDs antigos e cada um dentro do limite de 9 KB das Propriedades. */
-function gravarIds(props, ids, agora) {
+/** Grava os 16 baldes, sem os IDs antigos e cada um dentro do limite de 9 KB das Propriedades. extra: outras Propriedades na mesma gravação. */
+function gravarIds(props, ids, agora, extra) {
   var baldes = {};
   '0123456789abcdef'.split('').forEach(function (c) { baldes[c] = {}; });
   var recentes = limparIdsAntigos(ids, agora);
   Object.keys(recentes).forEach(function (k) { baldes[k.charAt(0)][k] = recentes[k]; });
   var saida = {};
   Object.keys(baldes).forEach(function (c) { saida['IDS_' + c] = JSON.stringify(caberNoBalde(baldes[c])); });
+  Object.keys(extra || {}).forEach(function (k) { saida[k] = extra[k]; });
   props.setProperties(saida, false);
 }
 
@@ -236,12 +255,277 @@ function gerarChave() {
   Logger.log('Gravada nas Propriedades do script. Últimos 4 caracteres: ' + final4);
 }
 
-/** Rode uma vez no editor (de novo a cada versão): instala o gatilho de silêncio e o do resumo das 23h. */
+/**
+ * Rode uma vez no editor (de novo a cada versão): instala o gatilho de silêncio, o do resumo das 23h, o da
+ * planilha (a cada 5 minutos) e o do e-mail semanal (domingo às 10h). Os dois últimos não fazem nada sem planilha.
+ */
 function instalarGatilhos() {
+  var nossos = ['verificarSilencio', 'enviarResumo', 'processar', 'lembrarSemana'];
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    var f = t.getHandlerFunction();
-    if (f === 'verificarSilencio' || f === 'enviarResumo') ScriptApp.deleteTrigger(t);
+    if (nossos.indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('verificarSilencio').timeBased().everyHours(1).create();
   ScriptApp.newTrigger('enviarResumo').timeBased().atHour(23).everyDays(1).inTimezone('America/Sao_Paulo').create();
+  ScriptApp.newTrigger('processar').timeBased().everyMinutes(5).create();
+  ScriptApp.newTrigger('lembrarSemana').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(10)
+    .inTimezone('America/Sao_Paulo').create();
+}
+
+/* ---------- Planilha (script 0.5.0) ---------- */
+
+function lerFila(todas) {
+  var baldes = [];
+  for (var k = 0; k < FILA_BALDES; k++) {
+    var v = todas['FILA_PLANILHA_' + k];
+    var b = [];
+    if (v) { try { b = JSON.parse(v); } catch (err) { b = []; } }
+    baldes.push(b);
+  }
+  return baldes;
+}
+
+function aspas(aba) { return "'" + aba + "'"; }
+
+/** Lê as abas, roda a passada e grava o resultado. Devolve o resultado de passadaPura. */
+function rodarPassada(id, estado, entradas, agora) {
+  var lidos = Sheets.Spreadsheets.Values.batchGet(id, {
+    ranges: [aspas(ABA.MOV) + '!A1:AZ', aspas(ABA.CONF) + '!A1:L80', aspas(ABA.IMP) + '!A1:A', aspas(ABA.AJ) + '!A1:T200'],
+    valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER'
+  }).valueRanges;
+  var dados = { mov: lidos[0].values || [], conf: lidos[1].values || [], imp: lidos[2].values || [], aj: lidos[3].values || [] };
+  var r = passadaPura(dados, estado, entradas, agora);
+  if (!r.ok) return r;
+  if (r.ultimaLinha > 1) garantirLinhas(id, r.ultimaLinha, r.colunas);
+  if (r.gravar.length) Sheets.Spreadsheets.Values.batchUpdate({ valueInputOption: 'RAW', data: r.gravar }, id);
+  if (r.limpar.length) Sheets.Spreadsheets.Values.batchClear({ ranges: r.limpar }, id);
+  if (r.opcoes) Sheets.Spreadsheets.batchUpdate({ requests: pedidosDeListas(abasDa(id), r.opcoes, r.listaFaixa, r.colunas) }, id);
+  return r;
+}
+
+/** sheetId e número de linhas de cada aba. */
+function abasDa(id) {
+  var mapa = {};
+  (Sheets.Spreadsheets.get(id, { fields: 'sheets.properties(sheetId,title,gridProperties.rowCount)' }).sheets || [])
+    .forEach(function (s) { mapa[s.properties.title] = { id: s.properties.sheetId, linhas: s.properties.gridProperties.rowCount }; });
+  return mapa;
+}
+
+var FORMATO_DATA = { type: 'DATE_TIME', pattern: 'dd/mm/yyyy hh:mm' };
+var FORMATO_REAIS = { type: 'CURRENCY', pattern: '"R$" #,##0.00;-"R$" #,##0.00' };
+
+function formatar(sheetId, l1, l2, coluna, formato) {
+  return {
+    repeatCell: {
+      range: { sheetId: sheetId, startRowIndex: l1, endRowIndex: l2, startColumnIndex: coluna, endColumnIndex: coluna + 1 },
+      cell: { userEnteredFormat: { numberFormat: formato } }, fields: 'userEnteredFormat.numberFormat'
+    }
+  };
+}
+
+/** Movimentos sempre com 200 linhas livres; as linhas novas ganham os formatos de data e valor. */
+function garantirLinhas(id, ultimaLinha, colunas) {
+  var aba = abasDa(id)[ABA.MOV];
+  if (!aba || aba.linhas >= ultimaLinha + 200) return;
+  var mais = Math.max(2000, ultimaLinha + 200 - aba.linhas);
+  Sheets.Spreadsheets.batchUpdate({ requests: [
+    { appendDimension: { sheetId: aba.id, dimension: 'ROWS', length: mais } },
+    formatar(aba.id, aba.linhas, aba.linhas + mais, colunas.data, FORMATO_DATA),
+    formatar(aba.id, aba.linhas, aba.linhas + mais, colunas.valor, FORMATO_REAIS)
+  ] }, id);
+}
+
+function lista(sheetId, l1, l2, coluna, valores, estrita) {
+  return {
+    setDataValidation: {
+      range: { sheetId: sheetId, startRowIndex: l1, endRowIndex: l2, startColumnIndex: coluna, endColumnIndex: coluna + 1 },
+      rule: {
+        condition: { type: 'ONE_OF_LIST', values: valores.map(function (v) { return { userEnteredValue: v }; }) },
+        strict: estrita, showCustomUi: true
+      }
+    }
+  };
+}
+
+/** Listas de categoria na Conferência (estritas) e em Movimentos (só avisam). */
+function pedidosDeListas(abas, opcoes, listaFaixa, colunas) {
+  var conf = abas[ABA.CONF], mov = abas[ABA.MOV];
+  var l1 = listaFaixa.linha - 1, l2 = l1 + LISTA_MAX;
+  var pedidos = [
+    lista(conf.id, l1, l2, listaFaixa.colCategoria, opcoes.categorias, true),
+    lista(mov.id, 1, mov.linhas, colunas.categoria, opcoes.categorias, false)
+  ];
+  if (listaFaixa.colReembolso !== undefined) pedidos.push(lista(conf.id, l1, l2, listaFaixa.colReembolso, opcoes.reembolso, true));
+  if (colunas.reembolso !== undefined) pedidos.push(lista(mov.id, 1, mov.linhas, colunas.reembolso, opcoes.reembolso, false));
+  return pedidos;
+}
+
+/**
+ * Gatilho de 5 minutos: põe na planilha os avisos da fila, lê a lista A classificar, a conferência e o extrato
+ * colado. Com a trava ocupada (um envio do celular chegando), pula a vez.
+ */
+function processar() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('PLANILHA_ID');
+  if (!id) return;
+  var trava = LockService.getScriptLock();
+  if (!trava.tryLock(5000)) return;
+  try {
+    var agora = Date.now();
+    var fila = lerFila(props.getProperties());
+    var entradas = [].concat.apply([], fila);
+    var estado = lerJson(props, 'ESTADO_PLANILHA') || estadoNovo();
+    var alertas = [];
+    var r;
+    try {
+      r = rodarPassada(id, estado, entradas, agora);
+    } catch (err) {
+      r = { ok: false, erro: 'planilha', detalhe: String(err && err.message || err).substr(0, 150) };
+    }
+    if (r.ok) {
+      var saida = { ESTADO_PLANILHA: guardarEstado(r.estado), PLANILHA_OK: String(agora) };
+      tirarDaFila(fila, r.processados).forEach(function (k) { saida['FILA_PLANILHA_' + k] = JSON.stringify(fila[k]); });
+      props.setProperties(saida, false);
+      alertas = r.alertas;
+    } else if (r.erro === 'coluna') {
+      alertas.push({ tipo: 'planilha_coluna', faltando: r.faltando.join(', ') });
+    }
+    var ultimoOk = Number(props.getProperty('PLANILHA_OK')) || 0;
+    // Com avisos esperando, alerta depois de 1 hora; sem avisos, depois de 1 dia (a Conferência também parou).
+    if (!r.ok && r.erro !== 'coluna' && agora - ultimoOk > (entradas.length ? UMA_HORA : 24 * UMA_HORA)) {
+      alertas.push({ tipo: 'planilha_parada', ultima_gravacao: ultimoOk ? horaBrasilIso(ultimoOk) : 'nenhuma', na_fila: entradas.length,
+        erro: r.detalhe || '' });
+    }
+    var fora = Number(props.getProperty('FILA_FORA')) || 0;
+    var ocupado = ocupacaoDaFila(fila);
+    if (ocupado >= 50 || fora) alertas.push({ tipo: 'fila_cheia', ocupado: ocupado + '%', fora_da_planilha: fora });
+    enviarAlertasDaPlanilha(props, alertas, agora);
+  } finally {
+    trava.releaseLock();
+  }
+}
+
+/** O estado cabe numa Propriedade (9 KB): se crescer, as conferências mais antigas saem (a primeira fica). */
+function guardarEstado(estado) {
+  var t = JSON.stringify(estado);
+  while (t.length > 8500 && estado.conferencias.length > 2) {
+    estado.conferencias.splice(1, 1);
+    t = JSON.stringify(estado);
+  }
+  return t;
+}
+
+function enviarAlertasDaPlanilha(props, alertas, agora) {
+  if (!alertas.length) return;
+  var ultimos = lerJson(props, 'ALERTAS') || {};
+  var registro = lerJson(props, 'SITUACAO');
+  var endereco = Session.getEffectiveUser().getEmail();
+  alertas.forEach(function (a) {
+    if (typeof ultimos[a.tipo] === 'number' && agora - ultimos[a.tipo] < HORAS_ATRASO * UMA_HORA) return;
+    try {
+      inserirComMarcador(endereco, montarEmailAlerta(a, registro, agora), agora, ['INBOX']);
+      ultimos[a.tipo] = agora;
+      if (a.tipo === 'fila_cheia') props.setProperty('FILA_FORA', '0');
+    } catch (err) {
+      // Tenta de novo na passada seguinte.
+    }
+  });
+  props.setProperty('ALERTAS', JSON.stringify(ultimos));
+}
+
+function linkDaPlanilha(id) { return 'https://docs.google.com/spreadsheets/d/' + id + '/edit'; }
+
+/** Gatilho de domingo às 10h: e-mail [ITAU-SEMANA] na caixa de entrada, com o link da planilha. */
+function lembrarSemana() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('PLANILHA_ID');
+  if (!id) return;
+  var agora = Date.now();
+  var email = montarEmailSemana(lerJson(props, 'ESTADO_PLANILHA'), linkDaPlanilha(id), agora);
+  inserirComMarcador(Session.getEffectiveUser().getEmail(), email, agora, ['INBOX']);
+}
+
+/** Rode uma vez no editor: cria a planilha "Avisos Itaú" e liga o script a ela. */
+function criarPlanilha() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('PLANILHA_ID') && props.getProperty('PLANILHA_TESTE') !== '1') {
+    Logger.log('Já existe uma planilha ligada: ' + linkDaPlanilha(props.getProperty('PLANILHA_ID')) +
+      '. Para trocar, apague a Propriedade PLANILHA_ID e rode de novo.');
+    return;
+  }
+  montarPlanilha('Avisos Itaú', false);
+}
+
+/**
+ * Rode no editor para testar: cria "Avisos Itaú (teste)", liga o script a ela e põe na fila dois avisos
+ * inventados. Em até 5 minutos eles aparecem na aba Conferência para classificar. Depois do teste, rode
+ * criarPlanilha (a de teste pode ser apagada no Drive).
+ */
+function criarPlanilhaTeste() {
+  var id = montarPlanilha('Avisos Itaú (teste)', true);
+  var props = PropertiesService.getScriptProperties();
+  var fila = lerFila({});
+  var hora = new Date(Date.now() - 60000).toISOString();
+  [['Feito. Pix enviado', 'Você enviou R$ 12,34 para LOJA TESTE.'], ['Pix recebido', 'Você recebeu R$ 5,00 de PESSOA TESTE.']]
+    .forEach(function (a, i) {
+      colocarNaFila(fila, entradaDaFila({ id: 'teste' + i + Utilities.getUuid().replace(/-/g, ''), hora_itau: hora, titulo: a[0], texto: a[1] }));
+    });
+  props.setProperty('FILA_PLANILHA_0', JSON.stringify(fila[0]));
+  return id;
+}
+
+function montarPlanilha(titulo, teste) {
+  var props = PropertiesService.getScriptProperties();
+  var abas = valoresIniciais();
+  var nomes = [ABA.PAINEL, ABA.CONF, ABA.MOV, ABA.IMP, ABA.AJ];
+  var criada = Sheets.Spreadsheets.create({
+    properties: { title: titulo, locale: 'pt_BR', timeZone: 'America/Sao_Paulo' },
+    sheets: nomes.map(function (n, i) {
+      return { properties: { title: n, index: i, gridProperties: {
+        rowCount: n === ABA.MOV ? 5000 : (n === ABA.IMP ? 3000 : 200), columnCount: 26,
+        frozenRowCount: n === ABA.MOV || n === ABA.AJ ? 1 : 0 } } };
+    })
+  });
+  var id = criada.spreadsheetId;
+  Sheets.Spreadsheets.Values.batchUpdate({ valueInputOption: 'RAW', data: nomes.map(function (n) {
+    return { range: aspas(n) + '!A1', values: abas[n] };
+  }) }, id);
+  var ids = {};
+  criada.sheets.forEach(function (s) { ids[s.properties.title] = { id: s.properties.sheetId, linhas: s.properties.gridProperties.rowCount }; });
+  var cabMov = abas[ABA.MOV][0];
+  var colunas = { data: cabMov.indexOf('Data'), valor: cabMov.indexOf('Valor'), categoria: cabMov.indexOf('Categoria'), reembolso: cabMov.indexOf('Reembolso de') };
+  var conf = ids[ABA.CONF].id;
+  var largura = function (sheetId, col, px) {
+    return { updateDimensionProperties: { range: { sheetId: sheetId, dimension: 'COLUMNS', startIndex: col, endIndex: col + 1 },
+      properties: { pixelSize: px }, fields: 'pixelSize' } };
+  };
+  var aviso = function (sheetId, l1, l2, c1, c2, texto) {
+    return { addProtectedRange: { protectedRange: { range: { sheetId: sheetId, startRowIndex: l1, endRowIndex: l2, startColumnIndex: c1, endColumnIndex: c2 },
+      description: texto, warningOnly: true } } };
+  };
+  var pedidos = [
+    formatar(ids[ABA.MOV].id, 1, 5000, colunas.data, FORMATO_DATA),
+    formatar(ids[ABA.MOV].id, 1, 5000, colunas.valor, FORMATO_REAIS),
+    formatar(conf, LINHA_CAB_LISTA, LINHA_CAB_LISTA + LISTA_MAX, COLUNAS_LISTA.indexOf('Valor'), FORMATO_REAIS),
+    formatar(conf, LINHA_CONCLUIR + 2, 200, 1, FORMATO_REAIS),
+    formatar(ids[ABA.PAINEL].id, 1, 200, 1, FORMATO_REAIS),
+    { setDataValidation: { range: { sheetId: conf, startRowIndex: LINHA_CONCLUIR - 1, endRowIndex: LINHA_CONCLUIR, startColumnIndex: 1, endColumnIndex: 2 },
+      rule: { condition: { type: 'BOOLEAN' } } } },
+    largura(conf, 0, 40), largura(conf, 4, 220), largura(ids[ABA.PAINEL].id, 0, 220),
+    aviso(ids[ABA.PAINEL].id, 0, 200, 0, 2, 'O Painel é refeito pelo script a cada 5 minutos.'),
+    aviso(ids[ABA.MOV].id, 0, 1, 0, cabMov.length, 'O script acha as colunas pelo nome do cabeçalho.'),
+    aviso(conf, LINHA_CAB_LISTA - 1, LINHA_CAB_LISTA, 0, COLUNAS_LISTA.length, 'O script acha as colunas pelo nome do cabeçalho.'),
+    aviso(ids[ABA.AJ].id, 0, 1, 0, abas[ABA.AJ][0].length, 'O script acha as colunas pelo nome do cabeçalho.')
+  ];
+  var aj = lerAjustes(abas[ABA.AJ]);
+  var opcoes = { categorias: opcoesDeCategoria(aj), reembolso: aj.categoriasSaida.slice() };
+  pedidos = pedidos.concat(pedidosDeListas(ids, opcoes, { linha: LINHA_CAB_LISTA + 1, colCategoria: COLUNAS_LISTA.indexOf('Categoria'), colReembolso: COLUNAS_LISTA.indexOf('Reembolso de') }, colunas));
+  Sheets.Spreadsheets.batchUpdate({ requests: pedidos }, id);
+
+  var estado = estadoNovo();
+  estado.opcoesAssinatura = hashCurto(JSON.stringify(opcoes));
+  var saida = { PLANILHA_ID: id, PLANILHA_TESTE: teste ? '1' : '0', PLANILHA_OK: String(Date.now()), ESTADO_PLANILHA: JSON.stringify(estado), FILA_FORA: '0' };
+  for (var k = 0; k < FILA_BALDES; k++) saida['FILA_PLANILHA_' + k] = '[]';
+  props.setProperties(saida, false);
+  Logger.log('Planilha criada: ' + linkDaPlanilha(id) + '. Rode instalarGatilhos se ainda não rodou nesta versão.');
+  return id;
 }

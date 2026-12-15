@@ -201,7 +201,7 @@ test('envio do app guarda a situação e o resumo das 23h sai uma vez por dia, s
   assert.match(c, /^avisos_entregues: 2$/m);
   assert.match(c, /^sequencias: #000123 a #000124$/m);
   assert.match(c, /^versao_app: 0.3.7$/m);
-  assert.match(c, /^versao_script: 0.4.0$/m);
+  assert.match(c, /^versao_script: 0.5.0$/m);
   // O período recomeça: o resumo do dia seguinte não repete os dois avisos.
   amb.relogio.agora += 24 * HORA;
   amb.ctx.enviarResumo();
@@ -274,12 +274,13 @@ test('alertas pendentes: um por tipo, o novo vale mais, e respeitam o limite de 
   assert.deepStrictEqual(R.juntarAlertas([], null, {}, AGORA), []);
 });
 
-test('instalarGatilhos põe o resumo das 23h e o silêncio, sem duplicar', () => {
+test('instalarGatilhos põe o resumo das 23h, o silêncio, a planilha e o e-mail semanal, sem duplicar', () => {
   const amb = ambiente();
   amb.ctx.instalarGatilhos();
   amb.ctx.instalarGatilhos();
-  assert.deepStrictEqual(amb.gatilhos.map((g) => g.nome + '@' + (g.hora === undefined ? 'cada hora' : g.hora)).sort(),
-    ['enviarResumo@23', 'verificarSilencio@cada hora']);
+  const quando = (g) => g.minutos ? 'cada ' + g.minutos + ' min' : g.dia ? g.dia + ' ' + g.hora : g.hora === undefined ? 'cada hora' : g.hora;
+  assert.deepStrictEqual(amb.gatilhos.map((g) => g.nome + '@' + quando(g)).sort(),
+    ['enviarResumo@23', 'lembrarSemana@SUNDAY 10', 'processar@cada 5 min', 'verificarSilencio@cada hora']);
 });
 
 

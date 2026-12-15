@@ -61,7 +61,7 @@ retidos: 0
 repetidos_ignorados: 0
 versao_app: 0.4.0
 versao_sistema: OS1.0.11.0.UNQMIXM
-versao_script: 0.4.0
+versao_script: 0.5.0
 
 Tudo certo.
 ```
@@ -96,6 +96,11 @@ Cada tipo sai no máximo uma vez a cada 24 horas.
 | `autoteste_falhou` | chega um autoteste com falha nova | `hora`, `versao_app`, `versao_sistema`, `hora_autoteste`, `falhas_seguidas` |
 | `sem_avisos` | nenhum aviso virou e-mail há mais de 72 horas, com o celular falando com o script (a contagem começa no primeiro contato, se nunca houve aviso) | `hora`, `versao_app`, `versao_sistema`, `ultimo_aviso`, `horas_sem_avisos` |
 | `aviso_atrasado` | um aviso vira e-mail mais de 24 horas depois de chegar ao celular, ou um espera no celular há mais de 24 horas | `hora`, `versao_app`, `versao_sistema`, `entregues_com_atraso`, `mais_antigo`, `esperando_desde` |
+| `limite` (0.5.0) | chega o aviso de entrada no Limite da Conta e a planilha ainda não estava marcando o limite | `hora`, `versao_app`, `versao_sistema`, `desde` |
+| `dias_sem_juros` (0.5.0) | a conta está no limite e faltam 2 dias sem juros ou menos no mês (com o número de dias preenchido em Ajustes) | `hora`, `versao_app`, `versao_sistema`, `usados`, `por_mes` |
+| `planilha_parada` (0.5.0) | o script não consegue ler ou gravar a planilha há mais de 1 hora (com avisos na fila) ou 1 dia (sem) | `hora`, `versao_app`, `versao_sistema`, `ultima_gravacao`, `na_fila`, `erro` |
+| `planilha_coluna` (0.5.0) | um cabeçalho que o script usa sumiu ou foi renomeado; nada é gravado até voltar | `hora`, `versao_app`, `versao_sistema`, `faltando` |
+| `fila_cheia` (0.5.0) | a fila da planilha passou da metade, ou algum aviso não coube nela | `hora`, `versao_app`, `versao_sistema`, `ocupado`, `fora_da_planilha` |
 
 Depois dos campos, uma linha em branco, uma frase com o problema e uma linha `O que fazer:` com o passo
 no celular (o nome do botão do app que resolve). Exemplo:
@@ -109,5 +114,25 @@ versao_sistema: OS1.0.11.0.UNQMIXM
 Sem esse acesso, o app não lê os avisos do Itaú.
 O que fazer: no celular, abra o app, toque em "Conferir os ajustes do celular" e no botão "Abrir acesso às notificações", e ligue o app de novo.
 ```
+
+## `[ITAU-SEMANA]` (script 0.5.0 em diante, só com a planilha criada)
+
+Um por semana, domingo às 10h, na caixa de entrada e no marcador, como não lido.
+Assunto: `[ITAU-SEMANA] 17/01/2027 10:00 conferência da semana, 3 a classificar` (o fim só com itens a classificar).
+
+```
+tipo: semana
+hora: 2027-01-17T10:00:00-03:00
+a_classificar: 3 (R$ 120,00)
+ultima_conferencia: 10/01/2027 (há 7 dias)
+no_limite_desde: não está no limite
+
+Conferência da semana: abra a planilha, aba Conferência, ...
+Planilha: https://docs.google.com/spreadsheets/d/<id>/edit
+```
+
+- `ultima_conferencia: nenhuma` antes da primeira conferência.
+- Na primeira semana do mês (dia 1 a 7) vem também o lembrete de exportar o extrato OFX do mês anterior
+  e colar na aba Importar.
 
 Previsto no plano, ainda não feito: `[ITAU-CONFERENCIA]` (conferência do celular).

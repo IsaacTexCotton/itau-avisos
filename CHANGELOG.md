@@ -4,6 +4,34 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+Script 0.5.0: a planilha. O app não muda (continua 0.4.2) e o contrato do envio também não.
+
+### Decisões (planilha, dezembro de 2026)
+- D8: a planilha é uma cópia. O e-mail continua sendo o registro oficial; o aviso entra numa fila na mesma gravação
+  do ID e vai para a planilha a cada 5 minutos. Planilha parada não atrasa nem derruba a entrega dos e-mails.
+- D9: o script usa só a permissão `drive.file` (enxerga apenas a planilha que ele mesmo criou), com o serviço
+  avançado Sheets. Por isso não há reação na hora a uma edição (o script lê a cada 5 minutos) e o extrato é colado
+  como texto na aba Importar.
+
+### Adicionado (script 0.5.0)
+- Planilha "Avisos Itaú" com Painel, Conferência, Movimentos, Importar e Ajustes (`docs/planilha.md`),
+  criada por `criarPlanilha`; `criarPlanilhaTeste` cria uma de teste com dois avisos inventados.
+- Leitura dos avisos para a planilha: Pix enviado e recebido (com passagem para nomes seus), compra à vista e
+  parcelada no cartão, estorno, entrada no Limite da Conta; aviso não reconhecido com valor vai para classificar.
+- Conferência semanal: saldo inicial, passagens entre conta e cofrinhos, rendimento até um teto e diferenças para
+  explicar. Aviso atrasado não muda saldo já conferido.
+- Importação do extrato OFX colado na aba Importar, sem repetir linhas e sem ler conta nem agência.
+- Mês financeiro pelo dia do salário, reembolso que desconta da categoria de origem, dias sem juros do limite.
+- Gatilhos novos: `processar` (a cada 5 minutos) e `lembrarSemana` (domingo às 10h, e-mail `[ITAU-SEMANA]`).
+- Alertas novos: `limite`, `dias_sem_juros`, `planilha_parada`, `planilha_coluna` e `fila_cheia`.
+- `script/prova/`: prova da permissão mínima, para rodar num projeto separado antes da publicação.
+
+### Alterado (script 0.5.0)
+- Permissão nova `drive.file` e serviço avançado Sheets v4 no `appsscript.json`. Na publicação, rodar
+  `criarPlanilhaTeste` (autoriza) antes de publicar a versão nova do app da Web.
+- O Painel é calculado pelo script, não por fórmulas: as regras (mês do salário, parcelas, reembolsos, situações)
+  ficam num lugar só e não dependem da localidade da planilha.
+
 ## [0.4.2] - 2026-12-15
 
 Primeira versão publicada como Release do GitHub. Inclui tudo o que está abaixo, desde o app 0.3.x.

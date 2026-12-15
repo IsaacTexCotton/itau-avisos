@@ -11,7 +11,7 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
   que imita o redirecionamento do Google.
 - `app/`: app Android (minSdk 26, targetSdk 36, compileSdk 37). Lê os avisos, guarda a fila num arquivo privado e envia
   pelo WorkManager ao script. A única saída de rede é o endereço do script (só `script.google.com/.../exec`).
-- `script/`: script do Google. `src/Regras.js` é puro e roda no Node; `src/Codigo.js` usa os serviços do Google.
+- `script/`: script do Google. `src/Regras.js`, `src/Movimentos.js`, `src/Extrato.js` e `src/Planilha.js` são puros e rodam no Node; `src/Codigo.js` usa os serviços do Google (Gmail, Sheets, Propriedades).
 - `ferramentas/checagens.js`: trava de número de cartão e de segredos. `ferramentas/versao.js`: checagem de versão.
 - `.github/workflows/publicar.yml`: cria a Release com o APK assinado pela chave fixa (`docs/assinatura.md`).
 - `docs/`: contrato do envio e formato do e-mail.

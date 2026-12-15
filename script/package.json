@@ -1,6 +1,6 @@
 {
   "name": "itau-avisos-script",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Script do Google Apps Script que recebe os avisos do app e cria os e-mails no Gmail",
   "scripts": {

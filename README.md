@@ -6,6 +6,7 @@ por um script do Google Apps Script, com cartão, CPF e conta mascarados. Reposi
 - Regras e testes: veja `CLAUDE.md`.
 - Contrato do envio: `docs/contrato.md`.
 - Formato do e-mail: `docs/formato-email.md`.
+- Planilha (script 0.5.0): uso, regras e publicação em `docs/planilha.md`.
 - Roteiro de instalação e testes no Redmi: `docs/roteiro-redmi.md`.
 - Testes no emulador (GitHub): `docs/proposta-emulador.md`.
 
@@ -16,7 +17,7 @@ A primeira troca do app antigo para o da Release exige desinstalar uma vez (pass
 O `app-debug` de Actions → Checagens é só para teste e não instala por cima do app da Release.
 Quando o contrato do envio muda (docs/contrato.md), **publique o script novo antes de instalar o app novo**:
 o script 0.3.x recusa o formato 3 do app 0.4.0 com `formato_invalido`, e o app para de enviar até alguém tocar em "Tentar de novo".
-O script 0.4.0 aceita os formatos 1, 2 e 3.
+O script 0.4.0 e o 0.5.0 aceitam os formatos 1, 2 e 3.
 Depois de instalar, abra o app e toque em "Ver o diagnóstico": a tela diz se está tudo certo e tem o relatório para copiar.
 
 ## Chave do script

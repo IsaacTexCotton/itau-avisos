@@ -138,6 +138,7 @@ afetar o app, e sempre na main (última barreira antes de uma Release, de que o 
 | E1 | `Checagens` só no PR e na main (antes um PR rodava duas vezes) | feita (PR #9) |
 | E2 | No PR, `app` e `emulador` só rodam se algo que os afeta mudou (`ferramentas/mudancas.js`, na dúvida roda; na main sempre) | feita (PR #9) |
 | E3 | Nova tentativa se o emulador não ligar (feita: só repete se nem chegou a gravar `logcat.txt`; falha de teste nunca é repetida) | feita; rodadas mais rápidas (app e emulador em paralelo, cache) só se doer |
+| E5 | No PR, o emulador também é pulado quando só mudam testes (`app/src/test`, `core/src/test`) ou `exemplos/` (`ferramentas/mudancas.js emulador`); o app roda mesmo assim | feita (economia de minutos do Actions, dezembro de 2026) |
 | E4 | Casos novos: 11 (notificação em cada estilo: texto, BigText, InboxStyle, MessagingStyle, só subtexto, vazio, só resumo de grupo) e 12 (app falso com outro pacote, para o aviso do pacote parecido) | feita junto da F1b (app 0.4.5): casos 11 e 12 em `ferramentas/emulador-leitura.sh`; o caso 12 recomeça o app do zero (`pm clear`) porque o aviso local só sai enquanto nenhum aviso do Itaú esperado foi visto |
 
 Prova do filtro: um PR só de documento deve pular `app` e `emulador` (o log do job "O que mudou" diz o motivo); um PR que toca

@@ -2,7 +2,7 @@
 // Quando o app e o emulador precisam rodar num PR (ferramentas/mudancas.js). Na dúvida, roda.
 const test = require('node:test');
 const assert = require('node:assert');
-const { afetaOApp } = require('../../ferramentas/mudancas.js');
+const { afetaOApp, afetaOEmulador } = require('../../ferramentas/mudancas.js');
 
 test('só documento, script e as ferramentas de checagem: o app não é afetado', () => {
   assert.strictEqual(afetaOApp(['docs/plano-correcoes-campo.md']), false);
@@ -32,4 +32,25 @@ test('na dúvida, roda: lista vazia, linhas em branco e nomes estranhos', () => 
   assert.strictEqual(afetaOApp(['docs/../app/x.kt']), true);
   assert.strictEqual(afetaOApp(['scripts/novo.sh']), true);
   assert.strictEqual(afetaOApp(['docs']), true);
+});
+
+test('o emulador também não roda por mudança só de teste, exemplo, documento ou script', () => {
+  assert.strictEqual(afetaOEmulador(['app/src/test/java/app/itauavisos/FunilLeituraAppTest.kt']), false);
+  assert.strictEqual(afetaOEmulador(['core/src/test/kotlin/app/itauavisos/core/PacoteParecidoTest.kt', 'exemplos/mascara.tsv']), false);
+  assert.strictEqual(afetaOEmulador(['docs/a.md', 'script/src/Regras.js', 'exemplos/pedido-app.json']), false);
+  // Mas o app continua sendo testado quando só o teste ou o exemplo mudam (o teste do app lê os exemplos).
+  assert.strictEqual(afetaOApp(['app/src/test/java/app/itauavisos/FunilLeituraAppTest.kt']), true);
+  assert.strictEqual(afetaOApp(['exemplos/pedido-app.json']), true);
+});
+
+test('o emulador roda quando o código do app, do core ou do emulador muda, e na dúvida', () => {
+  [
+    'app/src/main/java/app/itauavisos/OuvinteItau.kt', 'app/src/emulador/AndroidManifest.xml', 'app/build.gradle.kts',
+    'core/src/main/kotlin/app/itauavisos/core/FiltroItau.kt', 'core/build.gradle.kts', 'build.gradle.kts',
+    'emulador/servidor-falso.js', 'ferramentas/emulador-leitura.sh', 'ferramentas/emulador-release.sh',
+    '.github/workflows/checagens.yml', 'gradle/wrapper/gradle-wrapper.properties'
+  ].forEach((f) => assert.strictEqual(afetaOEmulador([f]), true, f));
+  assert.strictEqual(afetaOEmulador(['docs/a.md', 'app/src/main/res/values/strings.xml']), true);
+  assert.strictEqual(afetaOEmulador([]), true);
+  assert.strictEqual(afetaOEmulador(['app/src/test/../main/x.kt']), true);
 });

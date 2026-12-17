@@ -191,7 +191,7 @@ Os contadores novos entram juntos, num só formato, para não haver duas trocas 
 
 | Fase | O que | Itens | Mexe no app? | Depende de |
 |---|---|---|---|---|
-| F0 | Documentos e teste adversarial do script | 1, 3, 4 (roteiro) | Não | nada |
+| F0 | Documentos e teste adversarial do script (**feita em 17/12/2026**, falta a confirmação no celular) | 1, 3, 4 (roteiro), 6 (documento) | Não | nada |
 | F1 | Leitura em cascata, funil local, alerta e botão do pacote | 2, 4 (funil), 5 | Sim | F0 não bloqueia |
 | F2 | Contrato 4, script, resumo e alerta | 2, 4, 5 | Sim (envio) | F1 |
 | F3 | Emulador: casos 11 (estilos) e 12 (pacote diferente) | 2, 5 | Só o app falso | F1 |

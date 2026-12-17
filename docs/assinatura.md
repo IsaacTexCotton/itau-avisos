@@ -65,12 +65,28 @@ O app instalado hoje foi assinado por outra chave, então desta vez é preciso d
 O que muda uma vez: o apelido do cartão (`#xxxx`), porque o segredo dele vai embora com o app. Avisos que ainda
 estiverem na barra são lidos de novo, e o script ignora os que já viraram e-mail.
 
+## Verificação de desenvolvedor do Android (decisão D12)
+Desde 30/09/2026, no Brasil, o Android só instala sem aviso extra apps de desenvolvedor verificado. O app é assinado
+pela chave fixa e baixado do GitHub, então conta como não verificado. Por isso a D5 (instalar e atualizar pelo celular)
+vale **sujeita** a esta etapa. Escolha do Isaac: conta gratuita de distribuição limitada do Android Developer Console
+(sem documento e sem taxa), com a lista de aparelhos autorizados. (Fontes e confiança: seção 8 de `docs/plano-correcoes-campo.md`.)
+- **O que se cadastra:** o pacote `app.itauavisos` e a impressão digital SHA-256 da chave fixa (a mesma de
+  `ferramentas/certificado-assinatura.txt`), mais o identificador do Redmi. Por isso a chave vem antes do cadastro.
+- **A chave não pode mudar:** trocar a chave obriga a refazer o cadastro e a desinstalar o app.
+- **O que ainda não sabemos (confirmar no console):** o limite de aparelhos (os textos do Google dizem 20 ou 50), se a
+  autorização vale para toda atualização e quais telas aparecem. Anote e mande ao Claude.
+- **Plano B:** fluxo avançado do Android (opções de desenvolvedor, reiniciar e esperar 24 horas; precisa ficar ligado
+  para as atualizações) ou instalar pelo PC com ADB, que não passa pela verificação.
+- **Primeiro uso:** se o Android barrar ou pedir confirmação extra na instalação ou na atualização, o roteiro
+  `docs/roteiro-redmi.md` (itens 1b e 2) diz o que aparece e o que fazer.
+
 ## Atualizar (daqui para frente)
 1. Se a Release diz que o script mudou, publique o script antes (veja o README).
 2. No navegador do celular, logado no GitHub: Releases → a versão mais nova → baixe o APK e toque em "Atualizar".
 3. Abra o app e toque em "Ver o diagnóstico". Endereço, chave, fila e ajustes continuam.
 4. Na primeira atualização, anote se o Android pediu de novo "Permitir configurações restritas" e conte ao Claude
-   (ainda não foi testado na HyperOS).
+   (ainda não foi testado na HyperOS). Anote também qualquer confirmação extra (Play Protect, verificação de
+   desenvolvedor).
 
 O `app-debug` das Checagens continua existindo, mas é só para teste: ele não instala por cima do app da Release
 (mesmo pacote, chave diferente).

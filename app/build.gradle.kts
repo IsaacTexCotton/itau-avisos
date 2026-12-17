@@ -72,3 +72,11 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.work:work-testing:2.12.0")
 }
+
+// Quando um teste do app falha, o log do GitHub mostra o esperado e o obtido (antes só aparecia o nome do erro).
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}

@@ -49,6 +49,7 @@ class FunilLeituraAppTest {
     @Test fun `estilo mensagens - o texto de cada mensagem vira o texto do aviso`() {
         val n = construtor().setContentTitle("Itaú")
             .setStyle(Notification.MessagingStyle("Eu").addMessage("Compra de R$ 45,90", hora, "Itaú").addMessage("em PADARIA", hora, "Itaú")).build()
+        assertEquals(listOf("Compra de R$ 45,90", "em PADARIA"), lida(n).mensagens)
         assertEquals("Compra de R$ 45,90\nem PADARIA", TextoAviso.escolherDe(lida(n)))
     }
 

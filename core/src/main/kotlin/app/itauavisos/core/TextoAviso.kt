@@ -11,7 +11,9 @@ object TextoAviso {
      */
     fun escolherDe(n: NotificacaoLida): String {
         val base = escolher(n.textoCurto, n.textoExpandido)
-        if (base.isNotEmpty()) return base
+        // Estilo mensagens: o texto curto costuma ser só a última mensagem. Se as mensagens o contêm e dizem mais, valem elas.
+        val conversa = juntar(n.mensagens)
+        if (base.isNotEmpty()) return if (conversa.length > base.length && conversa.contains(base)) conversa else base
         return juntar(n.linhas).ifEmpty { juntar(n.mensagens) }
             .ifEmpty { n.subtexto?.trim().orEmpty() }
             .ifEmpty { n.textoResumo?.trim().orEmpty() }

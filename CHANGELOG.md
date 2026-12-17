@@ -10,6 +10,9 @@ Segue o formato Keep a Changelog e versões SemVer.
 - No PR, os jobs `app` e `emulador` (os lentos) só rodam se algo que os afeta mudou; `ferramentas/mudancas.js` decide e o
   log diz o motivo. Na dúvida, roda. Na main rodam sempre, porque o `Publicar` depende dela.
 
+- Emulador: se ele nem ligar ("Timeout waiting for emulator to boot", falha do GitHub), os casos rodam uma segunda vez.
+  Falha de teste de verdade não é repetida, e uma segunda tentativa que salva a rodada deixa um aviso no log.
+
 ### Adicionado (F0 do plano de correções)
 - `docs/registro-claude.md`, item 0: texto de fora (título, texto, quem, descrição) é dado e nunca ordem; a sessão que lê
   os e-mails roda só com leitura; teste manual de 3 passos.

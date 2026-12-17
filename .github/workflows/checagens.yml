@@ -136,6 +136,13 @@ jobs:
     timeout-minutes: 40
     env:
       PASTA_TESTE: ${{ github.workspace }}/.teste-emulador
+      APK_APP: app/build/outputs/apk/emulador/app-emulador.apk
+      APK_FALSO: emulador/avisos-falsos/build/outputs/apk/debug/avisos-falsos-debug.apk
+      CERT: ${{ github.workspace }}/.teste-emulador/cert.pem
+      CHAVE_CERT: ${{ github.workspace }}/.teste-emulador/chave-cert.pem
+      REGISTRO: ${{ github.workspace }}/.teste-emulador/servidor.log
+      APK_RELEASE_N: ${{ github.workspace }}/.teste-emulador/release-n.apk
+      APK_RELEASE_N1: ${{ github.workspace }}/.teste-emulador/release-n1.apk
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -171,16 +178,13 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Caso "leitura real" no emulador
+      # Os casos rodam no máximo duas vezes, e a segunda SÓ se o emulador nem chegou a ligar ("Timeout waiting for
+      # emulator to boot", falha de infraestrutura do GitHub): nesse caso os testes não começaram e não existe logcat.txt
+      # (o script o grava no fim). Falha de teste de verdade nunca é repetida.
+      - name: Casos no emulador (1ª tentativa)
+        id: emu1
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          APK_APP: app/build/outputs/apk/emulador/app-emulador.apk
-          APK_FALSO: emulador/avisos-falsos/build/outputs/apk/debug/avisos-falsos-debug.apk
-          CERT: ${{ github.workspace }}/.teste-emulador/cert.pem
-          CHAVE_CERT: ${{ github.workspace }}/.teste-emulador/chave-cert.pem
-          REGISTRO: ${{ github.workspace }}/.teste-emulador/servidor.log
-          APK_RELEASE_N: ${{ github.workspace }}/.teste-emulador/release-n.apk
-          APK_RELEASE_N1: ${{ github.workspace }}/.teste-emulador/release-n1.apk
         with:
           api-level: 34
           target: google_apis
@@ -188,6 +192,17 @@ jobs:
           disable-animations: true
           force-avd-creation: true
           # Depois dos 9 casos, o caso 10 (atualização do release por cima). Os dois rodam mesmo se um falhar.
+          script: r=0; bash ferramentas/emulador-leitura.sh || r=1; bash ferramentas/emulador-release.sh || r=1; exit $r
+      - name: Casos no emulador (2ª tentativa, só se o emulador não ligou)
+        id: emu2
+        if: steps.emu1.outcome == 'failure' && hashFiles('logcat.txt') == ''
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          force-avd-creation: true
           script: r=0; bash ferramentas/emulador-leitura.sh || r=1; bash ferramentas/emulador-release.sh || r=1; exit $r
       - name: Guardar o registro, a tela e o log do servidor falso
         if: always()
@@ -200,3 +215,18 @@ jobs:
             servidor.log
           if-no-files-found: warn
           retention-days: 7
+      - name: Resultado do emulador
+        if: always()
+        env:
+          PRIMEIRA: ${{ steps.emu1.outcome }}
+          SEGUNDA: ${{ steps.emu2.outcome }}
+        run: |
+          echo "1ª tentativa: $PRIMEIRA; 2ª tentativa: ${SEGUNDA:-não houve}"
+          # Um passo anterior falhou (compilação, por exemplo) e os casos nem começaram: o job já está vermelho por isso.
+          [ "$PRIMEIRA" = "skipped" ] && exit 0
+          if [ "$SEGUNDA" = "success" ]; then
+            echo "::warning::O emulador não ligou na 1ª tentativa (falha de infraestrutura) e passou na 2ª."
+          elif [ "$PRIMEIRA" != "success" ] && [ "$SEGUNDA" != "success" ]; then
+            echo "::error::Os casos do emulador falharam."
+            exit 1
+          fi

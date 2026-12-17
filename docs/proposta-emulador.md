@@ -137,7 +137,7 @@ afetar o app, e sempre na main (última barreira antes de uma Release, de que o 
 |---|---|---|
 | E1 | `Checagens` só no PR e na main (antes um PR rodava duas vezes) | feita (PR #9) |
 | E2 | No PR, `app` e `emulador` só rodam se algo que os afeta mudou (`ferramentas/mudancas.js`, na dúvida roda; na main sempre) | feita (PR #9) |
-| E3 | Rodadas mais rápidas (app e emulador em paralelo, cache) e tolerar falha de boot do emulador (nova tentativa) | só se doer; em 17/12 houve 1 falha de boot em 4 rodadas |
+| E3 | Nova tentativa se o emulador não ligar (feita: só repete se nem chegou a gravar `logcat.txt`; falha de teste nunca é repetida) | feita; rodadas mais rápidas (app e emulador em paralelo, cache) só se doer |
 | E4 | Casos novos: 11 (notificação em cada estilo: texto, BigText, InboxStyle, MessagingStyle, só subtexto, vazio, só resumo de grupo) e 12 (app falso com outro pacote, para o aviso do pacote parecido) | junto da F1 de `docs/plano-correcoes-campo.md` |
 
 Prova do filtro: um PR só de documento deve pular `app` e `emulador` (o log do job "O que mudou" diz o motivo); um PR que toca

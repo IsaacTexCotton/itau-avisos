@@ -43,6 +43,11 @@ object Diagnostico {
             "A leitura dos avisos não está conectada agora. O app tenta religar a cada 15 minutos; " +
                 "se continuar assim, desligue e ligue de novo o acesso a notificações."
         )
+        // Plano, item 5: o app viu um app "itau" que não é o esperado e nenhum aviso do esperado chegou.
+        if (r.pacotesParecidosPendentes.isNotEmpty() && r.itauVistas == 0) add(
+            "Vi um app do Itaú com outro nome (${r.pacotesParecidosPendentes.joinToString(", ")}) e nenhum aviso do app esperado. " +
+                "Se é o app do banco, toque em \"Usar este app como o Itaú\" neste diagnóstico."
+        )
         if (!a.bateriaLiberada) add("A liberação de bateria está desligada: a Xiaomi pode encerrar o app.")
         if (!a.permissaoNotificacoes) add("O app está sem permissão de mostrar notificações (ou o aviso do autoteste está bloqueado): o ícone fixo e o autoteste não funcionam.")
         if (a.naoPausar == false) add("\"Pausar atividade do app se não for usado\" está marcado.")
@@ -153,6 +158,7 @@ object Diagnostico {
             )
         }
         l("outros_apps_itau", if (r.pacotesParecidos.isEmpty()) "nenhum" else r.pacotesParecidos.joinToString(", "))
+        l("outros_apps_itau_confirmados", if (r.pacotesConfirmados.isEmpty()) "nenhum" else r.pacotesConfirmados.joinToString(", "))
         return linhas.joinToString("\n") + "\n"
     }
 }

@@ -24,8 +24,9 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
 - Script: `cd script && npm test`.
 - Checagens: `node ferramentas/checagens.js` e `node ferramentas/versao.js` (precisa das tags: `git fetch --tags`).
 - Emulador (quinto passo, só no GitHub): job `emulador` do `checagens.yml`, roda `ferramentas/emulador-leitura.sh`
-  num Android puro (AOSP) com 9 casos: leitura real, modo avião, acesso retirado e devolvido, atualização por cima,
-  fila durante a atualização, reinício, autoteste, force-stop e segundo plano restrito. Depois, `ferramentas/emulador-release.sh`
+  num Android puro (AOSP) com 11 casos: leitura real, modo avião, acesso retirado e devolvido, atualização por cima,
+  fila durante a atualização, reinício, autoteste, force-stop, segundo plano restrito, estilos de notificação e app do Itaú com
+  outro pacote. Depois, `ferramentas/emulador-release.sh`
   faz o caso 10: o release atualiza por cima (N para N+1, mesma chave de teste) e não volta para o N. Não cobre: HyperOS, o início
   automático da Xiaomi, travar o app nem o app real do Itaú; isso é a tarefa 3.5, só no Redmi. Os casos de
   force-stop e segundo plano restrito passaram sem o golpe impedir a entrega no Android puro: não provam recuperação.

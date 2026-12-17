@@ -98,6 +98,16 @@ class TelaDiagnostico : Activity() {
             texto(if (problemas.size == 1) "1 problema:" else "${problemas.size} problemas:", tamanho = 17f, negrito = true)
             problemas.forEach { texto("• $it") }
         }
+        registro.pacotesParecidosPendentes.forEach { pacote ->
+            texto("App parecido com o Itaú: $pacote. Só toque abaixo se for mesmo o app do banco; sem o toque nada dele é lido.")
+            botao("Usar este app como o Itaú ($pacote)") {
+                ConferirAjustes.usarPacoteComoItau(this, pacote)
+                desenhar()
+            }
+        }
+        if (registro.pacotesConfirmados.isNotEmpty()) {
+            texto("Lendo também como Itaú: " + registro.pacotesConfirmados.joinToString(", "))
+        }
         botao("Copiar o relatório") { copiar(relatorio) }
         botao("Compartilhar o relatório") { compartilhar(relatorio) }
         botao("Atualizar") { desenhar() }

@@ -80,14 +80,17 @@ class OuvinteItau : NotificationListenerService() {
     /** Copia o que importa da notificação (rápido, sem arquivo) e entrega a gravação ao executor. */
     private fun tratar(sbn: StatusBarNotification, aoVivo: Boolean) {
         val pacote = sbn.packageName ?: return
+        tratarNotificacao(pacote, sbn.key, sbn.notification ?: return, sbn.postTime, aoVivo)
+    }
+
+    /** O mesmo caminho de [tratar], sem o StatusBarNotification (que o Android não deixa criar nos testes). */
+    internal fun tratarNotificacao(pacote: String, chave: String, n: Notification, postagemMs: Long, aoVivo: Boolean) {
         if (filtro.pareceItau(pacote)) {
-            // Só o nome do pacote, para confirmar na fase 1 qual é o app certo do Itaú.
-            gravador.execute { executar { Caderno.anotarPacoteParecido(this, pacote) } }
+            tratarParecido(pacote, chave, n, postagemMs, aoVivo)
             return
         }
         if (pacote != FiltroItau.PACOTE_ITAU) return
 
-        val n = sbn.notification ?: return
         val extras = n.extras
         // C1: só o jeito da notificação (estilo, nomes das chaves, resumo, canal); nunca título, texto ou valores.
         val formato = formatoDe(n)
@@ -95,8 +98,34 @@ class OuvinteItau : NotificationListenerService() {
             receber(null, formato, aoVivo)
             return
         }
-        receber(lidaDe(sbn.key, pacote, n, extras, System.currentTimeMillis(), sbn.postTime.takeIf { it > 0 }), formato, aoVivo)
+        receber(lidaDe(chave, pacote, n, extras, System.currentTimeMillis(), postagemMs.takeIf { it > 0 }), formato, aoVivo)
     }
+
+    /**
+     * Pacote com "itau" no nome que não é o esperado. Sem o toque do Isaac só o NOME do pacote é guardado (nada da
+     * notificação é aberto). Com o toque ("Usar este app como o Itaú"), ele passa pelo mesmo caminho do Itaú.
+     * A decisão e a leitura dos extras ficam na thread de gravação, depois de conferir a confirmação no arquivo.
+     */
+    private fun tratarParecido(pacote: String, chave: String, n: Notification, postagemMs: Long, aoVivo: Boolean) {
+        val chegouEm = System.currentTimeMillis()
+        gravador.execute {
+            executar {
+                val novo = Caderno.anotarPacoteParecido(this, pacote)
+                if (pacote in Caderno.ler(this).pacotesConfirmados) {
+                    val formato = formatoDe(n)
+                    val lida = n.extras?.let { lidaDe(chave, pacote, n, it, chegouEm, postagemMs.takeIf { t -> t > 0 }) }
+                    gravar(lida, formato, chegouEm, aoVivo, montadorDe(pacote))
+                } else if (novo) {
+                    ConferirAjustes.avisarPacoteParecido(this)
+                }
+            }
+        }
+    }
+
+    /** O montador do Itaú esperado, ou um que também aceita o pacote que o Isaac confirmou. */
+    private fun montadorDe(pacote: String): MontadorDeAviso =
+        if (pacote == FiltroItau.PACOTE_ITAU) montador
+        else MontadorDeAviso(FiltroItau(setOf(FiltroItau.PACOTE_ITAU, pacote)), ApelidoKeystore)
 
     /** Põe na fila de gravação, na ordem de chegada. [aoVivo]: veio de um evento novo (e não da releitura da barra): conta repetidos e pede o envio. [lida] é null quando a notificação veio sem extras. */
     internal fun receber(lida: NotificacaoLida?, formato: FormatoNotificacao, aoVivo: Boolean = true) {
@@ -104,7 +133,10 @@ class OuvinteItau : NotificationListenerService() {
         gravador.execute { executar { gravar(lida, formato, chegouEm, aoVivo) } }
     }
 
-    private fun gravar(lida: NotificacaoLida?, formato: FormatoNotificacao, chegouEm: Long, aoVivo: Boolean) {
+    private fun gravar(
+        lida: NotificacaoLida?, formato: FormatoNotificacao, chegouEm: Long, aoVivo: Boolean,
+        montador: MontadorDeAviso = this.montador,
+    ) {
         threadDaUltimaGravacao = Thread.currentThread().name
         Caderno.anotarFormato(this, formato, chegouEm)
         if (lida == null) {

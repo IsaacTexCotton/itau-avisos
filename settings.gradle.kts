@@ -28,4 +28,6 @@ if (temSdkAndroid) {
     // App de teste com o pacote do Itaú, só para o emulador (nunca vai para o celular do Isaac).
     include(":avisos-falsos")
     project(":avisos-falsos").projectDir = file("emulador/avisos-falsos")
+    include(":avisos-falsos-outro")
+    project(":avisos-falsos-outro").projectDir = file("emulador/avisos-falsos-outro")
 }

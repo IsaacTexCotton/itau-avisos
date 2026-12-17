@@ -4,6 +4,19 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+## [0.5.0] - 2026-12-17
+
+### Alterado (F2 do plano de correções: contrato `formato_envio` 4, decisão D11)
+- App 0.5.0 manda o `formato_envio` 4: a `situacao` ganha os contadores do funil de leitura `itau_vistas`, `itau_sem_texto`,
+  `itau_resumo_ignorado` e `pacotes_parecidos` (este é quantos apps parecidos esperam o toque; só a quantidade, o nome fica no
+  celular). O resto do pedido, a resposta, os erros e o formato do e-mail do aviso não mudam.
+- **Script 0.6.0** aceita os formatos 1 a 4. **Publique o script novo antes de instalar o app novo** (o script 0.5.1 recusa o
+  formato 4 com `formato_invalido`).
+- Decisão D10 aplicada: se nunca chegou nenhum aviso, o alerta `sem_avisos` sai 24 horas depois do primeiro contato (antes, 72), com
+  as três causas prováveis no texto e o funil no e-mail. Com aviso anterior continua 72 horas. O script guarda `AVISO_JA_CHEGOU` para saber.
+- O resumo diário (formato 4) mostra o funil do dia e põe no "Para olhar" as notificações sem texto e o app parecido à espera do toque.
+- `docs/contrato.md`, `docs/formato-email.md`, `docs/registro-claude.md` e `exemplos/pedido-app.json` mudam juntos.
+
 ## [0.4.5] - 2026-12-17
 
 ### Adicionado (F1b do plano de correções: pacote do Itaú diferente do esperado)

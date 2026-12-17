@@ -61,6 +61,10 @@ class Entregador(
                     remascarados = r.remascarados,
                     retidos = r.totalRetidos,
                     repetidosIgnorados = r.repetidosIgnorados,
+                    itauVistas = r.itauVistas,
+                    itauSemTexto = r.itauSemTexto,
+                    itauResumoIgnorado = r.itauResumoIgnorado,
+                    pacotesParecidos = r.pacotesParecidosPendentes.size,
                 )
                 Preparo(lote, ContratoEnvio.montarPedido(chave, versaoApp, r.totalPendentes - lote.size, lote, situacao), vazio = false)
             } ?: return Resultado.PARADO

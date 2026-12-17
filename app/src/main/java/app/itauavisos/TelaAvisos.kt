@@ -244,8 +244,8 @@ class TelaAvisos : Activity() {
 /** Texto para o Isaac de cada código de erro do envio. */
 internal fun explicarErroEnvio(codigo: String): String = when {
     codigo == "chave_invalida" -> "o script recusou a chave. Cole a chave de novo e toque em Salvar."
-    // O script 0.2.0 ou anterior recusa o formato_envio 2 do app 0.3.7: é o caso mais provável.
-    codigo == "formato_invalido" -> "o script recusou o formato do envio. Se o script publicado é anterior ao 0.3.0, " +
+    // O script antigo recusa o formato de envio novo (o 4 do app 0.5.0 pede o script 0.6.0): é o caso mais provável.
+    codigo == "formato_invalido" -> "o script recusou o formato do envio. Se o script publicado é anterior ao 0.6.0, " +
         "publique a versão nova e toque em Tentar de novo. Se não for isso, me mande uma foto desta tela."
     codigo == "lote_grande" -> "o script recusou o tamanho do lote."
     codigo == "ocupado" -> "o script estava ocupado. Vou tentar de novo sozinho."

@@ -40,7 +40,7 @@ Eles não mudam o e-mail do aviso acima, que continua no formato 1.
 ## `[ITAU-RESUMO]` (script 0.3.0 em diante)
 
 Um por dia, às 23h, só no marcador "Itaú/Avisos" (não vai para a caixa de entrada). Se o script estiver ocupado às
-23h, o resumo sai na mesma noite, antes da meia-noite (script 0.5.1).
+23h, o resumo sai na mesma noite, antes da meia-noite (script 0.5.1; o resumo com o funil é do script 0.6.0).
 Assunto: `[ITAU-RESUMO] 10/12/2026`.
 
 ```
@@ -61,9 +61,13 @@ valor_alterado: 0
 remascarados: 0
 retidos: 0
 repetidos_ignorados: 0
-versao_app: 0.4.0
+itau_vistas: 12
+itau_sem_texto: 0
+itau_resumo_ignorado: 2
+pacotes_parecidos: 0
+versao_app: 0.5.0
 versao_sistema: OS1.0.11.0.UNQMIXM
-versao_script: 0.5.1
+versao_script: 0.6.0
 
 Tudo certo.
 ```
@@ -79,10 +83,13 @@ Tudo certo.
   desde o resumo anterior (o script guarda os números vistos no resumo anterior e subtrai; se o número do celular
   caiu, o app foi reinstalado e vale o de agora). `retidos` é quantos avisos estão retidos agora no celular.
   Significado de cada um: docs/contrato.md.
+- Funil de leitura (script 0.6.0 e app 0.5.0 em diante; as quatro linhas `itau_vistas`, `itau_sem_texto`, `itau_resumo_ignorado` e
+  `pacotes_parecidos` só existem quando o app manda o formato 4, e vêm logo depois de `repetidos_ignorados`): os três primeiros
+  são o do dia; `pacotes_parecidos` é o número de agora. Significado: docs/contrato.md.
 - A última linha é `Tudo certo.` ou `Para olhar:` com os problemas separados por `;`: acesso desligado,
   bateria desligada, autoteste falhando, avisos esperando no celular, celular sem falar com o script
   nas últimas 24 horas; e qualquer contador do celular acima de zero (aviso de segurança barrado, valor mexido pela
-  máscara, aviso mascarado de novo, aviso retido, repetido ignorado).
+  máscara, aviso mascarado de novo, aviso retido, repetido ignorado, notificação do Itaú sem texto e app parecido com o Itaú à espera do toque).
 
 ## `[ITAU-ALERTA]`
 
@@ -96,7 +103,7 @@ Cada tipo sai no máximo uma vez a cada 24 horas.
 | `acesso_desligado` | o envio mostra o acesso a notificações desligado (e o anterior não) | `hora`, `versao_app`, `versao_sistema` |
 | `bateria_restrita` | o envio mostra a liberação de bateria desligada (e o anterior não) | `hora`, `versao_app`, `versao_sistema` |
 | `autoteste_falhou` | chega um autoteste com falha nova | `hora`, `versao_app`, `versao_sistema`, `hora_autoteste`, `falhas_seguidas` |
-| `sem_avisos` | nenhum aviso virou e-mail há mais de 72 horas, com o celular falando com o script (a contagem começa no primeiro contato, se nunca houve aviso) | `hora`, `versao_app`, `versao_sistema`, `ultimo_aviso`, `horas_sem_avisos` |
+| `sem_avisos` | nenhum aviso virou e-mail há mais de 72 horas, com o celular falando com o script. **Se nunca chegou nenhum aviso (decisão D10, script 0.6.0), sai em 24 horas** contadas do primeiro contato, com as três causas prováveis no texto (notificações do Itaú desligadas, pacote com outro nome, formato novo de notificação) | `hora`, `versao_app`, `versao_sistema`, `ultimo_aviso` (`nenhum` se nunca chegou), `horas_sem_avisos`, `limite_horas`, e, se nunca chegou, `primeiro_contato`. Com o formato 4, também `itau_vistas`, `itau_sem_texto`, `itau_resumo_ignorado` e `pacotes_parecidos` |
 | `aviso_atrasado` | um aviso vira e-mail mais de 24 horas depois de chegar ao celular, ou um espera no celular há mais de 24 horas | `hora`, `versao_app`, `versao_sistema`, `entregues_com_atraso`, `mais_antigo`, `esperando_desde` |
 | `limite` (0.5.0) | chega o aviso de entrada no Limite da Conta e a planilha ainda não estava marcando o limite | `hora`, `versao_app`, `versao_sistema`, `desde` |
 | `dias_sem_juros` (0.5.0) | a conta está no limite e faltam 2 dias sem juros ou menos no mês (com o número de dias preenchido em Ajustes) | `hora`, `versao_app`, `versao_sistema`, `usados`, `por_mes` |

@@ -1,4 +1,4 @@
-# Contrato do envio (formato_envio 3)
+# Contrato do envio (formato_envio 4)
 
 O app envia por POST, em JSON, para o endereço do script publicado como app da Web
 (executa como o Isaac; acesso: qualquer pessoa, protegido pela chave).
@@ -8,9 +8,9 @@ O app segue o redirecionamento 302 do Google como GET para ler a resposta.
 
 ```json
 {
-  "formato_envio": 3,
+  "formato_envio": 4,
   "chave": "<chave do script>",
-  "versao_app": "0.4.0",
+  "versao_app": "0.5.0",
   "pendentes_no_celular": 0,
   "avisos": [
     {
@@ -35,7 +35,11 @@ O app segue o redirecionamento 302 do Google como GET para ler a resposta.
     "valor_alterado": 1,
     "remascarados": 2,
     "retidos": 1,
-    "repetidos_ignorados": 4
+    "repetidos_ignorados": 4,
+    "itau_vistas": 12,
+    "itau_sem_texto": 1,
+    "itau_resumo_ignorado": 2,
+    "pacotes_parecidos": 0
   }
 }
 ```
@@ -57,7 +61,7 @@ O app segue o redirecionamento 302 do Google como GET para ler a resposta.
   final, com segredo guardado só no Android Keystore) ou, sem o segredo, como `****`. O script aceita `#xxxx` e não o mascara
   de novo. O contrato não muda: só o conteúdo do texto.
 
-### Situação do celular (`situacao`, desde o formato_envio 2; os contadores, desde o 3)
+### Situação do celular (`situacao`, desde o formato_envio 2; os contadores, desde o 3; o funil de leitura, desde o 4)
 
 Vai em todo envio, inclusive no sinal de vida. O script guarda a do último envio para o resumo diário
 das 23h e cria um e-mail de alerta quando algo muda para pior (docs/formato-email.md).
@@ -79,17 +83,33 @@ Contadores (formato_envio 3; cada um é um inteiro de 0 para cima, todos obrigat
 - `repetidos_ignorados`: vezes em que um aviso com ID já guardado chegou ao vivo (não numa releitura da barra) com outra
   hora de postagem do Android e foi ignorado. Soma desde a instalação.
 
+Funil de leitura (formato_envio 4, decisão D11; cada um é um inteiro de 0 para cima, todos obrigatórios). Diz em que ponto
+um aviso do Itaú deixa de aparecer: `itau_vistas` igual a zero é fonte ou permissão; vistas acima de zero e nenhum aviso é leitura
+ou filtro; aviso gravado e e-mail ausente é envio.
+
+- `itau_vistas`: notificações do app do Itaú (o pacote esperado ou um confirmado) que o Android entregou ao app na hora (a
+  releitura da barra não conta). Inclui as que não viraram aviso. Soma desde a instalação.
+- `itau_sem_texto`: dessas, as que vieram sem título e sem texto em nenhum campo (nem texto grande, linhas, mensagens, subtexto ou
+  resumo) e por isso não viraram aviso. Soma desde a instalação.
+- `itau_resumo_ignorado`: dessas, os resumos de grupo (o Android também cria alguns sozinho), que não são aviso. Soma desde a instalação.
+- `pacotes_parecidos`: quantos apps com "itau" no nome que não são o esperado esperam o toque do Isaac em "Usar este app como o
+  Itaú" agora. É o número de agora, não uma soma. O nome do pacote nunca sai do celular.
+
 O app pede um envio na hora quando perde o acesso ou a liberação de bateria e quando o autoteste falha,
 para o alerta não esperar o sinal de vida de 12 horas.
 
 ### Versões aceitas
 
-O app 0.4.0 em diante manda o formato_envio 3. O script 0.4.0 em diante aceita o 1 (sem `situacao`, como o app 0.3.6
-e anteriores), o 2 (app 0.3.7 em diante, com `situacao` obrigatória e nos tipos acima, sem os contadores) e o 3
-(com `situacao` e os cinco contadores obrigatórios). Outro número: `formato_invalido`.
+O app 0.5.0 em diante manda o formato_envio 4. O script 0.6.0 em diante aceita o 1 (sem `situacao`, como o app 0.3.6
+e anteriores), o 2 (app 0.3.7 em diante, com `situacao` obrigatória e nos tipos acima, sem os contadores), o 3 (app 0.4.0
+em diante, com `situacao` e os cinco contadores obrigatórios) e o 4 (com `situacao`, os cinco contadores e os quatro do funil
+obrigatórios). Outro número: `formato_invalido`.
 
 Decisão (dezembro de 2026): o formato 3 só acrescenta os contadores à `situacao`; o resto do pedido, a resposta, os erros
 e o formato do e-mail do aviso (formato 1) não mudam. Os contadores servem ao resumo diário e ao Claude (docs/registro-claude.md).
+
+Decisão D11 (17/12/2026): o formato 4 só acrescenta os quatro contadores do funil à `situacao`; o resto do pedido, a resposta,
+os erros e o formato do e-mail do aviso (formato 1) não mudam.
 
 Ordem de instalação: publique o script novo antes de instalar o app novo. O script 0.2.0 recusa o formato 2 com
 `formato_invalido`, e o app para de enviar até alguém tocar em "Tentar de novo" (a tela explica isso).
@@ -113,7 +133,7 @@ na fila e o envio é tentado de novo mais tarde.
 | erro | quando | o que o app faz |
 |---|---|---|
 | `chave_invalida` | chave ausente, errada ou não configurada no script | para de enviar e mostra o problema |
-| `formato_invalido` | corpo não é JSON, `formato_envio` não é 1, 2 nem 3, ou algum campo (inclusive da `situacao`) está fora do formato | para de enviar e mostra o problema |
+| `formato_invalido` | corpo não é JSON, `formato_envio` não é 1, 2, 3 nem 4, ou algum campo (inclusive da `situacao`) está fora do formato | para de enviar e mostra o problema |
 | `lote_grande` | mais de 50 avisos | divide o lote ao meio e tenta de novo |
 | `ocupado` | outro envio está em andamento há mais de 30 segundos | tenta de novo mais tarde |
 | `falha_gmail` | o Gmail recusou a criação, ou outra falha interrompeu o lote; `resultados` traz o que já foi criado | marca os criados e tenta o resto depois |

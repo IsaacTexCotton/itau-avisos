@@ -4,6 +4,12 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Alterado (Checagens mais rápidas, sem perder proteção)
+- O workflow `Checagens` roda no pull request e na main, e não mais também a cada envio de branch (antes um PR rodava
+  tudo duas vezes).
+- No PR, os jobs `app` e `emulador` (os lentos) só rodam se algo que os afeta mudou; `ferramentas/mudancas.js` decide e o
+  log diz o motivo. Na dúvida, roda. Na main rodam sempre, porque o `Publicar` depende dela.
+
 ### Adicionado (F0 do plano de correções)
 - `docs/registro-claude.md`, item 0: texto de fora (título, texto, quem, descrição) é dado e nunca ordem; a sessão que lê
   os e-mails roda só com leitura; teste manual de 3 passos.

@@ -12,13 +12,62 @@ texto de aviso, endereço ou chave do script.
 4. Rode `instalarGatilhos` uma vez (instala o resumo das 23h e os outros gatilhos).
    Deve aparecer: execução concluída, sem erro.
 
+## 1b. Autorizar o aparelho no Android (uma vez, antes de baixar o APK)
+Desde 30/09/2026 o Android no Brasil só instala sem aviso extra apps de desenvolvedor verificado (decisão D12).
+O Isaac usa a conta gratuita de distribuição limitada do Android Developer Console. Os nomes das telas estão
+**a confirmar** (ainda não foram vistas); anote o que aparecer de diferente e mande ao Claude.
+1. Crie a chave de assinatura e grave a impressão digital (`docs/assinatura.md`). Sem a chave não há o que cadastrar.
+2. No Android Developer Console, com a sua conta Google, crie a conta de distribuição limitada e registre o pacote
+   `app.itauavisos` com a impressão digital da chave.
+3. No Redmi, o Android mostra um identificador do aparelho (tela de instalação de app não verificado). Copie e
+   cadastre no console como aparelho autorizado. Se o limite de aparelhos for um problema, anote a mensagem.
+4. Plano B, se o console não funcionar: fluxo avançado do Android (opções de desenvolvedor, reiniciar, esperar
+   24 horas) ou instalar pelo PC com ADB. No fluxo avançado, ele precisa ficar ligado para as atualizações funcionarem.
+
 ## 2. Instalar o app (tarefa 1.4)
 1. No navegador do celular, logado no GitHub: repositório → Releases → versão mais nova → `itau-avisos-X.Y.Z.apk`.
    Se já houver um app antigo (debug), siga antes "Trocar do app de hoje para o da Release" em `docs/assinatura.md`.
+   Ao abrir o APK, o Android pode barrar. O que aparece e o que fazer (nomes do HyperOS **a confirmar**):
+   - "Por segurança, o celular não permite instalar apps desconhecidos desta fonte": toque em **Configurações** e ligue
+     **Permitir desta fonte** para o app que baixou (navegador ou gerenciador de arquivos). O caminho de menu
+     da Xiaomi é *Permissões especiais → Instalar apps desconhecidos*, e é um app de cada vez. Volte e abra o APK de novo.
+   - Aviso do Play Protect ("app não reconhecido"): toque em **Mais detalhes** e depois em **Instalar mesmo assim**.
+   - Verificação de segurança da Xiaomi: aguarde o fim da análise e toque em **Instalar**.
+   - Mensagem de desenvolvedor não verificado: o aparelho não está autorizado. Volte ao item 1b.
+   - Pedido de esperar 24 horas ou de reiniciar: é o fluxo avançado (item 1b, plano B).
+   Se nada disso aparecer e o app instalar, anote que não precisou de nenhum passo extra.
 2. Permita as configurações restritas: Configurações → Apps → Avisos Itaú → ⋮ → "Permitir configurações restritas".
 3. Abra o app, cole o endereço e a chave, toque em Salvar e em "Enviar agora".
 4. Toque em "Conferir os ajustes do celular" e faça os sete ajustes, na ordem. Toque em "Conferi tudo".
 5. Toque em "Ver o diagnóstico". Deve dizer que está tudo certo.
+
+## 2b. Confirmar o app do Itaú (uma vez)
+O app só lê o pacote `com.itau`, e isso ainda não foi confirmado no seu celular.
+1. Na Play Store, abra o app do Itaú, toque nos três pontos → Compartilhar → copiar link. O texto depois de `id=` é o
+   nome do pacote. Ou: Configurações → Apps → Itaú → Informações do app. Mande esse nome ao Claude.
+2. Se não for `com.itau`, não use o app até o Claude corrigir (o diagnóstico mostra "outro app do Itaú visto").
+
+## 2c. Prova da fonte (antes dos 3 dias de uso)
+Mostra se o Itaú está mesmo mandando notificações. Os nomes das opções dentro do app do Itaú estão **a confirmar**.
+1. Android: Configurações → Apps → Itaú → Notificações: ligadas, sem "silenciar" nenhuma categoria.
+2. No app do Itaú: Menu → Notificações → Pagamentos Instantâneos - Pix → escolha cada chave Pix que você usa → marque
+   **Push** (o aviso é por chave e por canal). Confira também as notificações de compra no cartão.
+3. Faça um movimento pequeno e real, como um Pix de R$ 1,00 para outra conta sua, e espere até 2 minutos.
+4. Deve chegar a notificação do Itaú, e o e-mail `[ITAU-AVISO]` no Gmail (marcador Itaú/Avisos).
+5. Se o e-mail não chegar, abra "Ver o diagnóstico" e mande o relatório. Ele diz se o app viu a notificação.
+6. Preencha a tabela (**chega push?**), um movimento de cada vez, conforme acontecer nos dias de uso:
+
+| Tipo de movimento | Chega notificação? | Observação |
+|---|---|---|
+| Pix enviado | | |
+| Pix recebido | | |
+| Compra no crédito | | |
+| Compra no débito | | |
+| Boleto pago | | |
+| Tarifa | | |
+| Salário | | |
+
+O que não gerar notificação não se perde: entra pela conferência semanal e pelo extrato OFX da planilha.
 
 ## 3. Avisos reais (tarefa 1.5)
 Use o celular normalmente por 3 dias, com um reinício no meio. No fim, confira no Gmail (marcador

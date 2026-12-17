@@ -127,3 +127,18 @@ emulador exige root e não vale o custo).
 4. Registrar no plano (quadro: tarefa 3.6; decisões: "emulador AOSP no lugar de HyperOS", com data),
    no `CLAUDE.md` (comando novo, que só roda no GitHub), no README e no CHANGELOG.
 Cada etapa é um envio ao GitHub e uma leitura dos logs; conte com algumas rodadas por etapa.
+
+## Plano de evolução do emulador no GitHub (17/12/2026)
+
+Raiz: o emulador rodava por hábito, e não por risco; ele não sabia o que mudou no PR. Princípio: roda quando a mudança pode
+afetar o app, e sempre na main (última barreira antes de uma Release, de que o `Publicar` depende).
+
+| Fase | O que | Estado |
+|---|---|---|
+| E1 | `Checagens` só no PR e na main (antes um PR rodava duas vezes) | feita (PR #9) |
+| E2 | No PR, `app` e `emulador` só rodam se algo que os afeta mudou (`ferramentas/mudancas.js`, na dúvida roda; na main sempre) | feita (PR #9) |
+| E3 | Rodadas mais rápidas (app e emulador em paralelo, cache) e tolerar falha de boot do emulador (nova tentativa) | só se doer; em 17/12 houve 1 falha de boot em 4 rodadas |
+| E4 | Casos novos: 11 (notificação em cada estilo: texto, BigText, InboxStyle, MessagingStyle, só subtexto, vazio, só resumo de grupo) e 12 (app falso com outro pacote, para o aviso do pacote parecido) | junto da F1 de `docs/plano-correcoes-campo.md` |
+
+Prova do filtro: um PR só de documento deve pular `app` e `emulador` (o log do job "O que mudou" diz o motivo); um PR que toca
+`app/`, `core/`, `emulador/`, `exemplos/`, `ferramentas/` (exceto as de checagem) ou os workflows deve rodar os dois.

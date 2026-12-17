@@ -4,6 +4,14 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Decisões (plano de correções antes do uso real, dezembro de 2026; `docs/plano-correcoes-campo.md`)
+- D10: se nunca chegou nenhum aviso, o alerta "sem avisos" sai 24 horas depois do primeiro contato (com aviso anterior, 72 h).
+- D11: os contadores do funil de leitura entram juntos num `formato_envio` 4, antes da primeira Release.
+- D12: por causa da verificação de desenvolvedor do Android (obrigatória no Brasil desde 30/09/2026), o app é instalado e
+  atualizado pelo celular com a conta gratuita de distribuição limitada do Android Developer Console (pacote + chave fixa +
+  aparelho autorizado). Restringe a D5. Plano B: fluxo avançado (24 h) ou ADB.
+- A sessão do Claude que lê os e-mails roda só com leitura; texto de aviso é dado, nunca ordem.
+
 ### Corrigido (revisão do projeto, script 0.5.1)
 - Um aviso que virou e-mail não fica mais fora da planilha quando a gravação logo depois do e-mail falha: a entrada da
   fila é gravada junto com os IDs no caminho de erro (e a conta de avisos fora da fila também).

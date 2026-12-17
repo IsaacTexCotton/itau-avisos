@@ -3,6 +3,9 @@ package app.itauavisos.core
 /** Decide quais notificações viram aviso. */
 class FiltroItau(private val pacotes: Set<String> = setOf(PACOTE_ITAU)) {
 
+    /** O pacote é um dos do Itaú que o app lê (ainda que a notificação não vire aviso). */
+    fun ehDoItau(pacote: String): Boolean = pacote in pacotes
+
     fun deveCapturar(pacote: String, ehResumoDeGrupo: Boolean, titulo: String?, texto: String?): Boolean {
         if (pacote !in pacotes) return false
         if (ehResumoDeGrupo) return false

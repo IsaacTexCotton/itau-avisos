@@ -24,6 +24,14 @@ data class NotificacaoLida(
     val textoExpandido: String?,
     /** Hora em que o Android recebeu a notificação (postTime). Não muda numa releitura da barra. */
     val horaPostagemMs: Long? = null,
+    /** Estilo lista (EXTRA_TEXT_LINES). Só entram no texto quando o curto e o expandido faltam. */
+    val linhas: List<String> = emptyList(),
+    /** Estilo mensagens (EXTRA_MESSAGES): o texto de cada mensagem. */
+    val mensagens: List<String> = emptyList(),
+    /** EXTRA_SUB_TEXT. */
+    val subtexto: String? = null,
+    /** EXTRA_SUMMARY_TEXT. */
+    val textoResumo: String? = null,
 )
 
 class MontadorDeAviso(
@@ -32,7 +40,11 @@ class MontadorDeAviso(
     private val apelido: ApelidoDoFinal? = null,
 ) {
 
-    enum class Resultado { AVISO, IGNORADO, BARRADO_SEGURANCA }
+    /**
+     * IGNORADO: não é do Itaú (nunca foi lido). SEM_TEXTO e RESUMO_DE_GRUPO são do Itaú e não viraram aviso, mas ficam
+     * contados (nada some em silêncio): ver [RegistroAvisos.anotarFunil].
+     */
+    enum class Resultado { AVISO, IGNORADO, BARRADO_SEGURANCA, SEM_TEXTO, RESUMO_DE_GRUPO }
 
     /** O que aconteceu com a notificação: o aviso pronto, ou o motivo de não ter virado aviso. */
     class Avaliacao(val motivo: Resultado, val aviso: Aviso? = null, val valorAlterado: Boolean = false)
@@ -41,7 +53,10 @@ class MontadorDeAviso(
     fun montar(n: NotificacaoLida): Aviso? = avaliar(n).aviso
 
     fun avaliar(n: NotificacaoLida): Avaliacao {
-        val texto = TextoAviso.escolher(n.textoCurto, n.textoExpandido)
+        val texto = TextoAviso.escolherDe(n)
+        if (!filtro.ehDoItau(n.pacote)) return Avaliacao(Resultado.IGNORADO)
+        if (n.ehResumoDeGrupo) return Avaliacao(Resultado.RESUMO_DE_GRUPO)
+        if (n.titulo.isNullOrBlank() && texto.isBlank()) return Avaliacao(Resultado.SEM_TEXTO)
         if (!filtro.deveCapturar(n.pacote, n.ehResumoDeGrupo, n.titulo, texto)) return Avaliacao(Resultado.IGNORADO)
         // Antes de mascarar e de gravar: um aviso de segurança não deixa rastro além de um contador.
         if (FiltroSeguranca.ehAvisoDeSeguranca(n.titulo, texto)) return Avaliacao(Resultado.BARRADO_SEGURANCA)

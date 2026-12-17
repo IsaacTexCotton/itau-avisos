@@ -1,8 +1,11 @@
 name: Checagens
 
+# Roda no pull request e na main. Um branch sem PR não roda nada, e um PR não roda duas vezes (antes rodava também
+# a cada envio de branch). O app e o emulador (os jobs lentos) só rodam no PR quando algo que os afeta mudou;
+# na main rodam sempre, porque o workflow "Publicar" depende desta execução.
 on:
   push:
-    branches: [main, 'claude/**']
+    branches: [main]
   pull_request:
 
 permissions:
@@ -13,6 +16,45 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Decide se o app e o emulador precisam rodar. Na dúvida, roda (ferramentas/mudancas.js).
+  mudancas:
+    name: O que mudou
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.decidir.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - id: decidir
+        env:
+          EVENTO: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          TOPO: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENTO" != "pull_request" ]; then
+            echo "::notice::Envio à main: o app e o emulador rodam sempre."
+            echo "app=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! arquivos=$(git diff --name-only "$BASE...$TOPO"); then
+            echo "::notice::Não deu para listar o que mudou: o app e o emulador rodam."
+            echo "app=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Arquivos mudados:"; echo "$arquivos"
+          app=$(printf '%s\n' "$arquivos" | node ferramentas/mudancas.js)
+          if [ "$app" = "true" ]; then
+            echo "::notice::Algo que afeta o app mudou: o app e o emulador rodam."
+          else
+            echo "::notice::Só documento, script ou ferramenta de checagem mudou: o app e o emulador foram pulados."
+          fi
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+
   seguranca:
     name: Sem cartão nem segredo
     runs-on: ubuntu-latest
@@ -43,6 +85,8 @@ jobs:
 
   app:
     name: App Android (testes e compilação)
+    needs: mudancas
+    if: needs.mudancas.outputs.app == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -86,7 +130,8 @@ jobs:
   # (variante "emulador") e o certificado de teste só existem aqui; o APK que o Isaac instala é o da Release.
   emulador:
     name: Emulador Android (API 34)
-    needs: app
+    needs: [mudancas, app]
+    if: needs.mudancas.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:

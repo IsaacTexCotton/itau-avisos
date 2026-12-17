@@ -2,6 +2,12 @@
 
 Revisada contra o código em 14/12/2026. Só proposta: nada disto foi construído.
 
+> **Quando roda (17/12/2026):** no pull request, o job `emulador` (e o `app`, de que ele depende) só roda se algo que os
+> afeta mudou (`ferramentas/mudancas.js`); na main roda sempre. Antes rodava também a cada envio de branch, ou seja, duas
+> vezes por PR. Uma rodada completa leva cerca de 16 minutos (app 4, emulador 12). Em 17/12 o emulador falhou uma vez com
+> "Timeout waiting for emulator to boot" (o emulador não ligou), e a outra rodada, do mesmo commit, passou: é falha de
+> infraestrutura, não do app.
+
 ## Objetivo
 Provar no GitHub Actions, sem o Redmi, o que o Robolectric não prova: o serviço de leitura real,
 o WorkManager real, modo avião, reinício, acesso retirado e atualização por cima.

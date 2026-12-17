@@ -227,14 +227,14 @@ postar_estilo() { # tag, estilo, título, texto (inventados, só ASCII); o app f
 }
 funil() { # pede ao app os contadores e mostra a linha "funil vistas=..." (só números e nomes de pacote)
   local antes depois
-  antes=$(adb logcat -d -s EmuladorTeste:I | grep -c "funil vistas=")
+  antes=$(adb logcat -d -s EmuladorTeste:I | grep -c "funil conectado=")
   adb shell am broadcast -n "$APP/.DiagnosticoPeloTeste" >/dev/null
   for _ in $(seq 1 15); do
-    depois=$(adb logcat -d -s EmuladorTeste:I | grep -c "funil vistas=")
+    depois=$(adb logcat -d -s EmuladorTeste:I | grep -c "funil conectado=")
     [ "$depois" -gt "$antes" ] && break
     sleep 1
   done
-  adb logcat -d -s EmuladorTeste:I | grep "funil vistas=" | tail -1 | sed 's/^.*EmuladorTeste: //'
+  adb logcat -d -s EmuladorTeste:I | grep "funil conectado=" | tail -1 | sed 's/^.*EmuladorTeste: //'
 }
 campo() { sed -n "s/.*[ ]$1=\([^ ]*\).*/\1/p"; } # valor de "nome=valor" numa linha do funil
 esperar_funil() { # campo, valor mínimo, segundos
@@ -277,7 +277,9 @@ ok_ou_falha "o resumo de grupo ficou contado" $([ "$(echo "$depois" | campo resu
 
 # ---------- caso 12: app do Itaú com outro nome de pacote ----------
 passo "Caso 12 - app parecido (com.itau.teste): avisa, não lê sem o toque, lê depois do toque"
-# Recomeça o app do zero: o aviso local só sai enquanto nenhum aviso do Itaú esperado foi visto.
+# Recomeça o app do zero: o aviso local só sai enquanto nenhum aviso do Itaú esperado foi visto. O force-stop do app falso
+# tira as notificações dele da barra (senão a leitura as releria ao religar e o registro não começaria vazio).
+adb shell am force-stop $FALSO
 adb shell pm clear $APP >/dev/null
 adb shell pm grant $APP android.permission.POST_NOTIFICATIONS || falhou=1
 adb shell cmd notification disallow_listener "$APP/$APP.OuvinteItau" >/dev/null 2>&1

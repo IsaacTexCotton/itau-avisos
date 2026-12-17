@@ -44,7 +44,7 @@ class FunilLeituraTest {
     @Test fun `estilo mensagens com o curto sendo so a ultima mensagem usa a conversa inteira`() {
         assertEquals("Compra de R$ 45,90\nem PADARIA", TextoAviso.escolherDe(n(curto = "em PADARIA", mensagens = listOf("Compra de R$ 45,90", "em PADARIA"))))
         // Mensagens que não contêm o curto não o substituem.
-        assertEquals("curto", TextoAviso.escolherDe(n(curto = "curto", mensagens = listOf("outra coisa maior que o curto"))))
+        assertEquals("curto", TextoAviso.escolherDe(n(curto = "curto", mensagens = listOf("outra coisa bem maior que o resto"))))
     }
 
     @Test fun `o texto curto manda - os campos novos só entram quando ele falta`() {

@@ -1,5 +1,6 @@
 // O mesmo app de teste de avisos falsos, mas com outro pacote (com.itau.teste): serve ao caso 12 do emulador (o app
-// vê um app "itau" que não é o esperado). Usa o código e o manifesto de ../avisos-falsos. Nunca vai para o celular.
+// vê um app "itau" que não é o esperado). O código e o manifesto são CÓPIAS dos de ../avisos-falsos (o Gradle não compila
+// Kotlin de outra pasta aqui); `script/test/apps-falsos.test.js` falha se deixarem de ser iguais. Nunca vai para o celular.
 plugins {
     id("com.android.application")
 }
@@ -21,8 +22,4 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    sourceSets["main"].apply {
-        java.srcDir("../avisos-falsos/src/main/java")
-        manifest.srcFile("../avisos-falsos/src/main/AndroidManifest.xml")
-    }
 }

@@ -223,6 +223,7 @@ postar_estilo() { # tag, estilo, título, texto (inventados, só ASCII); o app f
   [ -n "${3:-}" ] && c="$c --es titulo '$3'"
   [ -n "${4:-}" ] && c="$c --es texto '$4'"
   adb shell "$c" >/dev/null || falhou=1
+  sleep 2 # um pedido de cada vez: a tela invisível do app falso reaproveita a anterior se ainda estiver fechando
 }
 funil() { # pede ao app os contadores e mostra a linha "funil vistas=..." (só números e nomes de pacote)
   local antes depois
@@ -269,9 +270,10 @@ no_registro 'textos=\[.*Compra de R\$ 33,00 / em PADARIA MENSAGENS DE TESTE'; ok
 no_registro 'textos=\[.*Compra de R\$ 7,00 em LOJA SUBTEXTO DE TESTE'; ok_ou_falha "só subtexto: o subtexto virou o texto" $?
 esperar_funil vistas $((v0 + 6)) 60
 depois=$(funil); echo "depois: $depois"
-ok_ou_falha "o funil viu as 6 notificações" $([ "$(echo "$depois" | campo vistas)" -eq $((v0 + 6)) ] && echo 0 || echo 1)
+# O Android também cria resumos de grupo sozinho (agrupamento automático) e eles passam pela leitura: por isso "pelo menos".
+ok_ou_falha "o funil viu as 6 notificações (e talvez resumos automáticos do Android)" $([ "$(echo "$depois" | campo vistas)" -ge $((v0 + 6)) ] && echo 0 || echo 1)
 ok_ou_falha "a vazia ficou contada como sem texto" $([ "$(echo "$depois" | campo sem_texto)" -eq $((s0 + 1)) ] && echo 0 || echo 1)
-ok_ou_falha "o resumo de grupo ficou contado" $([ "$(echo "$depois" | campo resumo)" -eq $((r0 + 1)) ] && echo 0 || echo 1)
+ok_ou_falha "o resumo de grupo ficou contado" $([ "$(echo "$depois" | campo resumo)" -ge $((r0 + 1)) ] && echo 0 || echo 1)
 
 # ---------- caso 12: app do Itaú com outro nome de pacote ----------
 passo "Caso 12 - app parecido (com.itau.teste): avisa, não lê sem o toque, lê depois do toque"
@@ -279,8 +281,11 @@ passo "Caso 12 - app parecido (com.itau.teste): avisa, não lê sem o toque, lê
 adb shell pm clear $APP >/dev/null
 adb shell pm grant $APP android.permission.POST_NOTIFICATIONS || falhou=1
 adb shell cmd notification disallow_listener "$APP/$APP.OuvinteItau" >/dev/null 2>&1
+sleep 3
 adb shell cmd notification allow_listener "$APP/$APP.OuvinteItau" || falhou=1
 adb shell am start -W -n "$APP/.TelaAvisos" >/dev/null || falhou=1
+for _ in $(seq 1 30); do funil | grep -q "conectado=true" && break; sleep 2; done
+funil | grep -q "conectado=true"; ok_ou_falha "a leitura religou depois de recomeçar o app do zero" $?
 adb shell am broadcast -n "$APP/.ConfigurarPeloTeste" --es endereco "$ENDERECO" --es chave "$CHAVE_TESTE" >/dev/null
 for _ in $(seq 1 15); do
   [ "$(adb logcat -d -s EmuladorTeste:I | grep -c 'configurado=true')" -ge 2 ] && break

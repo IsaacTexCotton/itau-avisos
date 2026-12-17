@@ -16,6 +16,19 @@ import android.os.Bundle
 class Postar : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        postar()
+        finish()
+    }
+
+    /** Se um pedido chega enquanto a tela anterior ainda fecha, o Android reaproveita a tela: sem isto o aviso se perdia. */
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        postar()
+        finish()
+    }
+
+    private fun postar() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("avisos", "Avisos de teste", NotificationManager.IMPORTANCE_DEFAULT))
         val titulo = intent.getStringExtra("titulo").orEmpty()
@@ -46,6 +59,5 @@ class Postar : Activity() {
             else -> b.setContentTitle(titulo).setContentText(texto)
         }
         nm.notify(intent.getStringExtra("tag"), 1, b.build())
-        finish()
     }
 }

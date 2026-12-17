@@ -14,7 +14,7 @@ class DiagnosticoPeloTeste : BroadcastReceiver() {
         val r = Caderno.ler(ctx)
         Log.i(
             "EmuladorTeste",
-            "funil vistas=${r.itauVistas} sem_texto=${r.itauSemTexto} resumo=${r.itauResumoIgnorado} itens=${r.itensFila.size} " +
+            "funil conectado=${OuvinteItau.conectado} vistas=${r.itauVistas} sem_texto=${r.itauSemTexto} resumo=${r.itauResumoIgnorado} itens=${r.itensFila.size} " +
                 "pendentes_parecidos=[${r.pacotesParecidosPendentes.joinToString(",")}] confirmados=[${r.pacotesConfirmados.joinToString(",")}]",
         )
     }

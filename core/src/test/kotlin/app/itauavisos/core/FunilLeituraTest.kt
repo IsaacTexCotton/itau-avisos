@@ -41,7 +41,7 @@ class FunilLeituraTest {
         assertEquals("só o resumo", TextoAviso.escolherDe(n(textoResumo = "só o resumo")))
     }
 
-    @Test fun `o texto curto manda: os campos novos só entram quando ele falta`() {
+    @Test fun `o texto curto manda - os campos novos só entram quando ele falta`() {
         assertEquals("curto", TextoAviso.escolherDe(n(curto = "curto", linhas = listOf("linha"), subtexto = "sub")))
     }
 

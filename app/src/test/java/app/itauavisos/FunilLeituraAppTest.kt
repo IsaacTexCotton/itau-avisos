@@ -39,14 +39,14 @@ class FunilLeituraAppTest {
     private fun lida(n: Notification, chave: String = "k") =
         OuvinteItau.lidaDe(chave, "com.itau", n, n.extras, hora + 500, hora)
 
-    @Test fun `estilo lista: as linhas viram o texto do aviso`() {
+    @Test fun `estilo lista - as linhas viram o texto do aviso`() {
         val n = construtor().setContentTitle("Itaú")
             .setStyle(Notification.InboxStyle().addLine("Pix recebido").addLine("R$ 10,00 de FULANO")).build()
         assertEquals("Pix recebido\nR$ 10,00 de FULANO", TextoAviso.escolherDe(lida(n)))
     }
 
     @Suppress("DEPRECATION")
-    @Test fun `estilo mensagens: o texto de cada mensagem vira o texto do aviso`() {
+    @Test fun `estilo mensagens - o texto de cada mensagem vira o texto do aviso`() {
         val n = construtor().setContentTitle("Itaú")
             .setStyle(Notification.MessagingStyle("Eu").addMessage("Compra de R$ 45,90", hora, "Itaú").addMessage("em PADARIA", hora, "Itaú")).build()
         assertEquals("Compra de R$ 45,90\nem PADARIA", TextoAviso.escolherDe(lida(n)))

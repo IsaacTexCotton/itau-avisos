@@ -55,4 +55,21 @@ function envioExemplo3(mudar, mudarSituacao) {
   );
 }
 
-module.exports = { CHAVE, avisoExemplo, envioExemplo, situacaoExemplo, envioExemplo2, envioExemplo3, CONTADORES_ZERO };
+/** Os contadores do funil de leitura do formato_envio 4, dentro de situacao. */
+const CONTADORES_FUNIL_ZERO = { itau_vistas: 0, itau_sem_texto: 0, itau_resumo_ignorado: 0, pacotes_parecidos: 0 };
+
+/** Envio do app 0.5.0 em diante (formato_envio 4): a situação do formato 3 mais o funil de leitura. */
+function envioExemplo4(mudar, mudarSituacao) {
+  return Object.assign(
+    envioExemplo({
+      formato_envio: 4,
+      versao_app: '0.5.0',
+      situacao: situacaoExemplo(Object.assign({}, CONTADORES_ZERO, CONTADORES_FUNIL_ZERO, mudarSituacao))
+    }),
+    mudar || {}
+  );
+}
+
+module.exports = {
+  CHAVE, avisoExemplo, envioExemplo, situacaoExemplo, envioExemplo2, envioExemplo3, envioExemplo4, CONTADORES_ZERO, CONTADORES_FUNIL_ZERO
+};

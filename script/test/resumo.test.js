@@ -3,7 +3,9 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const R = require('../src/Regras.js');
-const { avisoExemplo, envioExemplo, situacaoExemplo, envioExemplo2, envioExemplo3, CONTADORES_ZERO } = require('./exemplos.js');
+const {
+  avisoExemplo, envioExemplo, situacaoExemplo, envioExemplo2, envioExemplo3, envioExemplo4, CONTADORES_ZERO, CONTADORES_FUNIL_ZERO
+} = require('./exemplos.js');
 const { ambiente, AGORA, corpoDe, assuntoDe } = require('./ambiente.js');
 
 const HORA = 3600000;
@@ -201,7 +203,7 @@ test('envio do app guarda a situação e o resumo das 23h sai uma vez por dia, s
   assert.match(c, /^avisos_entregues: 2$/m);
   assert.match(c, /^sequencias: #000123 a #000124$/m);
   assert.match(c, /^versao_app: 0.3.7$/m);
-  assert.match(c, /^versao_script: 0.5.1$/m);
+  assert.match(c, /^versao_script: 0.6.0$/m);
   // O período recomeça: o resumo do dia seguinte não repete os dois avisos.
   amb.relogio.agora += 24 * HORA;
   amb.ctx.enviarResumo();
@@ -319,7 +321,28 @@ test('formato 3 exige os cinco contadores, inteiros e não negativos; 1 e 2 cont
     assert.strictEqual(R.validarEnvio(envioExemplo3({}, { [k]: 1.5 }), c).erro, 'formato_invalido', k + ' quebrado');
     assert.strictEqual(R.validarEnvio(envioExemplo3({}, { [k]: '2' }), c).erro, 'formato_invalido', k + ' texto');
   }
+  // O formato 4 exige também o funil; o 5 não existe.
   assert.strictEqual(R.validarEnvio(envioExemplo3({ formato_envio: 4 }), c).erro, 'formato_invalido');
+  assert.strictEqual(R.validarEnvio(envioExemplo4({ formato_envio: 5 }), c).erro, 'formato_invalido');
+});
+
+test('formato 4 exige os quatro contadores do funil, inteiros e não negativos; 3, 2 e 1 continuam aceitos', () => {
+  const c = 'c'.repeat(128);
+  assert.deepStrictEqual(R.validarEnvio(envioExemplo4(), c), { ok: true });
+  assert.deepStrictEqual(R.validarEnvio(envioExemplo3(), c), { ok: true });
+  assert.deepStrictEqual(R.CONTADORES_FUNIL, ['itau_vistas', 'itau_sem_texto', 'itau_resumo_ignorado', 'pacotes_parecidos']);
+  for (const k of R.CONTADORES_FUNIL) {
+    const sem = envioExemplo4();
+    delete sem.situacao[k];
+    assert.strictEqual(R.validarEnvio(sem, c).erro, 'formato_invalido', 'sem ' + k);
+    assert.strictEqual(R.validarEnvio(envioExemplo4({}, { [k]: -1 }), c).erro, 'formato_invalido', k + ' negativo');
+    assert.strictEqual(R.validarEnvio(envioExemplo4({}, { [k]: 1.5 }), c).erro, 'formato_invalido', k + ' quebrado');
+    assert.strictEqual(R.validarEnvio(envioExemplo4({}, { [k]: '2' }), c).erro, 'formato_invalido', k + ' texto');
+  }
+  // Um dos cinco contadores antigos faltando também recusa no formato 4.
+  const semAntigo = envioExemplo4();
+  delete semAntigo.situacao.retidos;
+  assert.strictEqual(R.validarEnvio(semAntigo, c).erro, 'formato_invalido');
 });
 
 test('alerta sem_avisos: depois de 72 horas, e no máximo um a cada 24 horas', () => {
@@ -346,27 +369,85 @@ test('sem_avisos no script: conta desde o primeiro contato, alerta uma vez por d
   const vazio = () => amb.post(envioExemplo3({ avisos: [] }));
   vazio();
   assert.strictEqual(Number(amb.props.ULTIMO_AVISO), AGORA, 'o primeiro contato é o começo da contagem');
-  amb.relogio.agora = AGORA + 71 * HORA;
+  // Nunca chegou aviso: o alerta sai em 24 horas (D10), e não em 72.
+  amb.relogio.agora = AGORA + 23 * HORA;
   vazio();
   assert.deepStrictEqual(tipos(amb), []);
-  amb.relogio.agora = AGORA + 73 * HORA;
+  amb.relogio.agora = AGORA + 25 * HORA;
   vazio();
   assert.deepStrictEqual(tipos(amb), ['sem_avisos']);
   assert.ok(alertas(amb).length === 1, 'o alerta vai para a caixa de entrada');
-  amb.relogio.agora = AGORA + 80 * HORA;
+  amb.relogio.agora = AGORA + 30 * HORA;
   vazio();
   assert.deepStrictEqual(tipos(amb), ['sem_avisos'], 'no máximo um por dia');
-  amb.relogio.agora = AGORA + 98 * HORA;
+  amb.relogio.agora = AGORA + 50 * HORA;
   vazio();
   assert.deepStrictEqual(tipos(amb), ['sem_avisos', 'sem_avisos']);
-  // Um aviso criado recomeça a contagem.
+  // Um aviso criado recomeça a contagem, e dali em diante o limite é de 72 horas.
   amb.post(envioExemplo3({ avisos: [avisoExemplo({ hora_chegada: R.horaBrasilIso(amb.relogio.agora) })] }));
   assert.strictEqual(Number(amb.props.ULTIMO_AVISO), amb.relogio.agora);
-  amb.relogio.agora += 100 * HORA;
+  assert.strictEqual(amb.props.AVISO_JA_CHEGOU, '1');
+  amb.relogio.agora += 50 * HORA;
   const antes = amb.inseridos.length;
+  amb.post(envioExemplo3({ avisos: [] }));
+  assert.strictEqual(amb.inseridos.length - antes, 0, 'com aviso anterior, 50 horas ainda não alertam');
+  amb.relogio.agora += 30 * HORA;
   amb.post(envioExemplo3({ avisos: [] }));
   assert.strictEqual(amb.inseridos.length - antes, 1);
   assert.strictEqual(tipos(amb).pop(), 'sem_avisos');
+});
+
+test('alerta sem_avisos de quem nunca recebeu aviso: 24 horas, três causas e o funil do formato 4', () => {
+  const sit = situacaoExemplo(Object.assign({}, CONTADORES_ZERO, CONTADORES_FUNIL_ZERO, { itau_vistas: 0, itau_sem_texto: 2, pacotes_parecidos: 1 }));
+  const reg = registro(sit);
+  const ult = (h) => AGORA - h * HORA;
+  assert.deepStrictEqual(R.decidirAlertas(reg, reg, [], {}, AGORA, ult(23), false), []);
+  const a = R.decidirAlertas(reg, reg, [], {}, AGORA, ult(25), false);
+  assert.deepStrictEqual(a.map((x) => x.tipo), ['sem_avisos']);
+  assert.strictEqual(a[0].ultimo_aviso, 'nenhum');
+  assert.strictEqual(a[0].limite_horas, 24);
+  assert.strictEqual(a[0].primeiro_contato, R.horaBrasilIso(ult(25)));
+  // Com aviso anterior (ou sem a informação, como nos testes antigos) continua 72 horas.
+  assert.deepStrictEqual(R.decidirAlertas(reg, reg, [], {}, AGORA, ult(25), true), []);
+  assert.deepStrictEqual(R.decidirAlertas(reg, reg, [], {}, AGORA, ult(25)), []);
+  assert.strictEqual(R.decidirAlertas(reg, reg, [], {}, AGORA, ult(73), true)[0].limite_horas, 72);
+  const email = R.montarEmailAlerta(a[0], reg, AGORA);
+  assert.match(email.assunto, /^\[ITAU-ALERTA\] 10\/12\/2026 14:33 nenhum aviso do Itaú chegou desde o primeiro contato do celular \(24 horas\)$/);
+  assert.match(email.corpo, /^ultimo_aviso: nenhum$/m);
+  assert.match(email.corpo, /^itau_vistas: 0$/m);
+  assert.match(email.corpo, /^itau_sem_texto: 2$/m);
+  assert.match(email.corpo, /^pacotes_parecidos: 1$/m);
+  for (const causa of ['(1) as notificações do app do Itaú estão desligadas', '(2) o app do Itaú tem outro nome de pacote', '(3) o Itaú manda um formato']) {
+    assert.ok(email.corpo.includes(causa), causa);
+  }
+  // Sem o funil (formato 3), o e-mail sai igual, sem as linhas novas.
+  const sem = R.montarEmailAlerta(a[0], registro(situacaoExemplo(CONTADORES_ZERO)), AGORA);
+  assert.doesNotMatch(sem.corpo, /^itau_vistas:/m);
+});
+
+test('formato 4: o resumo mostra o funil do dia e lista no "Para olhar" o que pede atenção', () => {
+  const sit = situacaoExemplo(Object.assign({}, CONTADORES_ZERO, { itau_vistas: 10, itau_sem_texto: 3, itau_resumo_ignorado: 4, pacotes_parecidos: 1 }));
+  const antes = Object.assign({}, CONTADORES_ZERO, { itau_vistas: 6, itau_sem_texto: 1, itau_resumo_ignorado: 4, pacotes_parecidos: 0 });
+  const e = R.montarEmailResumo(null, registro(sit), AGORA, '0.6.0', antes);
+  assert.match(e.corpo, /^itau_vistas: 4$/m);
+  assert.match(e.corpo, /^itau_sem_texto: 2$/m, 'a soma vira o do dia');
+  assert.match(e.corpo, /^itau_resumo_ignorado: 0$/m);
+  assert.match(e.corpo, /^pacotes_parecidos: 1$/m, 'pacotes_parecidos é o número de agora, como retidos');
+  assert.match(e.corpo, /Para olhar: .*2 notificações do Itaú chegaram sem texto e não viraram aviso/);
+  assert.match(e.corpo, /app com "itau" no nome que não é o esperado/);
+  // Formato 3: o resumo continua como era, sem as linhas do funil, e nada novo aparece no "Para olhar".
+  const e3 = R.montarEmailResumo(null, registro(situacaoExemplo(CONTADORES_ZERO)), AGORA, '0.6.0', null);
+  assert.doesNotMatch(e3.corpo, /^itau_vistas:/m);
+  assert.match(e3.corpo, /^Tudo certo\.$/m);
+  // O contador guardado para o resumo seguinte leva o funil.
+  assert.deepStrictEqual(Object.keys(R.contadoresDe(sit)).sort(), R.CONTADORES.concat(R.CONTADORES_FUNIL).sort());
+});
+
+test('formato 4 no script: o envio é aceito e o resumo das 23h usa o funil', () => {
+  const amb = ambiente();
+  const r = amb.post(envioExemplo4({ avisos: [] }, { itau_vistas: 5, itau_sem_texto: 1 }));
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(JSON.parse(amb.props.SITUACAO).situacao.itau_sem_texto, 1);
 });
 
 test('resumo mostra os contadores do dia e lista no "Para olhar" os acima de zero', () => {

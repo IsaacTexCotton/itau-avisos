@@ -8,7 +8,7 @@ data class Ambiente(
 )
 
 /**
- * Situação do celular que vai em cada envio (formato_envio 2, e no 3 também os contadores). O script guarda a última para o resumo
+ * Situação do celular que vai em cada envio (formato_envio 2, e no 3 também os contadores, e no 4 o funil de leitura). O script guarda a última para o resumo
  * diário e cria um e-mail de alerta quando o acesso ou a bateria caem, o autoteste falha ou um aviso
  * fica mais de 24 horas sem entrega. Os valores padrão servem só aos testes.
  */
@@ -25,11 +25,16 @@ data class SituacaoEnvio(
     val remascarados: Int = 0,
     val retidos: Int = 0,
     val repetidosIgnorados: Int = 0,
+    /** Funil de leitura do formato 4 (decisão D11): os três primeiros somam desde a instalação; pacotesParecidos é quantos esperam o toque agora. */
+    val itauVistas: Int = 0,
+    val itauSemTexto: Int = 0,
+    val itauResumoIgnorado: Int = 0,
+    val pacotesParecidos: Int = 0,
 )
 
-/** Pedido e resposta do envio ao script, conforme docs/contrato.md (formato_envio 3). */
+/** Pedido e resposta do envio ao script, conforme docs/contrato.md (formato_envio 4). */
 object ContratoEnvio {
-    const val FORMATO_ENVIO = 3
+    const val FORMATO_ENVIO = 4
     const val LOTE_MAXIMO = 50
 
     private val padraoId = Regex("^[0-9a-f]{64}$")
@@ -100,6 +105,10 @@ object ContratoEnvio {
             "\"remascarados\":" + maxOf(0, s.remascarados),
             "\"retidos\":" + maxOf(0, s.retidos),
             "\"repetidos_ignorados\":" + maxOf(0, s.repetidosIgnorados),
+            "\"itau_vistas\":" + maxOf(0, s.itauVistas),
+            "\"itau_sem_texto\":" + maxOf(0, s.itauSemTexto),
+            "\"itau_resumo_ignorado\":" + maxOf(0, s.itauResumoIgnorado),
+            "\"pacotes_parecidos\":" + maxOf(0, s.pacotesParecidos),
         ).joinToString(",") + "}"
     }
 

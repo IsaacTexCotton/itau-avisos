@@ -4,11 +4,11 @@ import app.itauavisos.core.Apoio.aviso
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** Situação do celular que vai em cada envio (formato_envio 3: a do formato 2 mais os contadores), para o resumo diário e os alertas do script. */
+/** Situação do celular que vai em cada envio (formato_envio 4: a do formato 2 mais os contadores e o funil de leitura), para o resumo diário e os alertas do script. */
 class SituacaoEnvioTest {
     private fun situacao(pedido: String) = (Json.ler(pedido) as Map<*, *>)["situacao"] as Map<*, *>
 
-    @Test fun `pedido vai no formato 3 com a situacao do celular`() {
+    @Test fun `pedido vai no formato 4 com a situacao do celular`() {
         val s = SituacaoEnvio(
             acessoNotificacoes = false,
             bateriaLiberada = true,
@@ -17,7 +17,7 @@ class SituacaoEnvioTest {
             maisAntigoEsperandoMs = Apoio.HORA + 1000,
         )
         val p = ContratoEnvio.montarPedido(Apoio.CHAVE, "0.3.7", 0, emptyList(), s)
-        assertEquals(3.0, (Json.ler(p) as Map<*, *>)["formato_envio"])
+        assertEquals(4.0, (Json.ler(p) as Map<*, *>)["formato_envio"])
         val m = situacao(p)
         assertEquals(false, m["acesso_notificacoes"])
         assertEquals(true, m["bateria_liberada"])
@@ -26,6 +26,36 @@ class SituacaoEnvioTest {
         assertEquals("2026-12-10T14:32:05-03:00", m["hora_autoteste"])
         assertEquals(2.0, m["falhas_seguidas_autoteste"])
         assertEquals("2026-12-10T14:32:06-03:00", m["mais_antigo_esperando"])
+    }
+
+    @Test fun `o funil de leitura vai na situacao, e negativo vira zero`() {
+        val m = situacao(ContratoEnvio.montarPedido(Apoio.CHAVE, "0.5.0", 0, emptyList(),
+            SituacaoEnvio(itauVistas = 12, itauSemTexto = 1, itauResumoIgnorado = 2, pacotesParecidos = -3)))
+        assertEquals(12.0, m["itau_vistas"])
+        assertEquals(1.0, m["itau_sem_texto"])
+        assertEquals(2.0, m["itau_resumo_ignorado"])
+        assertEquals(0.0, m["pacotes_parecidos"])
+    }
+
+    @Test fun `o entregador manda o funil do registro e so os parecidos que esperam o toque`() {
+        val script = ScriptFalso()
+        val g = RegistroNaMemoria().apply {
+            mudar { r ->
+                r.guardar(aviso(1))
+                r.anotarFunil(MontadorDeAviso.Resultado.AVISO)
+                r.anotarFunil(MontadorDeAviso.Resultado.SEM_TEXTO)
+                r.anotarFunil(MontadorDeAviso.Resultado.RESUMO_DE_GRUPO)
+                r.anotarPacoteParecido("com.itau.a")
+                r.anotarPacoteParecido("com.itau.b")
+                r.confirmarPacote("com.itau.b")
+            }
+        }
+        assertEquals(Entregador.Resultado.TUDO_ENTREGUE, Entregador(script, "0.5.0").enviar(g, Apoio.CHAVE))
+        val m = script.pedidos[0]["situacao"] as Map<*, *>
+        assertEquals(3.0, m["itau_vistas"])
+        assertEquals(1.0, m["itau_sem_texto"])
+        assertEquals(1.0, m["itau_resumo_ignorado"])
+        assertEquals(1.0, m["pacotes_parecidos"])
     }
 
     @Test fun `sem autoteste e sem nada esperando, horas vazias`() {

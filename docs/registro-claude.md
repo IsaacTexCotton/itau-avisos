@@ -71,7 +71,7 @@ A `sequencia` cresce de 1 em 1, por aparelho. Depois de ordenar, procure buracos
 
 ## 4. O que os contadores do resumo querem dizer
 
-Estão no `[ITAU-RESUMO]` (o que mudou no dia, menos `retidos`, que é o de agora).
+Estão no `[ITAU-RESUMO]` (o que mudou no dia, menos `retidos` e `pacotes_parecidos`, que são os de agora).
 
 | contador | o que significa para os lançamentos |
 |---|---|
@@ -80,8 +80,13 @@ Estão no `[ITAU-RESUMO]` (o que mudou no dia, menos `retidos`, que é o de agor
 | `remascarados` | avisos já guardados mascarados de novo; o texto pode ter mudado um pouco |
 | `retidos` | avisos que não puderam sair do celular; faltam lançamentos até o Isaac olhar |
 | `repetidos_ignorados` | o Itaú postou de novo um aviso igual e ele foi ignorado; pode haver um gasto igual a menos |
+| `itau_vistas` | quantas notificações do Itaú o celular viu no dia, tenham virado aviso ou não; zero com `sem_avisos` aponta fonte ou permissão |
+| `itau_sem_texto` | notificações do Itaú que chegaram sem texto legível e não viraram aviso: **faltam lançamentos**; conte ao Isaac |
+| `itau_resumo_ignorado` | resumos de grupo (o Android cria alguns sozinho); normal, nada a registrar |
+| `pacotes_parecidos` | o celular viu um app "itau" que não é o esperado e espera o toque do Isaac; avisos desse app ainda não são lidos |
 
-Qualquer um acima de zero: registre o que há e conte ao Isaac, com o número.
+Qualquer um acima de zero, menos `itau_vistas` e `itau_resumo_ignorado`: registre o que há e conte ao Isaac, com o número.
+Um alerta `sem_avisos` de quem nunca recebeu aviso (limite de 24 horas) é falha de configuração quase certa: leia o funil que vem no alerta.
 
 ## 5. A ordem e a data
 

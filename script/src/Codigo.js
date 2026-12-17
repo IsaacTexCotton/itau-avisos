@@ -6,6 +6,7 @@
  *   CHAVE           chave secreta do app (gerada por gerarChave)
  *   ULTIMO_CONTATO  ms do último envio recebido do celular
  *   ULTIMO_AVISO    ms do último aviso que virou e-mail (no primeiro contato, a hora dele, para contar as 72 horas do alerta sem_avisos)
+ *   AVISO_JA_CHEGOU '1' depois do primeiro aviso que virou e-mail; sem ele o alerta sem_avisos sai em 24 horas (D10) e não em 72
  *   CONTADORES_RESUMO contadores do celular vistos no último resumo diário (JSON), para o resumo mostrar só o que mudou no dia
  *   ALERTA_SILENCIO ms do último alerta de silêncio criado
  *   SITUACAO        último envio do celular: hora, versão do app, pendentes e situação (JSON)
@@ -28,7 +29,7 @@
  */
 
 var NOME_MARCADOR = 'Itaú/Avisos';
-var VERSAO_SCRIPT = '0.5.1';
+var VERSAO_SCRIPT = '0.6.0';
 
 function doGet() {
   return ContentService.createTextOutput('');
@@ -131,6 +132,7 @@ function anotarPeriodo(props, criados, agora) {
 /** Hora do último aviso que virou e-mail. Sem nenhum registro ainda, começa a contar no primeiro contato. */
 function anotarUltimoAviso(props, criados, agora) {
   if (criados.length > 0 || !props.getProperty('ULTIMO_AVISO')) props.setProperty('ULTIMO_AVISO', String(agora));
+  if (criados.length > 0) props.setProperty('AVISO_JA_CHEGOU', '1');
 }
 
 /**
@@ -141,7 +143,8 @@ function cuidarDosAlertas(props, endereco, corpo, criados, agora) {
   var anterior = lerJson(props, 'SITUACAO');
   var atual = registrarSituacao(corpo, agora);
   var ultimos = lerJson(props, 'ALERTAS') || {};
-  var novos = decidirAlertas(anterior, atual, chegaramAtrasados(criados, agora), ultimos, agora, Number(props.getProperty('ULTIMO_AVISO')) || 0);
+  var novos = decidirAlertas(anterior, atual, chegaramAtrasados(criados, agora), ultimos, agora, Number(props.getProperty('ULTIMO_AVISO')) || 0,
+    props.getProperty('AVISO_JA_CHEGOU') === '1');
   var alertas = juntarAlertas(novos, lerJson(props, 'ALERTAS_FALHOS'), ultimos, agora);
   var falhos = [];
   alertas.forEach(function (a) {

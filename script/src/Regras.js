@@ -6,11 +6,16 @@
  * Formato do e-mail: docs/formato-email.md
  */
 
-var FORMATO_ENVIO = 3;          // o que o app 0.4.0 em diante manda (o 2, do app 0.3.7 em diante, e o 1 continuam aceitos)
-var FORMATOS_ENVIO_ACEITOS = [1, 2, 3]; // o 1 não tem a situação do celular; o 2 não tem os contadores
+var FORMATO_ENVIO = 4;          // o que o app 0.5.0 em diante manda (o 3, do app 0.4.0; o 2, do 0.3.7; e o 1 continuam aceitos)
+var FORMATOS_ENVIO_ACEITOS = [1, 2, 3, 4]; // o 1 não tem a situação do celular; o 2 não tem os contadores; o 3 não tem o funil
 // Contadores do formato 3, dentro de situacao. Os quatro primeiros somam desde que o app foi instalado;
 // retidos é quantos avisos estão retidos agora no celular.
 var CONTADORES = ['descartados_seguranca', 'valor_alterado', 'remascarados', 'retidos', 'repetidos_ignorados'];
+// Contadores do formato 4 (funil de leitura, decisão D11), também dentro de situacao. Os três primeiros somam desde que o app
+// foi instalado; pacotes_parecidos é quantos apps com "itau" no nome (que não são o esperado) esperam o toque do Isaac agora.
+var CONTADORES_FUNIL = ['itau_vistas', 'itau_sem_texto', 'itau_resumo_ignorado', 'pacotes_parecidos'];
+// Contadores que são o número de agora e não uma soma: no resumo valem como estão, sem subtrair o resumo anterior.
+var CONTADORES_DE_AGORA = ['retidos', 'pacotes_parecidos'];
 var FORMATO_EMAIL = 1;
 var LOTE_MAXIMO = 50;
 var DIAS_GUARDAR_IDS = 60;
@@ -51,8 +56,9 @@ function avisoValido(a) {
 
 function inteiroNaoNegativo(n) { return typeof n === 'number' && n >= 0 && n <= 1e9 && Math.floor(n) === n; }
 
-/** Situação do celular (formato_envio 2; no 3, também os contadores). Horas vazias quando não há. */
+/** Situação do celular (formato_envio 2; no 3, também os contadores; no 4, também os do funil). Horas vazias quando não há. */
 function situacaoValida(s, formato) {
+  if (formato >= 4 && !(s && typeof s === 'object' && CONTADORES_FUNIL.every(function (k) { return inteiroNaoNegativo(s[k]); }))) return false;
   if (formato >= 3 && !(s && typeof s === 'object' && CONTADORES.every(function (k) { return inteiroNaoNegativo(s[k]); }))) return false;
   return !!s && typeof s === 'object' && !Array.isArray(s) &&
     typeof s.acesso_notificacoes === 'boolean' &&
@@ -280,6 +286,7 @@ function emSilencio(ultimoContatoMs, agoraMs) {
 
 var HORAS_ATRASO = 24;
 var HORAS_SEM_AVISOS = 72;
+var HORAS_SEM_AVISOS_NUNCA = 24; // decisão D10: se nunca chegou nenhum aviso, é falha de configuração quase certa
 var UMA_HORA = 3600000;
 
 /** O que o script guarda do último envio: a hora, a versão do app, os pendentes e a situação (null no formato 1). */
@@ -307,8 +314,9 @@ function chegaramAtrasados(avisos, agoraMs) {
  * - autoteste_falhou: quando chega uma falha nova (hora do autoteste diferente da anterior).
  * - aviso_atrasado: aviso entregue com mais de 24 horas, ou um esperando no celular há mais de 24 horas.
  * - sem_avisos (D4): nenhum aviso virou e-mail há mais de 72 horas (ultimoAvisoMs); o celular está falando com o script.
+ *   Se nunca chegou nenhum aviso (jaHouveAviso === false; ultimoAvisoMs é então o primeiro contato), o limite é 24 horas (D10).
  */
-function decidirAlertas(anterior, atual, entreguesAtrasados, ultimos, agoraMs, ultimoAvisoMs) {
+function decidirAlertas(anterior, atual, entreguesAtrasados, ultimos, agoraMs, ultimoAvisoMs, jaHouveAviso) {
   var lista = [];
   var s = atual && atual.situacao;
   var a = anterior && anterior.situacao;
@@ -330,12 +338,17 @@ function decidirAlertas(anterior, atual, entreguesAtrasados, ultimos, agoraMs, u
       esperando_desde: esperando ? horaBrasilIso(esperando) : ''
     });
   }
-  if (typeof ultimoAvisoMs === 'number' && ultimoAvisoMs > 0 && agoraMs - ultimoAvisoMs > HORAS_SEM_AVISOS * UMA_HORA) {
-    lista.push({
+  var nunca = jaHouveAviso === false;
+  var limite = nunca ? HORAS_SEM_AVISOS_NUNCA : HORAS_SEM_AVISOS;
+  if (typeof ultimoAvisoMs === 'number' && ultimoAvisoMs > 0 && agoraMs - ultimoAvisoMs > limite * UMA_HORA) {
+    var semAvisos = {
       tipo: 'sem_avisos',
-      ultimo_aviso: horaBrasilIso(ultimoAvisoMs),
-      horas_sem_avisos: Math.floor((agoraMs - ultimoAvisoMs) / UMA_HORA)
-    });
+      ultimo_aviso: nunca ? 'nenhum' : horaBrasilIso(ultimoAvisoMs),
+      horas_sem_avisos: Math.floor((agoraMs - ultimoAvisoMs) / UMA_HORA),
+      limite_horas: limite
+    };
+    if (nunca) semAvisos.primeiro_contato = horaBrasilIso(ultimoAvisoMs);
+    lista.push(semAvisos);
   }
   return lista.filter(function (x) {
     var ultimo = ultimos && ultimos[x.tipo];
@@ -416,6 +429,7 @@ function juntarAlertas(novos, pendentes, ultimos, agoraMs) {
 function montarEmailAlerta(alerta, registro, agoraMs) {
   var t = TEXTOS_ALERTA[alerta.tipo];
   var s = registro && registro.situacao;
+  if (alerta.tipo === 'sem_avisos') t = textoSemAvisos(alerta);
   var linhas = [
     'tipo: ' + alerta.tipo,
     'hora: ' + horaBrasilIso(agoraMs),
@@ -425,10 +439,30 @@ function montarEmailAlerta(alerta, registro, agoraMs) {
   Object.keys(alerta).forEach(function (k) {
     if (k !== 'tipo') linhas.push(k + ': ' + alerta[k]);
   });
+  // Com o formato 4, o funil de leitura do celular vai junto: mostra em que ponto os avisos deixam de aparecer.
+  var funil = contadoresFunilDe(s);
+  if (alerta.tipo === 'sem_avisos' && funil) CONTADORES_FUNIL.forEach(function (k) { linhas.push(k + ': ' + funil[k]); });
   linhas.push('', t.explicacao, t.fazer);
   return {
     assunto: '[ITAU-ALERTA] ' + horaBrasilCurta(agoraMs) + ' ' + t.frase,
     corpo: linhas.join('\r\n') + '\r\n'
+  };
+}
+
+/** Texto do alerta sem_avisos: o de sempre (72 horas) ou, se nunca chegou aviso (D10), o das três causas prováveis. */
+function textoSemAvisos(alerta) {
+  var base = TEXTOS_ALERTA.sem_avisos;
+  var horas = alerta.limite_horas || HORAS_SEM_AVISOS;
+  if (alerta.ultimo_aviso !== 'nenhum') {
+    return { frase: 'nenhum aviso do Itaú há mais de ' + horas + ' horas', explicacao: base.explicacao, fazer: base.fazer };
+  }
+  return {
+    frase: 'nenhum aviso do Itaú chegou desde o primeiro contato do celular (' + horas + ' horas)',
+    explicacao: 'O celular está falando com o script, mas nunca chegou nenhum aviso do Itaú. Quase sempre é configuração. ' +
+      'As três causas mais prováveis: (1) as notificações do app do Itaú estão desligadas, no Android ou dentro do app do Itaú; ' +
+      '(2) o app do Itaú tem outro nome de pacote que o esperado (veja pacotes_parecidos); (3) o Itaú manda um formato de ' +
+      'notificação que o app ainda não leu (veja itau_sem_texto). Com itau_vistas igual a zero, a notificação nem chegou ao app (causas 1 e 2).',
+    fazer: base.fazer
   };
 }
 
@@ -444,11 +478,21 @@ function somarEntregues(periodo, sequencias, agoraMs) {
   return { desde_ms: p.desde_ms, entregues: p.entregues + sequencias.length, seq_min: min, seq_max: max };
 }
 
-/** Os contadores do formato 3 que estão numa situação, ou null (formatos 1 e 2). */
+/** Os contadores do funil (formato 4) que estão numa situação, ou null (formatos 1 a 3). */
+function contadoresFunilDe(situacao) {
+  if (!situacao || !CONTADORES_FUNIL.every(function (k) { return inteiroNaoNegativo(situacao[k]); })) return null;
+  var c = {};
+  CONTADORES_FUNIL.forEach(function (k) { c[k] = situacao[k]; });
+  return c;
+}
+
+/** Os contadores do formato 3 que estão numa situação (e os do funil, se for formato 4), ou null (formatos 1 e 2). */
 function contadoresDe(situacao) {
   if (!situacao || !CONTADORES.every(function (k) { return inteiroNaoNegativo(situacao[k]); })) return null;
   var c = {};
   CONTADORES.forEach(function (k) { c[k] = situacao[k]; });
+  var funil = contadoresFunilDe(situacao);
+  if (funil) CONTADORES_FUNIL.forEach(function (k) { c[k] = funil[k]; });
   return c;
 }
 
@@ -461,9 +505,9 @@ function contadoresDoDia(situacao, anteriores) {
   var atual = contadoresDe(situacao);
   if (!atual) return null;
   var dia = {};
-  CONTADORES.forEach(function (k) {
+  Object.keys(atual).forEach(function (k) {
     var antes = anteriores && typeof anteriores[k] === 'number' ? anteriores[k] : 0;
-    dia[k] = k === 'retidos' || atual[k] < antes ? atual[k] : atual[k] - antes;
+    dia[k] = CONTADORES_DE_AGORA.indexOf(k) >= 0 || atual[k] < antes ? atual[k] : atual[k] - antes;
   });
   return dia;
 }
@@ -491,7 +535,10 @@ function montarEmailResumo(periodo, registro, agoraMs, versaoScript, contadoresA
     'autoteste: ' + (s ? s.autoteste : sem),
     'hora_autoteste: ' + (s ? (s.hora_autoteste || 'nenhuma') : sem),
     'falhas_seguidas_autoteste: ' + (s ? s.falhas_seguidas_autoteste : sem)
-  ].concat(CONTADORES.map(function (k) { return k + ': ' + (dia ? dia[k] : sem); })).concat([
+  ].concat(CONTADORES.map(function (k) { return k + ': ' + (dia ? dia[k] : sem); })).concat(
+    // As linhas do funil só existem com o formato 4: nos formatos 1 a 3 o resumo continua como era.
+    dia && typeof dia.itau_vistas === 'number' ? CONTADORES_FUNIL.map(function (k) { return k + ': ' + dia[k]; }) : []
+  ).concat([
     'versao_app: ' + (registro && registro.versao_app || sem),
     'versao_sistema: ' + (s && s.versao_sistema || sem),
     'versao_script: ' + versaoScript
@@ -504,6 +551,10 @@ function montarEmailResumo(periodo, registro, agoraMs, versaoScript, contadoresA
     if (dia.remascarados > 0) olhar.push(q(dia.remascarados, 'aviso foi mascarado de novo no celular', 'avisos foram mascarados de novo no celular'));
     if (dia.retidos > 0) olhar.push(q(dia.retidos, 'aviso está retido no celular', 'avisos estão retidos no celular'));
     if (dia.repetidos_ignorados > 0) olhar.push(q(dia.repetidos_ignorados, 'aviso repetido foi ignorado no celular', 'avisos repetidos foram ignorados no celular'));
+  }
+  if (dia && typeof dia.itau_sem_texto === 'number') {
+    if (dia.itau_sem_texto > 0) olhar.push(q(dia.itau_sem_texto, 'notificação do Itaú chegou sem texto e não virou aviso', 'notificações do Itaú chegaram sem texto e não viraram aviso'));
+    if (dia.pacotes_parecidos > 0) olhar.push('o celular viu um app com "itau" no nome que não é o esperado (abra o diagnóstico do app)');
   }
   if (s && !s.acesso_notificacoes) olhar.push('o acesso a notificações está desligado');
   if (s && !s.bateria_liberada) olhar.push('a liberação de bateria está desligada');
@@ -536,6 +587,7 @@ if (typeof module !== 'undefined') {
     registrarSituacao: registrarSituacao, chegaramAtrasados: chegaramAtrasados, decidirAlertas: decidirAlertas,
     montarEmailAlerta: montarEmailAlerta, juntarAlertas: juntarAlertas, somarEntregues: somarEntregues, montarEmailResumo: montarEmailResumo,
     dois: dois, OFFSET_BRASIL_MIN: OFFSET_BRASIL_MIN, TEXTOS_ALERTA: TEXTOS_ALERTA,
-    diaBrasil: diaBrasil, contadoresDe: contadoresDe, contadoresDoDia: contadoresDoDia, CONTADORES: CONTADORES
+    diaBrasil: diaBrasil, contadoresDe: contadoresDe, contadoresFunilDe: contadoresFunilDe, contadoresDoDia: contadoresDoDia,
+    CONTADORES: CONTADORES, CONTADORES_FUNIL: CONTADORES_FUNIL
   };
 }

@@ -5,6 +5,7 @@ import app.itauavisos.core.ArquivoRegistro
 import app.itauavisos.core.Aviso
 import app.itauavisos.core.FormatoNotificacao
 import app.itauavisos.core.GuardaRegistro
+import app.itauavisos.core.MontadorDeAviso
 import app.itauavisos.core.RegistroAvisos
 import java.io.File
 
@@ -30,6 +31,7 @@ object Caderno {
     /** Devolve true se o aviso era novo. */
     fun guardar(ctx: Context, aviso: Aviso, valorAlterado: Boolean = false, aoVivo: Boolean = false): Boolean =
         guarda(ctx).mudar { it.guardar(aviso, valorAlterado, aoVivo) }
+    fun anotarFunil(ctx: Context, motivo: MontadorDeAviso.Resultado) = guarda(ctx).mudar { it.anotarFunil(motivo) }
     fun anotarDescartadoSeguranca(ctx: Context) = guarda(ctx).mudar { it.anotarDescartadoSeguranca() }
     fun anotarFormato(ctx: Context, formato: FormatoNotificacao, agoraMs: Long) = guarda(ctx).mudar { it.anotarFormato(formato, agoraMs) }
     fun anotarPacoteParecido(ctx: Context, pacote: String) = guarda(ctx).mudar { it.anotarPacoteParecido(pacote) }

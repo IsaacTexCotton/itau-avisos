@@ -56,6 +56,17 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     /** Quantos avisos de segurança foram barrados no celular (só o número; o texto nunca é guardado). */
     var descartadosSeguranca: Int = 0
         private set
+
+    /**
+     * Funil de leitura (plano de correções, item 4): notificações do pacote do Itaú que o Android entregou AO VIVO,
+     * as que não tinham texto em campo nenhum e os resumos de grupo ignorados. Só números.
+     */
+    var itauVistas: Int = 0
+        private set
+    var itauSemTexto: Int = 0
+        private set
+    var itauResumoIgnorado: Int = 0
+        private set
     var ultimaConexaoMs: Long = 0
         private set
     var vigia = SituacaoVigia()
@@ -160,6 +171,14 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     }
 
     fun anotarDescartadoSeguranca() { if (descartadosSeguranca < Int.MAX_VALUE) descartadosSeguranca++ }
+
+    /** Conta uma notificação do Itaú que chegou ao vivo. De outro app (IGNORADO) não conta: nunca foi lida. */
+    fun anotarFunil(motivo: MontadorDeAviso.Resultado) {
+        if (motivo == MontadorDeAviso.Resultado.IGNORADO) return
+        if (itauVistas < Int.MAX_VALUE) itauVistas++
+        if (motivo == MontadorDeAviso.Resultado.SEM_TEXTO && itauSemTexto < Int.MAX_VALUE) itauSemTexto++
+        if (motivo == MontadorDeAviso.Resultado.RESUMO_DE_GRUPO && itauResumoIgnorado < Int.MAX_VALUE) itauResumoIgnorado++
+    }
 
     fun anotarAlertaLocal(agoraMs: Long) { alertaLocalMs = agoraMs }
 
@@ -335,6 +354,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         appendLine("sequencia\t$proximaSequencia")
         appendLine("conexao\t$ultimaConexaoMs")
         appendLine("contadores\t$descartadosSeguranca\t$valorAlterado\t$remascarados\t$repetidosIgnorados")
+        appendLine("funil\t$itauVistas\t$itauSemTexto\t$itauResumoIgnorado")
         vigia.let {
             appendLine(
                 listOf("vigia", it.ultimaMs, it.faltasSeguidas, it.religamentos, it.ultimoReligamentoMs, it.ultimaQuedaMs, it.iconeRecusadoMs)
@@ -418,6 +438,11 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
                             r.valorAlterado = (c.getOrNull(2)?.toInt() ?: 0).coerceAtLeast(0)
                             r.remascarados = (c.getOrNull(3)?.toInt() ?: 0).coerceAtLeast(0)
                             r.repetidosIgnorados = (c.getOrNull(4)?.toInt() ?: 0).coerceAtLeast(0)
+                        }
+                        "funil" -> {
+                            r.itauVistas = c[1].toInt().coerceAtLeast(0)
+                            r.itauSemTexto = (c.getOrNull(2)?.toInt() ?: 0).coerceAtLeast(0)
+                            r.itauResumoIgnorado = (c.getOrNull(3)?.toInt() ?: 0).coerceAtLeast(0)
                         }
                         "vigia" -> r.vigia = SituacaoVigia(
                             c[1].toLong(), c[2].toInt(), c[3].toInt(), c[4].toLong(), c[5].toLong(), c[6].toLong(),

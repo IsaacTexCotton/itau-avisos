@@ -12,8 +12,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // A propriedade "versaoCodigoTeste" só existe no teste de atualização do emulador (monta N e N+1).
-        versionCode = (findProperty("versaoCodigoTeste") as String?)?.toInt() ?: 18
-        versionName = "0.4.3"
+        versionCode = (findProperty("versaoCodigoTeste") as String?)?.toInt() ?: 19
+        versionName = "0.4.4"
     }
 
     // Assinatura fixa do release (docs/assinatura.md). A chave nunca está no repositório: o GitHub a entrega
@@ -71,4 +71,12 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.work:work-testing:2.12.0")
+}
+
+// Quando um teste do app falha, o log do GitHub mostra o esperado e o obtido (antes só aparecia o nome do erro).
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }

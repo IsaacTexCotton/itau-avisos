@@ -95,18 +95,7 @@ class OuvinteItau : NotificationListenerService() {
             receber(null, formato, aoVivo)
             return
         }
-        val lida = NotificacaoLida(
-            chave = sbn.key,
-            pacote = pacote,
-            ehResumoDeGrupo = (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0,
-            horaItauMs = n.`when`.takeIf { it > 0 },
-            horaChegadaMs = System.currentTimeMillis(),
-            titulo = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
-            textoCurto = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
-            textoExpandido = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
-            horaPostagemMs = sbn.postTime.takeIf { it > 0 },
-        )
-        receber(lida, formato, aoVivo)
+        receber(lidaDe(sbn.key, pacote, n, extras, System.currentTimeMillis(), sbn.postTime.takeIf { it > 0 }), formato, aoVivo)
     }
 
     /** Põe na fila de gravação, na ordem de chegada. [aoVivo]: veio de um evento novo (e não da releitura da barra): conta repetidos e pede o envio. [lida] é null quando a notificação veio sem extras. */
@@ -118,8 +107,14 @@ class OuvinteItau : NotificationListenerService() {
     private fun gravar(lida: NotificacaoLida?, formato: FormatoNotificacao, chegouEm: Long, aoVivo: Boolean) {
         threadDaUltimaGravacao = Thread.currentThread().name
         Caderno.anotarFormato(this, formato, chegouEm)
-        if (lida == null) return
+        if (lida == null) {
+            // Notificação do Itaú que veio sem extras: não há nada para ler, mas ela existiu e fica contada.
+            if (aoVivo) Caderno.anotarFunil(this, MontadorDeAviso.Resultado.SEM_TEXTO)
+            return
+        }
         val avaliacao = montador.avaliar(lida)
+        // Funil de leitura: só o que chega na hora (a releitura da barra repetiria a contagem).
+        if (aoVivo) Caderno.anotarFunil(this, avaliacao.motivo)
         if (avaliacao.motivo == MontadorDeAviso.Resultado.BARRADO_SEGURANCA) {
             // Aviso de segurança: não é gravado; só soma o contador, e só quando chega na hora. Na releitura da
             // barra (ao reconectar) o mesmo aviso ainda está lá e seria contado de novo.
@@ -148,6 +143,34 @@ class OuvinteItau : NotificationListenerService() {
 
     companion object {
         private const val NOME_THREAD = "gravador-avisos"
+
+        /**
+         * Copia da notificação os campos que podem ter o texto. O Itaú pode usar texto simples, texto grande, lista de
+         * linhas ou mensagens; só o que existir é copiado, e a escolha entre eles é de [app.itauavisos.core.TextoAviso].
+         */
+        internal fun lidaDe(chave: String, pacote: String, n: Notification, extras: Bundle, chegadaMs: Long, postagemMs: Long?) =
+            NotificacaoLida(
+                chave = chave,
+                pacote = pacote,
+                ehResumoDeGrupo = (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0,
+                horaItauMs = n.`when`.takeIf { it > 0 },
+                horaChegadaMs = chegadaMs,
+                titulo = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+                textoCurto = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+                textoExpandido = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
+                horaPostagemMs = postagemMs,
+                linhas = runCatching { extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.map { it.toString() } }
+                    .getOrNull().orEmpty(),
+                mensagens = mensagensDe(extras),
+                subtexto = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),
+                textoResumo = extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString(),
+            )
+
+        @Suppress("DEPRECATION")
+        private fun mensagensDe(extras: Bundle): List<String> = runCatching {
+            extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+                ?.mapNotNull { (it as? Bundle)?.getCharSequence("text")?.toString() }
+        }.getOrNull().orEmpty()
 
         /** O formato da notificação, sem nenhum conteúdo: só nomes de chaves, o estilo e o canal. */
         internal fun formatoDe(n: Notification): FormatoNotificacao {

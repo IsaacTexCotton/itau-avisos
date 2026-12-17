@@ -82,6 +82,16 @@ Script 0.5.0: a planilha. O app não muda (continua 0.4.2) e o contrato do envio
 - O Painel é calculado pelo script, não por fórmulas: as regras (mês do salário, parcelas, reembolsos, situações)
   ficam num lugar só e não dependem da localidade da planilha.
 
+## [0.4.4] - 2026-12-17
+
+### Corrigido (F1a do plano: nenhuma notificação do Itaú some em silêncio; app 0.4.4)
+- O app lê o texto da notificação do Itaú em cascata: texto curto e expandido (como antes) e, só se faltarem, as linhas do
+  estilo lista, as mensagens, o subtexto e o texto de resumo. Todo campo novo passa pela máscara e pelo filtro de segurança
+  antes de gravar.
+- Funil de leitura, só números: `itau_vistas` (notificações do Itaú que chegaram na hora), `itau_sem_texto` e
+  `itau_resumo_ignorado`. Aparecem no diagnóstico. Antes, uma notificação do Itaú sem título e texto no formato esperado
+  era descartada sem rastro. Ainda não vão para o script (contrato 4, F2).
+
 ## [0.4.3] - 2026-12-15
 
 ### Corrigido (revisão do projeto)

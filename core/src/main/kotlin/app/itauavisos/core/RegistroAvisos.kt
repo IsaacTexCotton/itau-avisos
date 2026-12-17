@@ -29,6 +29,7 @@ data class ItemFila(
 class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     private val itens = LinkedHashMap<String, ItemFila>()
     private val parecidos = sortedSetOf<String>()
+    private val confirmados = sortedSetOf<String>()
 
     /** Começo do ID de cada aviso apagado → quando foi apagado. */
     private val apagados = LinkedHashMap<String, Long>()
@@ -101,6 +102,12 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     val lista: List<Aviso> get() = itens.values.sortedByDescending { it.aviso.horaItauMs }.map { it.aviso }
     val itensFila: List<ItemFila> get() = itens.values.sortedBy { it.sequencia }
     val pacotesParecidos: Set<String> get() = parecidos
+
+    /** Pacotes parecidos que o Isaac confirmou com um toque como sendo o app do Itaú: passam a ser lidos. */
+    val pacotesConfirmados: Set<String> get() = confirmados
+
+    /** Parecidos que ainda esperam o toque do Isaac (nada deles é lido). */
+    val pacotesParecidosPendentes: Set<String> get() = parecidos - confirmados
     val totalPendentes: Int get() = itens.values.count { it.situacao == Situacao.PENDENTE }
     val totalEntregues: Int get() = itens.values.count { it.situacao == Situacao.ENTREGUE }
     val totalRetidos: Int get() = itens.values.count { it.situacao == Situacao.RETIDO }
@@ -201,7 +208,11 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     /** Chamado quando a configuração muda ou o Isaac pede para tentar de novo. */
     fun liberar() { parado = "" }
 
-    fun anotarPacoteParecido(pacote: String) { parecidos.add(pacote) }
+    /** Devolve true se o pacote ainda não era conhecido. Só o nome é guardado. */
+    fun anotarPacoteParecido(pacote: String): Boolean = parecidos.add(pacote)
+
+    /** O toque do Isaac em "Usar este app como o Itaú". Só vale para um pacote que o app já viu; devolve true se mudou algo. */
+    fun confirmarPacote(pacote: String): Boolean = pacote in parecidos && confirmados.add(pacote)
     fun anotarConexao(ms: Long) { ultimaConexaoMs = ms }
 
     /**
@@ -387,6 +398,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
             )
         }
         parecidos.forEach { appendLine("parecido\t${b64(it)}") }
+        confirmados.forEach { appendLine("confirmado\t${b64(it)}") }
         apagados.forEach { (id, ms) -> appendLine("apagado\t$id\t$ms") }
         itensFila.forEach {
             val a = it.aviso
@@ -464,6 +476,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
                             r.parado = de64(c[6])
                         }
                         "parecido" -> r.anotarPacoteParecido(de64(c[1]))
+                        "confirmado" -> r.confirmados.add(de64(c[1]))
                         "alertalocal" -> r.alertaLocalMs = c[1].toLong()
                         "formato" -> {
                             val chaves = de64(c[2]).split(',').filter { k -> k.isNotEmpty() }

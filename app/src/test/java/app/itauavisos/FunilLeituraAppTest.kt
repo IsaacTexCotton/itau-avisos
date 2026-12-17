@@ -97,4 +97,58 @@ class FunilLeituraAppTest {
         assertFalse(aviso.texto.contains("0001"))
         assertEquals("Cartão ****", aviso.texto)
     }
+
+    // --- Item 5: pacote parecido ---
+
+    private fun avisoDe(texto: String) = construtor().setContentTitle("Compra aprovada").setContentText(texto).build()
+
+    @Test fun `pacote parecido sem o toque so anota o nome e nada e lido`() {
+        val ouvinte = Robolectric.buildService(OuvinteItau::class.java).create().get()
+        ouvinte.tratarNotificacao("com.itau.teste", "k1", avisoDe("Texto de teste"), hora, aoVivo = true)
+        ouvinte.aguardarGravacoes()
+        val r = Caderno.ler(app)
+        assertEquals(setOf("com.itau.teste"), r.pacotesParecidosPendentes)
+        assertEquals(0, r.itensFila.size)
+        assertEquals(0, r.itauVistas)
+        assertTrue(r.formatos.isEmpty())
+    }
+
+    @Test fun `o primeiro parecido sem aviso do esperado mostra a notificacao local, uma vez so`() {
+        val ouvinte = Robolectric.buildService(OuvinteItau::class.java).create().get()
+        val nm = app.getSystemService(android.app.NotificationManager::class.java)
+        ouvinte.tratarNotificacao("com.itau.teste", "k1", avisoDe("Texto de teste"), hora, aoVivo = true)
+        ouvinte.aguardarGravacoes()
+        assertEquals(listOf(ConferirAjustes.ID_PACOTE_PARECIDO), nm.activeNotifications.map { it.id })
+        nm.cancel(ConferirAjustes.ID_PACOTE_PARECIDO)
+        ouvinte.tratarNotificacao("com.itau.teste", "k2", avisoDe("Outro texto"), hora, aoVivo = true)
+        ouvinte.aguardarGravacoes()
+        assertTrue(nm.activeNotifications.isEmpty())
+    }
+
+    @Test fun `depois do toque o pacote parecido passa a ser lido e o aviso some`() {
+        val ouvinte = Robolectric.buildService(OuvinteItau::class.java).create().get()
+        val nm = app.getSystemService(android.app.NotificationManager::class.java)
+        ouvinte.tratarNotificacao("com.itau.teste", "k1", avisoDe("Texto de teste"), hora, aoVivo = true)
+        ouvinte.aguardarGravacoes()
+        assertTrue(ConferirAjustes.usarPacoteComoItau(app, "com.itau.teste"))
+        assertTrue(nm.activeNotifications.isEmpty())
+        ouvinte.tratarNotificacao("com.itau.teste", "k3", avisoDe("Compra de R$ 45,90"), hora, aoVivo = true)
+        ouvinte.tratarNotificacao("com.itau.outro", "k4", avisoDe("Texto de outro app"), hora, aoVivo = true)
+        ouvinte.aguardarGravacoes()
+        val r = Caderno.ler(app)
+        val aviso = r.itensFila.single().aviso
+        assertEquals("com.itau.teste", aviso.origem)
+        assertEquals("Compra de R$ 45,90", aviso.texto)
+        assertEquals(1, r.itauVistas)
+        assertEquals(setOf("com.itau.outro"), r.pacotesParecidosPendentes)
+    }
+
+    @Test fun `o toque num pacote que o app nunca viu nao faz nada`() {
+        assertFalse(ConferirAjustes.usarPacoteComoItau(app, "com.itau.inventado"))
+        assertTrue(Caderno.ler(app).pacotesConfirmados.isEmpty())
+    }
+
+    @Test fun `sem parecido nenhum a notificacao local nao aparece`() {
+        assertFalse(ConferirAjustes.avisarPacoteParecido(app))
+    }
 }

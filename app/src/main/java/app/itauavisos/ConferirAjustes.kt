@@ -20,6 +20,7 @@ object ConferirAjustes {
     const val CANAL = "alertas"
     const val ID_NOTIFICACAO = 3
     const val ID_SEM_RESPOSTA = 4
+    const val ID_PACOTE_PARECIDO = 5
 
     fun versaoAtual(): String = Build.FINGERPRINT.orEmpty()
 
@@ -84,6 +85,40 @@ object ConferirAjustes {
             .build()
         gerente(ctx).notify(ID_SEM_RESPOSTA, n)
         return true
+    }
+
+    /**
+     * Plano, item 5: o app viu um app "itau" com outro nome. Se ainda não chegou nenhum aviso do esperado, mostra uma
+     * notificação local (canal "alertas") que abre o diagnóstico, onde está o botão de confirmar. Devolve true se mostrou.
+     */
+    fun avisarPacoteParecido(ctx: Context): Boolean {
+        val r = Caderno.ler(ctx)
+        if (r.pacotesParecidosPendentes.isEmpty() || r.itauVistas > 0) return false
+        criarCanal(ctx)
+        val abrir = PendingIntent.getActivity(
+            ctx, 3, Intent(ctx, TelaDiagnostico::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val texto = "Vi um app do Itaú com outro nome, e nenhum aviso do app esperado. " +
+            "Toque para ver e, se for o app do banco, confirmar."
+        val n = Notification.Builder(ctx, CANAL)
+            .setSmallIcon(R.drawable.ic_aviso)
+            .setContentTitle("Vi um app do Itaú com outro nome")
+            .setContentText(texto)
+            .setStyle(Notification.BigTextStyle().bigText(texto))
+            .setContentIntent(abrir)
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .build()
+        gerente(ctx).notify(ID_PACOTE_PARECIDO, n)
+        return true
+    }
+
+    /** O Isaac tocou em "Usar este app como o Itaú": o pacote passa a ser lido e o aviso some. */
+    fun usarPacoteComoItau(ctx: Context, pacote: String): Boolean {
+        val mudou = Caderno.confirmarPacote(ctx, pacote)
+        if (Caderno.ler(ctx).pacotesParecidosPendentes.isEmpty()) gerente(ctx).cancel(ID_PACOTE_PARECIDO)
+        return mudou
     }
 
     private fun avisar(ctx: Context, texto: String) {

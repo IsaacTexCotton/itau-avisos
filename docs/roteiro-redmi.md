@@ -46,6 +46,8 @@ O app só lê o pacote `com.itau`, e isso ainda não foi confirmado no seu celul
 1. Na Play Store, abra o app do Itaú, toque nos três pontos → Compartilhar → copiar link. O texto depois de `id=` é o
    nome do pacote. Ou: Configurações → Apps → Itaú → Informações do app. Mande esse nome ao Claude.
 2. Se não for `com.itau`, não use o app até o Claude corrigir (o diagnóstico mostra "outro app do Itaú visto").
+   Se o app viu um app parecido, ele mostra uma notificação "Vi um app do Itaú com outro nome": toque nela, confira o nome
+   do pacote e, só se for o app do banco, toque em **Usar este app como o Itaú**. Sem o toque, nada dele é lido.
 
 ## 2c. Prova da fonte (antes dos 3 dias de uso)
 Mostra se o Itaú está mesmo mandando notificações. Os nomes das opções dentro do app do Itaú estão **a confirmar**.

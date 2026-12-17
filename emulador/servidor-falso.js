@@ -50,8 +50,12 @@ const tls = https.createServer({ cert: fs.readFileSync(certArq), key: fs.readFil
         // e-mails de alerta, que não são avisos).
         const avisosCriados = (resposta.resultados || []).filter((r) => r.situacao === 'criado').length;
         const assuntos = amb.inseridos.slice(antes).map((m) => assuntoDe(m)).join(' | ');
+        // Textos e pacotes de origem dos avisos do pedido (inventados no teste; já mascarados pelo app), numa linha só.
+        const lista = Array.isArray(corpo.avisos) ? corpo.avisos : [];
+        const textos = lista.map((a) => String(a.texto).replace(/\n/g, ' / ')).join(' || ');
+        const origens = lista.map((a) => a.origem).join(',');
         resumo = `formato=${corpo.formato_envio} avisos=${lote} ok=${resposta.ok} erro=${resposta.erro || '-'} ` +
-          `avisos_criados=${avisosCriados} autoteste=${(corpo.situacao && corpo.situacao.autoteste) || '-'} emails_novos=${amb.inseridos.length - antes} assuntos=[${assuntos}]`;
+          `avisos_criados=${avisosCriados} autoteste=${(corpo.situacao && corpo.situacao.autoteste) || '-'} emails_novos=${amb.inseridos.length - antes} assuntos=[${assuntos}] origens=[${origens}] textos=[${textos}]`;
       } catch (e) {
         resposta = { ok: false, erro: 'formato_invalido' };
         resumo = 'corpo ilegível';

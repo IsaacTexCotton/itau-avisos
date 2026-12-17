@@ -138,6 +138,7 @@ jobs:
       PASTA_TESTE: ${{ github.workspace }}/.teste-emulador
       APK_APP: app/build/outputs/apk/emulador/app-emulador.apk
       APK_FALSO: emulador/avisos-falsos/build/outputs/apk/debug/avisos-falsos-debug.apk
+      APK_OUTRO: emulador/avisos-falsos-outro/build/outputs/apk/debug/avisos-falsos-outro-debug.apk
       CERT: ${{ github.workspace }}/.teste-emulador/cert.pem
       CHAVE_CERT: ${{ github.workspace }}/.teste-emulador/chave-cert.pem
       REGISTRO: ${{ github.workspace }}/.teste-emulador/servidor.log
@@ -163,8 +164,8 @@ jobs:
             -keyout "$PASTA_TESTE/chave-cert.pem" -out "$PASTA_TESTE/cert.pem" \
             -subj "/CN=script.google.com" -addext "subjectAltName=DNS:script.google.com"
           cp "$PASTA_TESTE/cert.pem" app/src/emulador/res/raw/ca_emulador.pem
-      - name: Compilar o app de teste (variante emulador) e o app de avisos falsos
-        run: ./gradlew :app:assembleEmulador :avisos-falsos:assembleDebug
+      - name: Compilar o app de teste (variante emulador) e os apps de avisos falsos
+        run: ./gradlew :app:assembleEmulador :avisos-falsos:assembleDebug :avisos-falsos-outro:assembleDebug
       - name: Chave de teste (sorteada agora, nunca vai para o repositório)
         run: bash ferramentas/chave-teste.sh
       - name: Montar o release duas vezes, versões N e N+1, com a mesma chave de teste
@@ -191,7 +192,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           force-avd-creation: true
-          # Depois dos 9 casos, o caso 10 (atualização do release por cima). Os dois rodam mesmo se um falhar.
+          # Depois dos casos 1 a 9, 11 e 12, o caso 10 (atualização do release por cima). Os dois rodam mesmo se um falhar.
           script: r=0; bash ferramentas/emulador-leitura.sh || r=1; bash ferramentas/emulador-release.sh || r=1; exit $r
       - name: Casos no emulador (2ª tentativa, só se o emulador não ligou)
         id: emu2

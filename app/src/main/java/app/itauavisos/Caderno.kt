@@ -34,7 +34,10 @@ object Caderno {
     fun anotarFunil(ctx: Context, motivo: MontadorDeAviso.Resultado) = guarda(ctx).mudar { it.anotarFunil(motivo) }
     fun anotarDescartadoSeguranca(ctx: Context) = guarda(ctx).mudar { it.anotarDescartadoSeguranca() }
     fun anotarFormato(ctx: Context, formato: FormatoNotificacao, agoraMs: Long) = guarda(ctx).mudar { it.anotarFormato(formato, agoraMs) }
-    fun anotarPacoteParecido(ctx: Context, pacote: String) = guarda(ctx).mudar { it.anotarPacoteParecido(pacote) }
+    /** Devolve true se o pacote parecido ainda não era conhecido. */
+    fun anotarPacoteParecido(ctx: Context, pacote: String): Boolean = guarda(ctx).mudar { it.anotarPacoteParecido(pacote) }
+    /** O toque do Isaac em "Usar este app como o Itaú". Devolve true se passou a valer. */
+    fun confirmarPacote(ctx: Context, pacote: String): Boolean = guarda(ctx).mudar { it.confirmarPacote(pacote) }
     fun anotarConexao(ctx: Context, ms: Long) = guarda(ctx).mudar { it.anotarConexao(ms) }
     fun liberarEnvio(ctx: Context) = guarda(ctx).mudar { it.liberar(); it.limparErro() }
 }

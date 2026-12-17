@@ -217,6 +217,105 @@ esperar_entregues 11 240; ok_ou_falha "sem as restrições o aviso 11 virou e-ma
 sleep 20
 ok_ou_falha "sem repetição ($(entregues) entregue(s) no total)" $([ "$(entregues)" -eq 11 ] && echo 0 || echo 1)
 
+# ---------- apoio dos casos 11 e 12 ----------
+postar_estilo() { # tag, estilo, título, texto (inventados, só ASCII); o app falso é o do pacote em PACOTE_POSTAR
+  local c="am start -n ${PACOTE_POSTAR:-com.itau}/app.itauavisos.falso.Postar --es tag $1 --es estilo $2"
+  [ -n "${3:-}" ] && c="$c --es titulo '$3'"
+  [ -n "${4:-}" ] && c="$c --es texto '$4'"
+  adb shell "$c" >/dev/null || falhou=1
+  sleep 2 # um pedido de cada vez: a tela invisível do app falso reaproveita a anterior se ainda estiver fechando
+}
+funil() { # pede ao app os contadores e mostra a linha "funil vistas=..." (só números e nomes de pacote)
+  local antes depois
+  antes=$(adb logcat -d -s EmuladorTeste:I | grep -c "funil conectado=")
+  adb shell am broadcast -n "$APP/.DiagnosticoPeloTeste" >/dev/null
+  for _ in $(seq 1 15); do
+    depois=$(adb logcat -d -s EmuladorTeste:I | grep -c "funil conectado=")
+    [ "$depois" -gt "$antes" ] && break
+    sleep 1
+  done
+  adb logcat -d -s EmuladorTeste:I | grep "funil conectado=" | tail -1 | sed 's/^.*EmuladorTeste: //'
+}
+campo() { sed -n "s/.*[ ]$1=\([^ ]*\).*/\1/p"; } # valor de "nome=valor" numa linha do funil
+esperar_funil() { # campo, valor mínimo, segundos
+  local fim=$((SECONDS + $3)) v
+  while [ "$SECONDS" -lt "$fim" ]; do
+    v=$(funil | campo "$1")
+    [ "${v:-0}" -ge "$2" ] && return 0
+    sleep 3
+  done
+  return 1
+}
+no_registro() { grep -q -- "$1" "$REGISTRO"; }
+alerta_pacote_na_barra() { # a notificação local de "app do Itaú com outro nome" (id 5) está na barra do app?
+  adb shell dumpsys notification --noredact | grep -q "|$APP|5|null|"
+}
+
+# ---------- caso 11: notificação em cada estilo ----------
+passo "Caso 11 - estilos de notificação: grande, lista, mensagens e só subtexto viram e-mail; vazio e resumo ficam contados"
+base=$(funil); echo "antes: $base"
+v0=$(echo "$base" | campo vistas); s0=$(echo "$base" | campo sem_texto); r0=$(echo "$base" | campo resumo)
+postar_estilo e1 grande "Compra aprovada" 'Compra de R$ 45,90 aprovada em LOJA GRANDE DE TESTE'
+postar_estilo e2 lista "Pix recebido" 'Pix recebido|R$ 10,00 de FULANO DE TESTE'
+postar_estilo e3 mensagens "Itau" 'Compra de R$ 33,00|em PADARIA MENSAGENS DE TESTE'
+postar_estilo e4 subtexto "Itau" 'Compra de R$ 7,00 em LOJA SUBTEXTO DE TESTE'
+postar_estilo e5 vazio
+postar_estilo e6 resumo "Itau" '3 avisos novos'
+esperar_entregues 15 240; ok_ou_falha "os 4 avisos de estilos diferentes viraram e-mail ($(entregues) entregue(s) no total)" $?
+sleep 20
+ok_ou_falha "sem repetição ($(entregues) entregue(s) no total)" $([ "$(entregues)" -eq 15 ] && echo 0 || echo 1)
+no_registro 'textos=\[.*Compra de R\$ 45,90 aprovada em LOJA GRANDE DE TESTE'; ok_ou_falha "texto grande: texto inteiro, não o cortado" $?
+no_registro 'textos=\[.*Pix recebido / R\$ 10,00 de FULANO DE TESTE'; ok_ou_falha "lista: as duas linhas juntas" $?
+no_registro 'textos=\[.*Compra de R\$ 33,00 / em PADARIA MENSAGENS DE TESTE'; ok_ou_falha "mensagens: as duas mensagens juntas" $?
+no_registro 'textos=\[.*Compra de R\$ 7,00 em LOJA SUBTEXTO DE TESTE'; ok_ou_falha "só subtexto: o subtexto virou o texto" $?
+esperar_funil vistas $((v0 + 6)) 60
+depois=$(funil); echo "depois: $depois"
+# O Android também cria resumos de grupo sozinho (agrupamento automático) e eles passam pela leitura: por isso "pelo menos".
+ok_ou_falha "o funil viu as 6 notificações (e talvez resumos automáticos do Android)" $([ "$(echo "$depois" | campo vistas)" -ge $((v0 + 6)) ] && echo 0 || echo 1)
+ok_ou_falha "a vazia ficou contada como sem texto" $([ "$(echo "$depois" | campo sem_texto)" -eq $((s0 + 1)) ] && echo 0 || echo 1)
+ok_ou_falha "o resumo de grupo ficou contado" $([ "$(echo "$depois" | campo resumo)" -ge $((r0 + 1)) ] && echo 0 || echo 1)
+
+# ---------- caso 12: app do Itaú com outro nome de pacote ----------
+passo "Caso 12 - app parecido (com.itau.teste): avisa, não lê sem o toque, lê depois do toque"
+# Recomeça o app do zero: o aviso local só sai enquanto nenhum aviso do Itaú esperado foi visto. O force-stop do app falso
+# tira as notificações dele da barra (senão a leitura as releria ao religar e o registro não começaria vazio).
+adb shell am force-stop $FALSO
+adb shell pm clear $APP >/dev/null
+adb shell pm grant $APP android.permission.POST_NOTIFICATIONS || falhou=1
+adb shell cmd notification disallow_listener "$APP/$APP.OuvinteItau" >/dev/null 2>&1
+sleep 3
+adb shell cmd notification allow_listener "$APP/$APP.OuvinteItau" || falhou=1
+adb shell am start -W -n "$APP/.TelaAvisos" >/dev/null || falhou=1
+for _ in $(seq 1 30); do funil | grep -q "conectado=true" && break; sleep 2; done
+funil | grep -q "conectado=true"; ok_ou_falha "a leitura religou depois de recomeçar o app do zero" $?
+adb shell am broadcast -n "$APP/.ConfigurarPeloTeste" --es endereco "$ENDERECO" --es chave "$CHAVE_TESTE" >/dev/null
+for _ in $(seq 1 15); do
+  [ "$(adb logcat -d -s EmuladorTeste:I | grep -c 'configurado=true')" -ge 2 ] && break
+  sleep 1
+done
+adb install -r "$APK_OUTRO" || falhou=1
+adb shell pm grant com.itau.teste android.permission.POST_NOTIFICATIONS || falhou=1
+antes=$(entregues)
+PACOTE_POSTAR=com.itau.teste postar_estilo p1 texto "Compra aprovada" 'Compra de R$ 5,00 no app parecido'
+for _ in $(seq 1 20); do funil | grep -q "pendentes_parecidos=\[com.itau.teste\]" && break; sleep 3; done
+l=$(funil); echo "depois do 1º aviso do app parecido: $l"
+echo "$l" | grep -q "pendentes_parecidos=\[com.itau.teste\]"; ok_ou_falha "o app anotou o pacote parecido" $?
+ok_ou_falha "nada dele foi lido (itens=0, vistas=0)" $([ "$(echo "$l" | campo itens)" -eq 0 ] && [ "$(echo "$l" | campo vistas)" -eq 0 ] && echo 0 || echo 1)
+for _ in $(seq 1 10); do alerta_pacote_na_barra && break; sleep 2; done
+alerta_pacote_na_barra; ok_ou_falha "a notificação local de app parecido apareceu" $?
+sleep 20
+ok_ou_falha "sem o toque nenhum e-mail saiu ($(entregues) entregue(s), eram $antes)" $([ "$(entregues)" -eq "$antes" ] && echo 0 || echo 1)
+adb shell am broadcast -n "$APP/.ConfirmarPacotePeloTeste" --es pacote com.itau.teste >/dev/null
+for _ in $(seq 1 15); do adb logcat -d -s EmuladorTeste:I | grep -q "confirmou pacote=com.itau.teste mudou=true" && break; sleep 1; done
+adb logcat -d -s EmuladorTeste:I | grep -q "confirmou pacote=com.itau.teste mudou=true"; ok_ou_falha "o toque de confirmar valeu" $?
+sleep 3
+alerta_pacote_na_barra; ok_ou_falha "depois do toque a notificação local sumiu" $([ $? -ne 0 ] && echo 0 || echo 1)
+PACOTE_POSTAR=com.itau.teste postar_estilo p2 texto "Compra aprovada" 'Compra de R$ 6,00 depois do toque'
+esperar_entregues $((antes + 1)) 240; ok_ou_falha "depois do toque o aviso do app parecido virou e-mail" $?
+no_registro 'origens=\[com.itau.teste\]'; ok_ou_falha "a origem do e-mail é o pacote confirmado" $?
+sleep 20
+ok_ou_falha "sem repetição ($(entregues) entregue(s) no total)" $([ "$(entregues)" -eq $((antes + 1)) ] && echo 0 || echo 1)
+
 passo "Registro final do servidor falso"; cat "$REGISTRO"
 
 if [ "$falhou" -ne 0 ]; then

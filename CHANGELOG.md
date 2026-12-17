@@ -4,6 +4,19 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+## [0.4.5] - 2026-12-17
+
+### Adicionado (F1b do plano de correções: pacote do Itaú diferente do esperado)
+- Se o app vê um pacote com "itau" no nome que não é o esperado e ainda não viu nenhum aviso do esperado, mostra uma
+  notificação local no canal "alertas" ("Vi um app do Itaú com outro nome") que abre o diagnóstico, e o diagnóstico lista
+  o caso como problema.
+- Botão "Usar este app como o Itaú" no diagnóstico: só com o toque o pacote parecido passa a ser lido (e só um pacote que
+  o app já viu). Sem o toque, só o nome do pacote é guardado e nada da notificação é aberto. O relatório mostra a linha
+  `outros_apps_itau_confirmados`. O contrato do envio não muda nesta versão (o contador `pacotes_parecidos` entra no
+  `formato_envio` 4, fase F2).
+- Emulador: caso 11 (notificação em texto grande, lista, mensagens, só subtexto, vazia e resumo de grupo) e caso 12 (app
+  falso de pacote `com.itau.teste`: avisa, não lê sem o toque, lê depois). Novo app de teste `avisos-falsos-outro`.
+
 ### Alterado (Checagens mais rápidas, sem perder proteção)
 - O workflow `Checagens` roda no pull request e na main, e não mais também a cada envio de branch (antes um PR rodava
   tudo duas vezes).

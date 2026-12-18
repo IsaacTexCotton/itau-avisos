@@ -15,14 +15,24 @@ interface GuardaRegistro {
 class ArquivoRegistro(private val arquivo: File, private val apelido: ApelidoDoFinal? = null) : GuardaRegistro {
     private val trava = Any()
 
+    /** Quantas vezes o arquivo foi realmente regravado (para os testes provarem que uma mudança nula não grava). */
+    @Volatile var gravacoes: Int = 0
+        private set
+
     override fun ler(): RegistroAvisos = synchronized(trava) {
         if (arquivo.exists()) RegistroAvisos.deTexto(arquivo.readText(Charsets.UTF_8), apelido = apelido) else RegistroAvisos()
     }
 
+    /** Só regrava (com fsync) se a mudança alterou o registro: uma notificação que não muda nada não custa uma gravação. */
     override fun <T> mudar(acao: (RegistroAvisos) -> T): T = synchronized(trava) {
-        val r = ler()
+        val antes = if (arquivo.exists()) arquivo.readText(Charsets.UTF_8) else null
+        val r = if (antes != null) RegistroAvisos.deTexto(antes, apelido = apelido) else RegistroAvisos()
         val resultado = acao(r)
-        gravar(r.paraTexto())
+        val depois = r.paraTexto()
+        if (depois != antes) {
+            gravar(depois)
+            gravacoes++
+        }
         resultado
     }
 

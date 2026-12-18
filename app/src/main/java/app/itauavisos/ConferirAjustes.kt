@@ -93,7 +93,7 @@ object ConferirAjustes {
      */
     fun avisarPacoteParecido(ctx: Context): Boolean {
         val r = Caderno.ler(ctx)
-        if (r.pacotesParecidosPendentes.isEmpty() || r.itauVistas > 0) return false
+        if (!r.semSinalDoItauEsperado) return false
         criarCanal(ctx)
         val abrir = PendingIntent.getActivity(
             ctx, 3, Intent(ctx, TelaDiagnostico::class.java),
@@ -118,6 +118,8 @@ object ConferirAjustes {
     fun usarPacoteComoItau(ctx: Context, pacote: String): Boolean {
         val mudou = Caderno.confirmarPacote(ctx, pacote)
         if (Caderno.ler(ctx).pacotesParecidosPendentes.isEmpty()) gerente(ctx).cancel(ID_PACOTE_PARECIDO)
+        // R-4: a notificação que causou o alerta ainda está na barra; relê agora, para ela não se perder.
+        if (mudou) OuvinteItau.pedirReleituraDaBarra()
         return mudou
     }
 

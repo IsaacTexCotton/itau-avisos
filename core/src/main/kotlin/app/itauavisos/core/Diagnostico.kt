@@ -44,7 +44,7 @@ object Diagnostico {
                 "se continuar assim, desligue e ligue de novo o acesso a notificações."
         )
         // Plano, item 5: o app viu um app "itau" que não é o esperado e nenhum aviso do esperado chegou.
-        if (r.pacotesParecidosPendentes.isNotEmpty() && r.itauVistas == 0) add(
+        if (r.semSinalDoItauEsperado) add(
             "Vi um app do Itaú com outro nome (${r.pacotesParecidosPendentes.joinToString(", ")}) e nenhum aviso do app esperado. " +
                 "Se é o app do banco, toque em \"Usar este app como o Itaú\" neste diagnóstico."
         )

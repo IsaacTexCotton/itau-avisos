@@ -46,11 +46,20 @@ class FunilLeituraAppTest {
     }
 
     @Suppress("DEPRECATION")
-    @Test fun `estilo mensagens - o texto de cada mensagem vira o texto do aviso`() {
+    @Test fun `estilo mensagens - o texto vira so a ultima mensagem, sem repetir o historico`() {
         val n = construtor().setContentTitle("Itaú")
             .setStyle(Notification.MessagingStyle("Eu").addMessage("Compra de R$ 45,90", hora, "Itaú").addMessage("em PADARIA", hora, "Itaú")).build()
         assertEquals(listOf("Compra de R$ 45,90", "em PADARIA"), lida(n).mensagens)
-        assertEquals("Compra de R$ 45,90\nem PADARIA", TextoAviso.escolherDe(lida(n)))
+        assertEquals("em PADARIA", TextoAviso.escolherDe(lida(n)))
+    }
+
+    // R-7: uma linha nula na lista não derruba as outras.
+    @Suppress("UNCHECKED_CAST")
+    @Test fun `estilo lista com uma linha nula mantem as outras`() {
+        val n = construtor().setContentTitle("Itaú").build()
+        n.extras.putCharSequenceArray(Notification.EXTRA_TEXT_LINES, arrayOf<CharSequence?>("Pix recebido", null, "R$ 10,00 de FULANO") as Array<CharSequence>)
+        assertEquals(listOf("Pix recebido", "", "R$ 10,00 de FULANO"), lida(n).linhas)
+        assertEquals("Pix recebido\nR$ 10,00 de FULANO", TextoAviso.escolherDe(lida(n)))
     }
 
     @Test fun `texto grande e curto continuam como antes`() {

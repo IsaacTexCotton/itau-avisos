@@ -36,15 +36,19 @@ class FunilLeituraTest {
     }
 
     @Test fun `sem linhas usa as mensagens, depois o subtexto, depois o resumo`() {
-        assertEquals("Mensagem 1\nMensagem 2", TextoAviso.escolherDe(n(mensagens = listOf("Mensagem 1", "Mensagem 2"), subtexto = "sub")))
+        assertEquals("Mensagem 2", TextoAviso.escolherDe(n(mensagens = listOf("Mensagem 1", "Mensagem 2", " "), subtexto = "sub")))
         assertEquals("só o subtexto", TextoAviso.escolherDe(n(subtexto = "só o subtexto", textoResumo = "resumo")))
         assertEquals("só o resumo", TextoAviso.escolherDe(n(textoResumo = "só o resumo")))
     }
 
-    @Test fun `estilo mensagens com o curto sendo so a ultima mensagem usa a conversa inteira`() {
-        assertEquals("Compra de R$ 45,90\nem PADARIA", TextoAviso.escolherDe(n(curto = "em PADARIA", mensagens = listOf("Compra de R$ 45,90", "em PADARIA"))))
-        // Mensagens que não contêm o curto não o substituem.
-        assertEquals("curto", TextoAviso.escolherDe(n(curto = "curto", mensagens = listOf("outra coisa bem maior que o resto"))))
+    // R-1: uma conversa que acumula não pode mandar o histórico inteiro a cada atualização.
+    @Test fun `estilo mensagens usa so a ultima mensagem, sem repetir o historico`() {
+        val primeira = TextoAviso.escolherDe(n(curto = "Compra de R$ 45,90", mensagens = listOf("Compra de R$ 45,90")))
+        val segunda = TextoAviso.escolherDe(n(curto = "em PADARIA", mensagens = listOf("Compra de R$ 45,90", "em PADARIA")))
+        assertEquals("Compra de R$ 45,90", primeira)
+        assertEquals("em PADARIA", segunda)
+        // Sem o curto, vale a última mensagem não vazia, nunca a conversa inteira.
+        assertEquals("em PADARIA", TextoAviso.escolherDe(n(mensagens = listOf("Compra de R$ 45,90", "em PADARIA", ""))))
     }
 
     @Test fun `o texto curto manda - os campos novos só entram quando ele falta`() {

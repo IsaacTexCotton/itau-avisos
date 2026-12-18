@@ -266,7 +266,8 @@ sleep 20
 ok_ou_falha "sem repetição ($(entregues) entregue(s) no total)" $([ "$(entregues)" -eq 15 ] && echo 0 || echo 1)
 no_registro 'textos=\[.*Compra de R\$ 45,90 aprovada em LOJA GRANDE DE TESTE'; ok_ou_falha "texto grande: texto inteiro, não o cortado" $?
 no_registro 'textos=\[.*Pix recebido / R\$ 10,00 de FULANO DE TESTE'; ok_ou_falha "lista: as duas linhas juntas" $?
-no_registro 'textos=\[.*Compra de R\$ 33,00 / em PADARIA MENSAGENS DE TESTE'; ok_ou_falha "mensagens: as duas mensagens juntas" $?
+no_registro 'textos=\[.*em PADARIA MENSAGENS DE TESTE'; ok_ou_falha "mensagens: a última mensagem (R-1: sem o histórico da conversa)" $?
+! no_registro 'Compra de R\$ 33,00 / em PADARIA'; ok_ou_falha "mensagens: a conversa inteira não foi junta" $?
 no_registro 'textos=\[.*Compra de R\$ 7,00 em LOJA SUBTEXTO DE TESTE'; ok_ou_falha "só subtexto: o subtexto virou o texto" $?
 esperar_funil vistas $((v0 + 6)) 60
 depois=$(funil); echo "depois: $depois"
@@ -310,11 +311,14 @@ for _ in $(seq 1 15); do adb logcat -d -s EmuladorTeste:I | grep -q "confirmou p
 adb logcat -d -s EmuladorTeste:I | grep -q "confirmou pacote=com.itau.teste mudou=true"; ok_ou_falha "o toque de confirmar valeu" $?
 sleep 3
 alerta_pacote_na_barra; ok_ou_falha "depois do toque a notificação local sumiu" $([ $? -ne 0 ] && echo 0 || echo 1)
+# R-4: o aviso postado ANTES do toque ainda está na barra; o toque faz o app reler a barra, sem postar nada novo.
+esperar_entregues $((antes + 1)) 240; ok_ou_falha "o aviso que já estava na barra virou e-mail logo depois do toque, sem postar outro" $?
+no_registro 'Compra de R\$ 5,00 no app parecido'; ok_ou_falha "o e-mail é o aviso que causou o alerta" $?
 PACOTE_POSTAR=com.itau.teste postar_estilo p2 texto "Compra aprovada" 'Compra de R$ 6,00 depois do toque'
-esperar_entregues $((antes + 1)) 240; ok_ou_falha "depois do toque o aviso do app parecido virou e-mail" $?
+esperar_entregues $((antes + 2)) 240; ok_ou_falha "depois do toque o aviso novo do app parecido também virou e-mail" $?
 no_registro 'origens=\[com.itau.teste\]'; ok_ou_falha "a origem do e-mail é o pacote confirmado" $?
 sleep 20
-ok_ou_falha "sem repetição ($(entregues) entregue(s) no total)" $([ "$(entregues)" -eq $((antes + 1)) ] && echo 0 || echo 1)
+ok_ou_falha "sem repetição ($(entregues) entregue(s) no total)" $([ "$(entregues)" -eq $((antes + 2)) ] && echo 0 || echo 1)
 
 passo "Registro final do servidor falso"; cat "$REGISTRO"
 

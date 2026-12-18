@@ -64,3 +64,43 @@ test('o pedido de envio (formato 4) continua igual', () => {
   assert.strictEqual(r.resultados[0].situacao, 'criado');
   assert.ok(amb.props.ULTIMO_CONTATO);
 });
+
+// ---------- os exemplos que o app também lê (exemplos/consulta-app.json e exemplos/resposta-consulta.json) ----------
+
+const fs = require('node:fs');
+const path = require('node:path');
+const P = require('../src/Planilha.js');
+const M = require('../src/Movimentos.js');
+const lerExemplo = (nome) => JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'exemplos', nome), 'utf8'));
+
+test('exemplos/consulta-app.json é aceito pelo script (trocando só a chave)', () => {
+  const amb = comPlanilha();
+  amb.ctx.processar();
+  const ex = lerExemplo('consulta-app.json');
+  assert.deepStrictEqual(Object.keys(ex), ['formato_consulta', 'consulta', 'chave']);
+  assert.strictEqual(amb.post(Object.assign({}, ex, { chave: CHAVE })).ok, true);
+  assert.strictEqual(amb.post(ex).erro, 'chave_invalida', 'a chave do exemplo é só de teste');
+});
+
+test('exemplos/resposta-consulta.json tem os mesmos campos que o script devolve', () => {
+  const ex = lerExemplo('resposta-consulta.json');
+  assert.strictEqual(ex.ok, true);
+  assert.strictEqual(ex.formato_consulta, 1);
+  const ms = (iso) => Date.parse(iso + 'T12:00:00-03:00');
+  const lista = [
+    M.movimento({ id: 'a', dataMs: ms('2026-12-05'), valor: 350000, tipo: M.TIPO.ENTRADA, categoria: 'Salário' }),
+    M.movimento({ id: 'b', dataMs: ms('2026-12-10'), valor: -5000, categoria: 'Mercado' }),
+    M.movimento({ id: 'c', dataMs: ms('2027-01-07'), valor: 350000, tipo: M.TIPO.ENTRADA, categoria: 'Salário' }),
+    M.movimento({ id: 'd', dataMs: ms('2027-01-08'), valor: -4500, categoria: 'Mercado' })
+  ];
+  const sal = M.diasDeSalario(lista);
+  lista.forEach((x) => { x.mes = M.mesFinanceiro(x.dataMs, 5, sal); });
+  const real = P.montarMeses(lista, { diaSalario: 5, categoriasSaida: M.CATEGORIAS_SAIDA_PADRAO.slice() }, ms('2027-01-10'));
+  const chaves = (o) => Object.keys(o).sort();
+  assert.deepStrictEqual(chaves(ex.gastos), chaves(real));
+  assert.deepStrictEqual(chaves(ex.gastos.meses[0]), chaves(real.meses[0]));
+  assert.deepStrictEqual(chaves(ex.gastos.meses[1]), chaves(real.meses[1]), 'o mês anterior traz gastei_ate_o_mesmo_ponto');
+  assert.deepStrictEqual(chaves(ex.gastos.por_categoria[0]), chaves(real.por_categoria[0]));
+  assert.deepStrictEqual(chaves(ex.gastos.dias[0]), chaves(real.dias[0]));
+  ex.gastos.por_categoria.forEach((c) => assert.strictEqual(c.valores.length, ex.gastos.meses.length));
+});

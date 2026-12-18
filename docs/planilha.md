@@ -21,7 +21,7 @@ O script só enxerga a planilha que ele mesmo criou (permissão `drive.file`, de
 
 - **Resumo**: uma tela só, para abrir e ver. Em cima, a hora do último gasto registrado (se parou de chegar, você vê
   aqui). Depois: quanto gastei hoje, nos últimos 7 dias e no mês, quanto recebi, quanto gastei no mês anterior, o saldo da
-  conta e as 6 maiores categorias (o resto vira "Outras categorias"). O que chegou do Itaú e ainda não tem categoria já
+  conta (o "Recebi" é Salário e outras entradas; o Rendimento dos cofrinhos não entra) e as 6 maiores categorias (o resto vira "Outras categorias"). O que chegou do Itaú e ainda não tem categoria já
   conta no gasto, e aparece em "Sem categoria ainda". Só quando existe, mais embaixo: itens a classificar (a escolha é na aba
   Conferência), conferência atrasada, conta no limite. Se passaram mais de 40 dias desde o último Salário classificado, a linha "ATENÇÃO: Salário do mês ainda sem
   classificar" aparece logo no alto (classifique o Salário na aba Conferência para o mês virar). É refeito pelo script; não precisa mexer.
@@ -116,3 +116,14 @@ Planilha nova (`criarPlanilha`) já vem com as três.
 
 Voltar atrás: editar a implantação e escolher a versão anterior, colar de volta os arquivos da 0.4.0 e rodar o
 `instalarGatilhos` dela (os gatilhos usam o código salvo no editor, não a versão publicada). Os e-mails continuam.
+
+## Script 0.8.0: mês pelo Salário e consulta da tela Gastos
+
+1. Cole **todos** os arquivos de `script/src` (`Regras.js`, `Movimentos.js`, `Extrato.js`, `Planilha.js` e `Codigo.js`) no editor e salve.
+   Não precisa rodar `atualizarPlanilha` nem `instalarGatilhos`.
+2. Implantar → nova versão (a mesma implantação; o endereço não muda).
+3. Em até 5 minutos a passada refaz a coluna Mês de Movimentos (agora pelo dia do Salário) e guarda o resumo da tela Gastos. Antes
+   disso, a consulta responde `sem_dados`.
+4. **Confira antes de instalar o app novo**: abra o Resumo e o Painel e veja se os meses fazem sentido. Os números dos meses antigos
+   podem mudar (o mês agora começa no dia do Salário, não num dia fixo). Se o Salário de um mês não estiver classificado, classifique-o
+   na aba Conferência; sem isso o mês não vira, e depois de 40 dias o Resumo avisa.

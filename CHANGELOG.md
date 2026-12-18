@@ -19,6 +19,10 @@ Segue o formato Keep a Changelog e versões SemVer.
   linhas), recebi (Salário + outras entradas), gastei, sobrou, sem categoria, gasto por categoria, gasto de cada dia do mês atual e o
   gasto do mês anterior "até o mesmo dia". Usa a mesma regra do Resumo (`efeitoDaLinha`).
 
+### Adicionado (script 0.8.0, tela Gastos, tarefa 5)
+- Documentação da consulta em `docs/contrato.md` (pedido, resposta, erros) e **decisão D14: a chave do script passa a abrir também os
+  totais**. Exemplos comuns aos dois lados: `exemplos/consulta-app.json` e `exemplos/resposta-consulta.json`.
+
 ### Adicionado (script 0.8.0, tela Gastos, tarefa 4)
 - **Consulta "gastos"** no `doPost` (`formato_consulta` 1): devolve o resumo que a passada guardou na Propriedade `RESUMO_APP` (até 6 KB;
   passando disso, saem os meses mais velhos, nunca categorias com gasto). A passada regrava só quando algo mudou ou de 6 em 6 horas.

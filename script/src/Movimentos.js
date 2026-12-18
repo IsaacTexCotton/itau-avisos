@@ -252,6 +252,7 @@ function inicioDoMes(y, m, diaSalario) {
 
 /** Dias mínimos entre dois Salários para o segundo abrir um mês novo (um acerto ou erro de classificação não abre). */
 var DIAS_ENTRE_SALARIOS = 20;
+var DIAS_SEM_SALARIO_AVISO = 40;
 
 function diasEntre(a, b) {
   var da = a.split('-'), db = b.split('-');
@@ -313,6 +314,17 @@ function diasDeSalario(movs) {
   return movs.filter(function (x) {
     return x.categoria === CAT_SALARIO && (x.situacao === SITUACAO.OK || x.situacao === SITUACAO.HISTORICO) && x.dataMs;
   }).map(function (x) { return textoDia(partesBrasil(x.dataMs)); });
+}
+
+/**
+ * Dias desde o Salário mais recente, só quando passam de 40 (o Salário do mês provavelmente ficou sem classificar).
+ * Sem nenhum Salário classificado não há de onde contar: devolve null (vale o dia de Ajustes).
+ */
+function diasSemSalario(movs, agora) {
+  var dias = diasDeSalario(movs).sort();
+  if (!dias.length) return null;
+  var n = diasEntre(textoDia(partesBrasil(agora)), dias[dias.length - 1]);
+  return n > DIAS_SEM_SALARIO_AVISO ? n : null;
 }
 
 /* ---------- Saldos ---------- */
@@ -507,7 +519,7 @@ if (typeof module !== 'undefined') {
     normalizar: normalizar, primeiroValor: primeiroValor, nomeDepois: nomeDepois, limparDocumento: limparDocumento,
     partesBrasil: partesBrasil, meioDiaBrasil: meioDiaBrasil, textoDia: textoDia, movimento: movimento,
     cartaoDoApelido: cartaoDoApelido, lerAviso: lerAviso, dataDaParcela: dataDaParcela, parcelar: parcelar,
-    inicioDoMes: inicioDoMes, mesFinanceiro: mesFinanceiro, diasDeSalario: diasDeSalario,
+    inicioDoMes: inicioDoMes, mesFinanceiro: mesFinanceiro, diasDeSalario: diasDeSalario, diasSemSalario: diasSemSalario,
     iniciosDeMes: iniciosDeMes, ciclosDeSalario: ciclosDeSalario, posicaoDoCiclo: posicaoDoCiclo, DIAS_ENTRE_SALARIOS: DIAS_ENTRE_SALARIOS,
     contaNoSaldo: contaNoSaldo, saldosPorMeio: saldosPorMeio, fecharConferencia: fecharConferencia,
     encaixarAtrasado: encaixarAtrasado, precisaClassificar: precisaClassificar, classificar: classificar,

@@ -23,7 +23,8 @@ O script só enxerga a planilha que ele mesmo criou (permissão `drive.file`, de
   aqui). Depois: quanto gastei hoje, nos últimos 7 dias e no mês, quanto recebi, quanto gastei no mês anterior, o saldo da
   conta e as 6 maiores categorias (o resto vira "Outras categorias"). O que chegou do Itaú e ainda não tem categoria já
   conta no gasto, e aparece em "Sem categoria ainda". Só quando existe, mais embaixo: itens a classificar (a escolha é na aba
-  Conferência), conferência atrasada, conta no limite. É refeito pelo script; não precisa mexer.
+  Conferência), conferência atrasada, conta no limite. Se passaram mais de 40 dias desde o último Salário classificado, a linha "ATENÇÃO: Salário do mês ainda sem
+  classificar" aparece logo no alto (classifique o Salário na aba Conferência para o mês virar). É refeito pelo script; não precisa mexer.
 - **Recentes**: os 60 últimos movimentos em 5 colunas (data, valor, descrição, categoria, meio), do mais novo ao mais
   velho, sem passagens, canceladas nem parcelas futuras. É só para olhar: para corrigir, use Movimentos.
 - **Lançar**: formulário para o que não tem aviso (dinheiro, um gasto que o Itaú não avisou). Preencha **Valor**, **O que

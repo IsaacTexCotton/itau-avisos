@@ -834,6 +834,8 @@ function montarResumo(movs, aj, estado, agora) {
     if (x.dataMs > agora - 7 * DIA_MS) gasto7 -= x.valor;
   });
   var linhas = [['Resumo', ultimo ? 'Último gasto: ' + dataHoraCurta(ultimo) : 'Nenhum gasto ainda']];
+  var semSalario = diasSemSalario(movs, agora);
+  if (semSalario !== null) linhas.push(['ATENÇÃO', 'Salário do mês ainda sem classificar (há ' + semSalario + ' dias)']);
   linhas.push(['Gastei hoje', reaisDe(gastoHoje)]);
   linhas.push(['Gastei nos últimos 7 dias', reaisDe(gasto7)]);
   linhas.push(['Gastei em ' + mesLegivel(meses[0]), reaisDe(gastoDe(s))]);

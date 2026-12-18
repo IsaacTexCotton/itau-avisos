@@ -415,3 +415,33 @@ test('mês anterior é o ciclo de Salário anterior, não "a data menos um mês"
   // Sem Salário nenhum: tudo pelo dia de Ajustes, como antes.
   assert.deepStrictEqual(puro(P.mesesFinanceiros([], { diaSalario: 5 }, ms('2027-03-20T12:00:00-03:00'))), ['2027-03', '2027-02']);
 });
+
+/* ---------- Tarefa 2 do plano da tela Gastos: aviso de Salário sem classificar ---------- */
+
+test('diasSemSalario: só passa de 40 dias sem Salário vira número; antes disso e sem nenhum Salário, nada', () => {
+  const sal = (iso, extra) => M.movimento(Object.assign({ id: 's' + iso, categoria: 'Salário', tipo: M.TIPO.ENTRADA, valor: 350000, dataMs: ms(iso) }, extra));
+  const lista = [sal('2027-01-07T10:00:00-03:00')];
+  const em = (iso, l) => M.diasSemSalario(l || lista, ms(iso));
+  assert.strictEqual(em('2027-02-16T12:00:00-03:00'), null, '40 dias exatos ainda não avisa');
+  assert.strictEqual(em('2027-02-17T12:00:00-03:00'), 41);
+  assert.strictEqual(em('2027-03-01T12:00:00-03:00'), 53);
+  assert.strictEqual(em('2027-03-01T12:00:00-03:00', []), null, 'sem nenhum Salário classificado não há de onde contar');
+  // Conta o Salário mais recente; Salário cancelado não vale; vale ("Outras entradas") não é Salário.
+  const novo = sal('2027-02-10T10:00:00-03:00');
+  assert.strictEqual(em('2027-03-01T12:00:00-03:00', lista.concat([novo])), null);
+  const cancelado = sal('2027-02-10T10:00:00-03:00', { situacao: M.SITUACAO.CANCELADA });
+  assert.strictEqual(em('2027-03-01T12:00:00-03:00', lista.concat([cancelado])), 53);
+  const vale = M.movimento({ id: 'v', categoria: 'Outras entradas', tipo: M.TIPO.ENTRADA, valor: 90000, dataMs: ms('2027-02-20T10:00:00-03:00') });
+  assert.strictEqual(em('2027-03-01T12:00:00-03:00', lista.concat([vale])), 53);
+});
+
+test('Resumo: mais de 40 dias sem Salário traz o aviso "Salário do mês ainda sem classificar" no alto', () => {
+  const sal = (iso) => M.movimento({ id: 's' + iso, categoria: 'Salário', tipo: M.TIPO.ENTRADA, valor: 350000, dataMs: ms(iso) });
+  const velho = P.montarResumo([sal('2026-11-30T10:00:00-03:00')], aj(), P.estadoNovo(), HOJE);
+  assert.deepStrictEqual(velho[1], ['ATENÇÃO', 'Salário do mês ainda sem classificar (há 41 dias)']);
+  assert.strictEqual(velho[0][0], 'Resumo');
+  // Dentro do prazo, o Resumo não muda.
+  const sem = P.montarResumo([sal('2027-01-05T10:00:00-03:00')], aj(), P.estadoNovo(), HOJE);
+  assert.ok(!sem.some((l) => /Salário do mês ainda sem classificar/.test(l[1])));
+  assert.strictEqual(sem[1][0], 'Gastei hoje');
+});

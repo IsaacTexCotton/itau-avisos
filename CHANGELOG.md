@@ -10,6 +10,10 @@ Segue o formato Keep a Changelog e versões SemVer.
   anterior não abre mês; Salário em situação Histórico também conta. O "mês anterior" do Painel é o ciclo anterior. A coluna Mês é
   refeita sozinha na próxima passada, e os números dos meses antigos podem mudar.
 
+### Adicionado (script 0.8.0, tela Gastos, tarefa 2)
+- **Aviso no Resumo**: se passaram mais de 40 dias desde o último Salário classificado, a segunda linha do Resumo diz
+  "ATENÇÃO: Salário do mês ainda sem classificar (há N dias)". Sem nenhum Salário classificado ainda, não há aviso (vale o dia de Ajustes).
+
 ### Adicionado (script 0.7.0, planilha para o celular)
 - **Aba Lançar**: formulário (valor, o que foi, categoria, meio, data) para gastos sem aviso. Marcar a caixa Lançar cria a
   linha em Movimentos (fonte Manual) já com categoria, limpa o formulário e escreve o resultado ou o erro. Entra na Conta,

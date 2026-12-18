@@ -17,7 +17,24 @@ O script só enxerga a planilha que ele mesmo criou (permissão `drive.file`, de
 
 ## As abas
 
-- **Painel**: saldo calculado da conta, última conferência, limite e dias sem juros, cofrinhos, dívida e parcelas
+**Para o celular** (script 0.7.0; as três são refeitas ou lidas pelo script, e a ordem delas é a do dia a dia):
+
+- **Resumo**: uma tela só. Mês, quanto gastei, quanto recebi, quanto gastei no mês anterior, saldo da conta, as 6 maiores
+  categorias (o resto vira "Outras categorias") e, só quando existe, o que pede atenção: itens a classificar, conferência
+  atrasada, conta no limite. É refeito pelo script; não precisa mexer.
+- **Lançar**: formulário para o que não tem aviso (dinheiro, um gasto que o Itaú não avisou). Preencha **Valor**, **O que
+  foi**, **Categoria** e **Meio** (Conta, Dinheiro ou um cartão de Ajustes), a **Data** se não for agora, e por último marque
+  **Lançar**. Em até 5 minutos o gasto entra em Movimentos já com a categoria, o formulário se limpa (o Meio fica) e a
+  linha de cima diz o que foi feito. Se algo estiver errado, a mesma linha diz o quê e o que você digitou fica. O sinal vem da
+  categoria: saída tira, entrada (Salário, Outras entradas) põe. Reembolso, Rendimento e passagens não vêm por aqui (use
+  Conferência ou Movimentos). Não faz compra parcelada. O gasto na Conta casa com a mesma linha do extrato, se você importar
+  depois, em vez de contar duas vezes. Número de cartão e documento na descrição são escondidos, como nos avisos.
+- **Recentes**: os 60 últimos movimentos em 5 colunas (data, valor, descrição, categoria, meio), do mais novo ao mais
+  velho, sem passagens, canceladas nem parcelas futuras. É só para olhar: para corrigir, use Movimentos.
+
+**Completas:**
+
+- **Painel** (a versão longa do Resumo): saldo calculado da conta, última conferência, limite e dias sem juros, cofrinhos, dívida e parcelas
   futuras de cada cartão, quantos itens faltam classificar e o mês atual e o anterior por categoria. É refeito pelo
   script; não precisa mexer.
 - **Conferência** (a aba do dia a dia, feita para o celular):
@@ -65,6 +82,16 @@ O script só enxerga a planilha que ele mesmo criou (permissão `drive.file`, de
   mês, o lembrete do extrato. Leva o link da planilha.
 - Alertas novos: `limite`, `dias_sem_juros`, `planilha_parada`, `planilha_coluna` e `fila_cheia`
   (docs/formato-email.md).
+
+## Planilha que já existe: acrescentar as abas do celular (script 0.7.0)
+
+1. Cole `Planilha.js`, `Extrato.js` e `Codigo.js` no editor (e as outras de `script/src`, se mudaram) e salve.
+2. Rode `atualizarPlanilha` uma vez. Ela só acrescenta Resumo, Lançar e Recentes; não mexe em nada que já existe.
+   Rodar de novo não faz nada.
+3. Implantar → nova versão. Em até 5 minutos o Resumo e o Recentes se preenchem e o formulário passa a valer.
+
+Sem rodar `atualizarPlanilha`, a planilha continua como estava (o script só usa as abas que existem).
+Planilha nova (`criarPlanilha`) já vem com as três.
 
 ## Publicar (o Isaac, no PC)
 

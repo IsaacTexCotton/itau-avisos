@@ -321,14 +321,22 @@ function aspas(aba) { return "'" + aba + "'"; }
 
 /** Lê as abas, roda a passada e grava o resultado. Devolve o resultado de passadaPura. */
 function rodarPassada(id, estado, entradas, agora) {
-  var lidos = lerAbas(id, [aspas(ABA.MOV) + '!A1:AZ', aspas(ABA.CONF) + '!A1:L80', aspas(ABA.IMP) + '!A1:A', aspas(ABA.AJ) + '!A1:T200']);
-  var dados = { mov: lidos[0], conf: lidos[1], imp: lidos[2], aj: lidos[3] };
+  // Resumo, Lançar e Recentes só existem em planilha criada na 0.7.0 ou atualizada com atualizarPlanilha.
+  var existentes = abasDa(id);
+  var tem = { lancar: !!existentes[ABA.LANCAR], resumo: !!existentes[ABA.RESUMO], recentes: !!existentes[ABA.RECENTES] };
+  var faixasLidas = [aspas(ABA.MOV) + '!A1:AZ', aspas(ABA.CONF) + '!A1:L80', aspas(ABA.IMP) + '!A1:A', aspas(ABA.AJ) + '!A1:T200'];
+  var faixaLancar = aspas(ABA.LANCAR) + '!A1:C12';
+  if (tem.lancar) faixasLidas.push(faixaLancar);
+  var lidos = lerAbas(id, faixasLidas);
+  var dados = { mov: lidos[0], conf: lidos[1], imp: lidos[2], aj: lidos[3], abas: tem, lancar: tem.lancar ? lidos[4] : [] };
   var r = passadaPura(dados, estado, entradas, agora);
   if (!r.ok) return r;
-  // A passada grava por número de linha. Se o Isaac mexeu em Movimentos ou na Conferência desde a leitura (uma linha
-  // manual, uma categoria), gravar agora apagaria o que ele digitou: pula a vez e a próxima passada lê tudo de novo.
-  var conferir = lerAbas(id, [aspas(ABA.MOV) + '!A1:AZ', aspas(ABA.CONF) + '!A1:L80']);
-  if (JSON.stringify(conferir[0]) !== JSON.stringify(dados.mov) || JSON.stringify(conferir[1]) !== JSON.stringify(dados.conf)) {
+  // A passada grava por número de linha. Se o Isaac mexeu em Movimentos, na Conferência ou no formulário Lançar desde a
+  // leitura (uma linha manual, uma categoria), gravar agora apagaria o que ele digitou: pula a vez e a próxima passada
+  // lê tudo de novo.
+  var conferir = lerAbas(id, [aspas(ABA.MOV) + '!A1:AZ', aspas(ABA.CONF) + '!A1:L80'].concat(tem.lancar ? [faixaLancar] : []));
+  if (JSON.stringify(conferir[0]) !== JSON.stringify(dados.mov) || JSON.stringify(conferir[1]) !== JSON.stringify(dados.conf) ||
+    (tem.lancar && JSON.stringify(conferir[2]) !== JSON.stringify(dados.lancar))) {
     return { ok: false, erro: 'mudou' };
   }
   if (r.ultimaLinha > 1) garantirLinhas(id, r.ultimaLinha, r.colunas);
@@ -348,8 +356,8 @@ function lerAbas(id, faixas) {
 /** sheetId e número de linhas de cada aba. */
 function abasDa(id) {
   var mapa = {};
-  (Sheets.Spreadsheets.get(id, { fields: 'sheets.properties(sheetId,title,gridProperties.rowCount)' }).sheets || [])
-    .forEach(function (s) { mapa[s.properties.title] = { id: s.properties.sheetId, linhas: s.properties.gridProperties.rowCount }; });
+  (Sheets.Spreadsheets.get(id, { fields: 'sheets.properties(sheetId,title,index,gridProperties.rowCount)' }).sheets || [])
+    .forEach(function (s) { mapa[s.properties.title] = { id: s.properties.sheetId, linhas: s.properties.gridProperties.rowCount, indice: s.properties.index }; });
   return mapa;
 }
 
@@ -397,6 +405,11 @@ function pedidosDeListas(abas, opcoes, listaFaixa, colunas) {
     lista(conf.id, l1, l2, listaFaixa.colCategoria, opcoes.categorias, true),
     lista(mov.id, 1, mov.linhas, colunas.categoria, opcoes.categorias, false)
   ];
+  var lan = abas[ABA.LANCAR], ll = listaFaixa.lancar;
+  if (lan && ll && opcoes.lancar) {
+    pedidos.push(lista(lan.id, ll.cat - 1, ll.cat, 1, opcoes.lancar, true));
+    pedidos.push(lista(lan.id, ll.meio - 1, ll.meio, 1, opcoes.meios, true));
+  }
   if (listaFaixa.colReembolso !== undefined) pedidos.push(lista(conf.id, l1, l2, listaFaixa.colReembolso, opcoes.reembolso, true));
   if (colunas.reembolso !== undefined) pedidos.push(lista(mov.id, 1, mov.linhas, colunas.reembolso, opcoes.reembolso, false));
   return pedidos;
@@ -528,16 +541,83 @@ function criarPlanilhaTeste() {
   return id;
 }
 
+/** Formatos, larguras e avisos das abas do celular (Resumo, Lançar, Recentes). ids: { aba: { id } }. */
+function pedidosDasAbasCelular(ids, nomes) {
+  var largura = function (sheetId, col, px) {
+    return { updateDimensionProperties: { range: { sheetId: sheetId, dimension: 'COLUMNS', startIndex: col, endIndex: col + 1 },
+      properties: { pixelSize: px }, fields: 'pixelSize' } };
+  };
+  var aviso = function (sheetId, texto) {
+    return { addProtectedRange: { protectedRange: { range: { sheetId: sheetId, startRowIndex: 0, endRowIndex: 200, startColumnIndex: 0, endColumnIndex: 5 },
+      description: texto, warningOnly: true } } };
+  };
+  var pedidos = [];
+  nomes.forEach(function (n) {
+    var sid = ids[n].id;
+    if (n === ABA.RESUMO) {
+      pedidos.push(formatar(sid, 1, 60, 1, FORMATO_REAIS), largura(sid, 0, 190), largura(sid, 1, 150),
+        aviso(sid, 'O Resumo é refeito pelo script a cada 5 minutos.'));
+    } else if (n === ABA.LANCAR) {
+      pedidos.push(formatar(sid, 1, 2, 1, FORMATO_REAIS), formatar(sid, 5, 6, 1, { type: 'DATE', pattern: 'dd/mm/yyyy' }),
+        { setDataValidation: { range: { sheetId: sid, startRowIndex: 6, endRowIndex: 7, startColumnIndex: 1, endColumnIndex: 2 },
+          rule: { condition: { type: 'BOOLEAN' } } } },
+        largura(sid, 0, 130), largura(sid, 1, 260));
+    } else if (n === ABA.RECENTES) {
+      pedidos.push(formatar(sid, 1, RECENTES_MAX + 1, 1, FORMATO_REAIS), largura(sid, 0, 85), largura(sid, 1, 90), largura(sid, 2, 220),
+        largura(sid, 3, 110), largura(sid, 4, 100), aviso(sid, 'Recentes é só para olhar: o script refaz a lista a cada 5 minutos. Corrija em Movimentos.'));
+    }
+  });
+  return pedidos;
+}
+
+/**
+ * Rode uma vez no editor, numa planilha criada antes da 0.7.0: acrescenta as abas Resumo, Lançar e Recentes, sem mexer
+ * no que já existe. Em até 5 minutos o script as preenche.
+ */
+function atualizarPlanilha() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('PLANILHA_ID');
+  if (!id) { Logger.log('Nenhuma planilha ligada. Rode criarPlanilha.'); return; }
+  var trava = LockService.getScriptLock();
+  if (!trava.tryLock(10000)) { Logger.log('O script está ocupado. Tente de novo em um minuto.'); return; }
+  try {
+    var abas = abasDa(id);
+    var faltam = ABAS_CELULAR.filter(function (n) { return !abas[n]; });
+    if (!faltam.length) { Logger.log('A planilha já tem as abas Resumo, Lançar e Recentes.'); return; }
+    var adiante = faltam.filter(function (n) { return n !== ABA.RECENTES; }).length;
+    var posicao = { Resumo: 0, 'Lançar': faltam.indexOf(ABA.RESUMO) >= 0 ? 1 : 0 };
+    posicao[ABA.RECENTES] = abas[ABA.MOV] ? abas[ABA.MOV].indice + adiante : adiante;
+    Sheets.Spreadsheets.batchUpdate({ requests: faltam.map(function (n) {
+      return { addSheet: { properties: { title: n, index: posicao[n],
+        gridProperties: { rowCount: n === ABA.LANCAR ? 30 : (n === ABA.RESUMO ? 60 : 200), columnCount: 26, frozenRowCount: n === ABA.RECENTES ? 1 : 0 } } } };
+    }) }, id);
+    var inicial = valoresIniciais();
+    Sheets.Spreadsheets.Values.batchUpdate({ valueInputOption: 'RAW', data: faltam.map(function (n) {
+      return { range: aspas(n) + '!A1', values: inicial[n] };
+    }) }, id);
+    Sheets.Spreadsheets.batchUpdate({ requests: pedidosDasAbasCelular(abasDa(id), faltam) }, id);
+    // As listas do formulário e o conteúdo das abas novas saem na próxima passada.
+    var estado = lerJson(props, 'ESTADO_PLANILHA') || estadoNovo();
+    estado.opcoesAssinatura = '';
+    estado.resumoAssinatura = '';
+    estado.recentesAssinatura = '';
+    props.setProperty('ESTADO_PLANILHA', guardarEstado(estado));
+    Logger.log('Abas acrescentadas: ' + faltam.join(', ') + '. Em até 5 minutos o script as preenche. ' + linkDaPlanilha(id));
+  } finally {
+    trava.releaseLock();
+  }
+}
+
 function montarPlanilha(titulo, teste) {
   var props = PropertiesService.getScriptProperties();
   var abas = valoresIniciais();
-  var nomes = [ABA.PAINEL, ABA.CONF, ABA.MOV, ABA.IMP, ABA.AJ];
+  var nomes = [ABA.RESUMO, ABA.LANCAR, ABA.PAINEL, ABA.CONF, ABA.RECENTES, ABA.MOV, ABA.IMP, ABA.AJ];
   var criada = Sheets.Spreadsheets.create({
     properties: { title: titulo, locale: 'pt_BR', timeZone: 'America/Sao_Paulo' },
     sheets: nomes.map(function (n, i) {
       return { properties: { title: n, index: i, gridProperties: {
         rowCount: n === ABA.MOV ? 5000 : (n === ABA.IMP ? 3000 : 200), columnCount: 26,
-        frozenRowCount: n === ABA.MOV || n === ABA.AJ ? 1 : 0 } } };
+        frozenRowCount: n === ABA.MOV || n === ABA.AJ || n === ABA.RECENTES ? 1 : 0 } } };
     })
   });
   var id = criada.spreadsheetId;
@@ -572,8 +652,12 @@ function montarPlanilha(titulo, teste) {
     aviso(ids[ABA.AJ].id, 0, 1, 0, abas[ABA.AJ][0].length, 'O script acha as colunas pelo nome do cabeçalho.')
   ];
   var aj = lerAjustes(abas[ABA.AJ]);
-  var opcoes = { categorias: opcoesDeCategoria(aj), reembolso: aj.categoriasSaida.slice() };
-  pedidos = pedidos.concat(pedidosDeListas(ids, opcoes, { linha: LINHA_CAB_LISTA + 1, colCategoria: COLUNAS_LISTA.indexOf('Categoria'), colReembolso: COLUNAS_LISTA.indexOf('Reembolso de') }, colunas));
+  var opcoes = { categorias: opcoesDeCategoria(aj), reembolso: aj.categoriasSaida.slice(), lancar: opcoesDeLancar(aj), meios: meiosDeLancar(aj) };
+  pedidos = pedidos.concat(pedidosDeListas(ids, opcoes, {
+    linha: LINHA_CAB_LISTA + 1, colCategoria: COLUNAS_LISTA.indexOf('Categoria'), colReembolso: COLUNAS_LISTA.indexOf('Reembolso de'),
+    lancar: lerLancar(abas[ABA.LANCAR]).linhas
+  }, colunas));
+  pedidos = pedidos.concat(pedidosDasAbasCelular(ids, ABAS_CELULAR));
   Sheets.Spreadsheets.batchUpdate({ requests: pedidos }, id);
 
   var estado = estadoNovo();

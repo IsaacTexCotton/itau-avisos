@@ -22,10 +22,10 @@ function comPlanilha(opcoes) {
   return amb;
 }
 
-test('criarPlanilha cria as 5 abas em pt_BR, com listas e caixa, e liga o script a ela', () => {
+test('criarPlanilha cria as 8 abas em pt_BR, com listas e caixa, e liga o script a ela', () => {
   const amb = comPlanilha();
   const pl = amb.planilha();
-  assert.deepStrictEqual(Object.keys(pl.abas).sort(), ['Ajustes', 'Conferência', 'Importar', 'Movimentos', 'Painel']);
+  assert.deepStrictEqual(Object.keys(pl.abas).sort(), ['Ajustes', 'Conferência', 'Importar', 'Lançar', 'Movimentos', 'Painel', 'Recentes', 'Resumo']);
   assert.strictEqual(pl.props.locale, 'pt_BR');
   assert.strictEqual(pl.props.timeZone, 'America/Sao_Paulo');
   assert.ok(amb.sheets.pedidos.some((q) => q.setDataValidation && q.setDataValidation.rule.condition.type === 'BOOLEAN'));

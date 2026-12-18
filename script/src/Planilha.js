@@ -12,7 +12,19 @@ if (typeof module !== 'undefined') {
   Object.assign(globalThis, require('./Extrato.js'));
 }
 
-var ABA = { PAINEL: 'Painel', MOV: 'Movimentos', CONF: 'Conferência', IMP: 'Importar', AJ: 'Ajustes' };
+var ABA = {
+  PAINEL: 'Painel', MOV: 'Movimentos', CONF: 'Conferência', IMP: 'Importar', AJ: 'Ajustes',
+  RESUMO: 'Resumo', LANCAR: 'Lançar', RECENTES: 'Recentes'
+};
+/** Abas pensadas para o celular (script 0.7.0). Uma planilha antiga ganha as três com `atualizarPlanilha`. */
+var ABAS_CELULAR = [ABA.RESUMO, ABA.LANCAR, ABA.RECENTES];
+var RECENTES_MAX = 60;
+var COLUNAS_RECENTES = ['Data', 'Valor', 'Descrição', 'Categoria', 'Meio'];
+var RESUMO_CATEGORIAS = 6;
+var MEIO_DINHEIRO = 'Dinheiro';
+var LANCAR_ROTULOS = {
+  valor: 'Valor', desc: 'O que foi', cat: 'Categoria', meio: 'Meio', data: 'Data (opcional)', botao: 'Lançar'
+};
 
 var COLUNAS_MOV = [
   ['ID', 'id'], ['Data', 'dataMs'], ['Mês', 'mes'], ['Tipo', 'tipo'], ['Meio', 'meio'], ['Valor', 'valor'],
@@ -120,6 +132,13 @@ function valoresIniciais() {
   abas[ABA.CONF] = conf;
   abas[ABA.IMP] = [['Cole o extrato OFX a partir da célula A2. O script lê, importa e limpa esta aba.']];
   abas[ABA.AJ] = aj;
+  abas[ABA.RESUMO] = [['Resumo', 'Ainda não atualizado']];
+  abas[ABA.LANCAR] = [
+    ['Lançar um gasto', 'Preencha e marque Lançar, por último.'],
+    [LANCAR_ROTULOS.valor, ''], [LANCAR_ROTULOS.desc, ''], [LANCAR_ROTULOS.cat, ''],
+    [LANCAR_ROTULOS.meio, MEIO_CONTA], [LANCAR_ROTULOS.data, ''], [LANCAR_ROTULOS.botao, false]
+  ];
+  abas[ABA.RECENTES] = [COLUNAS_RECENTES.slice()];
   return abas;
 }
 
@@ -215,6 +234,65 @@ function opcoesDeCategoria(aj) {
     .concat([CAT_PASSAGEM, CAT_IGNORAR]);
 }
 
+/** Categorias do formulário Lançar: saídas e entradas simples (Reembolso e Rendimento pedem outros dados). */
+function opcoesDeLancar(aj) {
+  return aj.categoriasSaida.concat(aj.categoriasEntrada.filter(function (c) {
+    return aj.categoriasSaida.indexOf(c) < 0 && c !== CAT_REEMBOLSO && c !== CAT_RENDIMENTO;
+  }));
+}
+
+/** Meios do formulário Lançar: a conta, dinheiro e cada cartão de Ajustes. */
+function meiosDeLancar(aj) {
+  return [MEIO_CONTA, MEIO_DINHEIRO].concat(aj.cartoes.map(function (c) { return PREFIXO_CARTAO + c.nome; }));
+}
+
+/** Aba Lançar: acha cada campo pelo rótulo na coluna A; o valor fica na B. */
+function lerLancar(valores) {
+  var v = valores || [];
+  var l = { linhas: {}, campos: {}, marcado: false, ok: true };
+  Object.keys(LANCAR_ROTULOS).forEach(function (k) {
+    for (var r = 0; r < v.length; r++) {
+      if (texto((v[r] || [])[0]) === LANCAR_ROTULOS[k]) { l.linhas[k] = r + 1; l.campos[k] = (v[r] || [])[1]; return; }
+    }
+    l.ok = false;
+  });
+  l.marcado = l.ok && l.campos.botao === true;
+  return l;
+}
+
+/** Valor digitado ("12,50", "12.50", "1.234,56" ou número) em centavos; 0 quando não dá para entender. */
+function centavosDigitados(v) {
+  if (typeof v === 'number') return isFinite(v) ? Math.round(v * 100) : 0;
+  var t = texto(v).replace(/^R\$\s*/i, '').replace(/\s+/g, '');
+  if (/^\d+(?:[.,]\d{1,2})?$/.test(t)) return Math.round(parseFloat(t.replace(',', '.')) * 100);
+  if (/^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(t)) return Math.round(parseFloat(t.replace(/\./g, '').replace(',', '.')) * 100);
+  return 0;
+}
+
+/**
+ * Um lançamento digitado na aba Lançar. campos: { valor, desc, cat, meio, data } como estão nas células.
+ * Devolve { mov } ou { erro } (texto para o Isaac). O sinal vem da categoria: saída tira, entrada põe.
+ */
+function lancarManual(campos, aj, agora, seq) {
+  var cent = centavosDigitados(campos.valor);
+  if (cent <= 0) return { erro: 'Valor: digite um número maior que zero, como 12,50.' };
+  var cat = texto(campos.cat);
+  if (opcoesDeLancar(aj).indexOf(cat) < 0) return { erro: 'Categoria: escolha uma da lista.' };
+  var meio = texto(campos.meio) || MEIO_CONTA;
+  if (meiosDeLancar(aj).indexOf(meio) < 0) return { erro: 'Meio: escolha um da lista.' };
+  var ms = agora;
+  if (texto(campos.data) !== '') {
+    ms = msDeSerial(campos.data);
+    if (!ms) return { erro: 'Data: use dia/mês/ano, como 10/01/2027, ou deixe vazio.' };
+    if (ms > agora + DIA_MS) return { erro: 'Data: está no futuro.' };
+  }
+  var entrada = aj.categoriasEntrada.indexOf(cat) >= 0 && aj.categoriasSaida.indexOf(cat) < 0;
+  return { mov: movimento({
+    id: 'manual-' + agora.toString(36) + '-' + seq, dataMs: ms, tipo: entrada ? TIPO.ENTRADA : TIPO.SAIDA, meio: meio,
+    valor: entrada ? cent : -cent, categoria: cat, descricao: limparDocumento(texto(campos.desc)), fonte: FONTE.MANUAL
+  }) };
+}
+
 /** Conferência: a lista A classificar e o bloco de saldos, achados pelo cabeçalho. */
 function lerConferencia(valores) {
   var v = valores || [];
@@ -262,7 +340,7 @@ function estadoNovo() {
   return {
     ponto: 0, conferencias: [], limiteDesde: 0, periodosLimite: [], cartoes: {}, assinaturas: {},
     confAssinatura: '', importarAssinatura: '', listaAssinatura: '', painelAssinatura: '', opcoesAssinatura: '',
-    ultimaGravacao: 0
+    ultimaGravacao: 0, manualSeq: 0, resumoAssinatura: '', recentesAssinatura: ''
   };
 }
 
@@ -329,7 +407,7 @@ function passadaPura(dados, estadoAntigo, fila, agora) {
   var mudou = {};
   var novas = [];
   var alertas = [];
-  var resumo = { avisos: 0, classificados: 0, importados: '', conferencia: '' };
+  var resumo = { avisos: 0, classificados: 0, importados: '', conferencia: '', lancados: 0 };
   var gravar = [], limpar = [];
   var ajustesNovos = [];
 
@@ -402,6 +480,26 @@ function passadaPura(dados, estadoAntigo, fila, agora) {
     lista.forEach(function (x) { if (x.valor !== 0) adicionar(x); });
     if (lista.length) resumo.avisos++;
   });
+
+  // 2b. Formulário da aba Lançar: um lançamento por vez, quando a caixa é marcada (ela é o último campo, sem espera).
+  var lan = dados.abas && dados.abas.lancar ? lerLancar(dados.lancar) : null;
+  if (lan && !lan.ok) lan = null;
+  if (lan && lan.marcado) {
+    var celulaLancar = function (k, v) { gravar.push({ range: faixa(ABA.LANCAR, 2, lan.linhas[k], 2, lan.linhas[k]), values: [[v]] }); };
+    var lc = lancarManual({ valor: lan.campos.valor, desc: lan.campos.desc, cat: lan.campos.cat, meio: lan.campos.meio, data: lan.campos.data },
+      aj, agora, estado.manualSeq + 1);
+    if (lc.erro) {
+      gravar.push({ range: faixa(ABA.LANCAR, 2, 1, 2, 1), values: [['Não lançado. ' + lc.erro]] });
+    } else {
+      estado.manualSeq++;
+      adicionar(lc.mov);
+      resumo.lancados++;
+      ['valor', 'desc', 'cat', 'data'].forEach(function (k) { celulaLancar(k, ''); });
+      gravar.push({ range: faixa(ABA.LANCAR, 2, 1, 2, 1),
+        values: [['Lançado: ' + reaisTexto(Math.abs(lc.mov.valor)) + ' em ' + lc.mov.categoria + ' (' + dataHoraCurta(agora) + ').']] });
+    }
+    celulaLancar('botao', false);
+  }
 
   // 3. Extrato colado em Importar: lido depois de duas passadas iguais (o Sheets termina de colar).
   var colado = textoImportar(dados.imp);
@@ -620,9 +718,28 @@ function passadaPura(dados, estadoAntigo, fila, agora) {
     limpar.push("'" + ABA.PAINEL + "'!A" + (painel.length + 1) + ':B');
     estado.painelAssinatura = asPainel;
   }
+  var movimentou = linhasNovas.length || Object.keys(mudou).length;
+  if (dados.abas && dados.abas.resumo) {
+    var resumoTela = montarResumo(finais, aj, estado, agora);
+    var asResumo = assinatura(resumoTela.slice(1));
+    if (asResumo !== estado.resumoAssinatura || movimentou) {
+      gravar.push({ range: faixa(ABA.RESUMO, 1, 1, 2, resumoTela.length), values: resumoTela });
+      limpar.push("'" + ABA.RESUMO + "'!A" + (resumoTela.length + 1) + ':B');
+      estado.resumoAssinatura = asResumo;
+    }
+  }
+  if (dados.abas && dados.abas.recentes) {
+    var recentes = montarRecentes(finais, agora);
+    var asRecentes = assinatura(recentes);
+    if (asRecentes !== estado.recentesAssinatura) {
+      gravar.push({ range: faixa(ABA.RECENTES, 1, 2, COLUNAS_RECENTES.length, RECENTES_MAX + 1), values: recentes });
+      estado.recentesAssinatura = asRecentes;
+    }
+  }
 
   // 13. Listas de categorias (validação) mudam quando Ajustes muda.
   var opcoes = { categorias: opcoesDeCategoria(aj), reembolso: aj.categoriasSaida.slice() };
+  if (lan) { opcoes.lancar = opcoesDeLancar(aj); opcoes.meios = meiosDeLancar(aj); }
   var asOpcoes = assinatura(opcoes);
   var trocarOpcoes = asOpcoes !== estado.opcoesAssinatura;
   estado.opcoesAssinatura = asOpcoes;
@@ -633,7 +750,7 @@ function passadaPura(dados, estadoAntigo, fila, agora) {
     ok: true, estado: estado, gravar: gravar, limpar: limpar, processados: processados, alertas: alertas,
     resumo: resumo, ultimaLinha: ultimaLinha, opcoes: trocarOpcoes ? opcoes : null,
     colunas: { data: lidos.mapa.Data, valor: lidos.mapa.Valor, categoria: lidos.mapa.Categoria, reembolso: lidos.mapa['Reembolso de'] },
-    listaFaixa: { linha: conf.linhaCab + 1, colCategoria: m.Categoria, colReembolso: m['Reembolso de'] }
+    listaFaixa: { linha: conf.linhaCab + 1, colCategoria: m.Categoria, colReembolso: m['Reembolso de'], lancar: lan ? lan.linhas : null }
   };
 }
 
@@ -663,6 +780,66 @@ function somarMes(movs, mes, aj) {
   return r;
 }
 
+/** Mês financeiro de agora e o anterior ('AAAA-MM'). */
+function mesesFinanceiros(movs, aj, agora) {
+  var salarios = diasDeSalario(movs);
+  var mesAtual = mesFinanceiro(agora, aj.diaSalario, salarios);
+  var p = partesBrasil(agora);
+  var antes = mesFinanceiro(meioDiaBrasil(p.y, p.m - 1, Math.min(p.d, 28)), aj.diaSalario, salarios);
+  if (antes === mesAtual) antes = mesFinanceiro(meioDiaBrasil(p.y, p.m - 2, Math.min(p.d, 28)), aj.diaSalario, salarios);
+  return [mesAtual, antes];
+}
+
+/** 'AAAA-MM' para 'MM/AAAA'. */
+function mesLegivel(mes) { return mes.substr(5, 2) + '/' + mes.substr(0, 4); }
+
+/**
+ * Resumo para o celular: cabe numa tela. Gasto e entradas do mês, o mês anterior, o saldo da conta, as maiores
+ * categorias e o que pede atenção. [rótulo, valor]; valores em reais (número) ou texto.
+ */
+function montarResumo(movs, aj, estado, agora) {
+  var meses = mesesFinanceiros(movs, aj, agora);
+  var s = somarMes(movs, meses[0], aj), a = somarMes(movs, meses[1], aj);
+  var saldos = saldosPorMeio(movs, agora);
+  var linhas = [['Resumo', 'Atualizado em ' + dataHoraCurta(agora)]];
+  linhas.push(['Mês', mesLegivel(meses[0])]);
+  linhas.push(['Gastei', reaisDe(s.totalSaidas)]);
+  linhas.push(['Recebi', reaisDe(s.entradas)]);
+  linhas.push(['Gastei no mês anterior', reaisDe(a.totalSaidas)]);
+  linhas.push(['Saldo da conta', estado.ponto ? reaisDe(saldos[MEIO_CONTA] || 0) : 'faça a 1ª conferência']);
+  var cats = Object.keys(s.saidas).filter(function (c) { return s.saidas[c] !== 0; })
+    .sort(function (x, y) { return s.saidas[y] - s.saidas[x]; });
+  if (cats.length) linhas.push(['', '']);
+  cats.slice(0, RESUMO_CATEGORIAS).forEach(function (c) { linhas.push([c, reaisDe(s.saidas[c])]); });
+  var resto = cats.slice(RESUMO_CATEGORIAS).reduce(function (t, c) { return t + s.saidas[c]; }, 0);
+  if (cats.length > RESUMO_CATEGORIAS) linhas.push(['Outras categorias', reaisDe(resto)]);
+  var atencao = [];
+  var pend = movs.filter(precisaClassificar);
+  if (pend.length) atencao.push(['A classificar', pend.length + ' (' + reaisTexto(pend.reduce(function (t, x) { return t + Math.abs(x.valor); }, 0)) + ')']);
+  if (s.semCategoria) atencao.push(['Ainda sem categoria', reaisDe(s.semCategoria)]);
+  var ultima = estado.conferencias[estado.conferencias.length - 1];
+  if (!ultima) atencao.push(['Conferência', 'nenhuma ainda']);
+  else if ((agora - ultima.dataMs) / DIA_MS > DIAS_CONFERENCIA_ATRASADA) atencao.push(['Conferência', 'ATRASADA (' + dataCurta(ultima.dataMs) + ')']);
+  if (estado.limiteDesde) atencao.push(['Conta no limite desde', dataHoraCurta(estado.limiteDesde)]);
+  if (atencao.length) linhas.push(['', '']);
+  return linhas.concat(atencao);
+}
+
+/** Últimos movimentos, só com o que importa no celular: [data, valor, descrição, categoria, meio], do mais novo ao mais velho. */
+function montarRecentes(movs, agora) {
+  var lista = movs.filter(function (x) {
+    return (x.situacao === SITUACAO.OK || x.situacao === SITUACAO.HISTORICO) && x.tipo !== TIPO.PASSAGEM && x.tipo !== TIPO.INICIAL &&
+      x.dataMs && x.dataMs <= agora;
+  }).sort(function (x, y) { return y.dataMs - x.dataMs; }).slice(0, RECENTES_MAX);
+  var linhas = lista.map(function (x) {
+    var d = x.descricao || x.quem;
+    if (x.quem && x.descricao && normalizar(x.descricao).indexOf(normalizar(x.quem)) < 0) d = x.quem + ' - ' + x.descricao;
+    return [dataHoraCurta(x.dataMs), reaisDe(x.valor), d + (x.parcela ? ' (' + x.parcela + ')' : ''), x.categoria || '(sem categoria)', x.meio];
+  });
+  while (linhas.length < RECENTES_MAX) linhas.push(['', '', '', '', '']);
+  return linhas;
+}
+
 /** Linhas do Painel: [rótulo, valor]. Valores em reais (número) ou texto. */
 function montarPainel(movs, aj, estado, usados, agora) {
   var linhas = [['Avisos Itaú', 'Atualizado em ' + dataHoraCurta(agora)]];
@@ -690,12 +867,8 @@ function montarPainel(movs, aj, estado, usados, agora) {
   });
   var pend = movs.filter(precisaClassificar);
   linhas.push(['A classificar', pend.length + ' (' + reaisTexto(pend.reduce(function (s, x) { return s + Math.abs(x.valor); }, 0)) + ')']);
-  var salarios = diasDeSalario(movs);
-  var mesAtual = mesFinanceiro(agora, aj.diaSalario, salarios);
-  var p = partesBrasil(agora);
-  var antes = mesFinanceiro(meioDiaBrasil(p.y, p.m - 1, Math.min(p.d, 28)), aj.diaSalario, salarios);
-  if (antes === mesAtual) antes = mesFinanceiro(meioDiaBrasil(p.y, p.m - 2, Math.min(p.d, 28)), aj.diaSalario, salarios);
-  [mesAtual, antes].forEach(function (mes, i) {
+  var meses = mesesFinanceiros(movs, aj, agora);
+  meses.forEach(function (mes, i) {
     var s = somarMes(movs, mes, aj);
     linhas.push(['', '']);
     linhas.push([(i === 0 ? 'Mês atual ' : 'Mês anterior ') + mes, '']);
@@ -794,6 +967,9 @@ if (typeof module !== 'undefined') {
     serialDeMs: serialDeMs, msDeSerial: msDeSerial, centavosDe: centavosDe, letraColuna: letraColuna, faixa: faixa,
     lerMovimentos: lerMovimentos, linhaDeMovimento: linhaDeMovimento, lerAjustes: lerAjustes, lerConferencia: lerConferencia,
     textoImportar: textoImportar, estadoNovo: estadoNovo, diasNoLimite: diasNoLimite, passadaPura: passadaPura,
-    itensDaConferencia: itensDaConferencia, somarMes: somarMes, montarPainel: montarPainel, opcoesDeCategoria: opcoesDeCategoria
+    itensDaConferencia: itensDaConferencia, somarMes: somarMes, montarPainel: montarPainel, opcoesDeCategoria: opcoesDeCategoria,
+    ABAS_CELULAR: ABAS_CELULAR, RECENTES_MAX: RECENTES_MAX, COLUNAS_RECENTES: COLUNAS_RECENTES, LANCAR_ROTULOS: LANCAR_ROTULOS,
+    MEIO_DINHEIRO: MEIO_DINHEIRO, lerLancar: lerLancar, lancarManual: lancarManual, centavosDigitados: centavosDigitados,
+    opcoesDeLancar: opcoesDeLancar, meiosDeLancar: meiosDeLancar, montarResumo: montarResumo, montarRecentes: montarRecentes
   };
 }

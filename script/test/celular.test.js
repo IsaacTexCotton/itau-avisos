@@ -196,17 +196,18 @@ test('Resumo cabe numa tela: mês, gastei, recebi, mês anterior, saldo, maiores
   const linhas = pl.ler(P.ABA.RESUMO);
   const mapa = Object.fromEntries(linhas.map((l) => [l[0], l[1]]));
   assert.strictEqual(linhas[0][0], 'Resumo');
-  assert.match(linhas[0][1], /^Atualizado em /);
-  assert.strictEqual(mapa['Mês'], '01/2027');
-  assert.strictEqual(mapa.Gastei, 219);
-  assert.strictEqual(mapa.Recebi, 2000);
-  assert.strictEqual(mapa['Gastei no mês anterior'], 0);
+  assert.match(linhas[0][1], /^Último gasto: 09\/01 /);
+  assert.strictEqual(mapa['Gastei em 01/2027'], 219);
+  assert.strictEqual(mapa['Recebi no mês'], 2000);
+  assert.strictEqual(mapa['Gastei no mês anterior (12/2026)'], 0);
+  assert.strictEqual(mapa['Gastei hoje'], 0);
+  assert.strictEqual(mapa['Gastei nos últimos 7 dias'], 40 + 30 + 15 + 10 + 9 + 8 + 7, 'a compra de 03/01 ao meio-dia já saiu da janela de 7 dias');
   assert.strictEqual(mapa['Saldo da conta'], 'faça a 1ª conferência');
   assert.strictEqual(mapa.Mercado, 140);
   assert.strictEqual(mapa['Outras categorias'], 7, 'só as 6 maiores aparecem; o resto vira uma linha');
   assert.ok('Transporte' in mapa && !('Restaurante' in mapa));
   assert.strictEqual(mapa['Conferência'], 'nenhuma ainda');
-  assert.ok(linhas.length <= 20, 'uma tela: ' + linhas.length);
+  assert.ok(linhas.length <= 24, 'uma tela: ' + linhas.length);
 });
 
 test('Resumo some com as linhas que sobram quando a lista encolhe, e não reescreve quando nada mudou', () => {
@@ -277,7 +278,7 @@ test('criarPlanilha já traz Resumo, Lançar e Recentes, com listas no formulár
   const amb = ambiente();
   amb.ctx.criarPlanilha();
   const pl = planilhaDe(amb);
-  assert.deepStrictEqual(puro(pl.ids.map((x) => x.title).slice(0, 2)), ['Resumo', 'Lançar']);
+  assert.deepStrictEqual(puro(pl.ids.map((x) => x.title).slice(0, 2)), ['Resumo', 'Recentes']);
   assert.strictEqual(pl.abas['Lançar'][6][1], false);
   const sid = pl.ids.find((x) => x.title === 'Lançar').sheetId;
   const doForm = amb.sheets.pedidos.filter((q) => q.setDataValidation && q.setDataValidation.range.sheetId === sid);
@@ -295,7 +296,8 @@ test('de ponta a ponta: lançar pelo celular, esperar a passada e ver em Movimen
   assert.strictEqual(P.lerMovimentos(pl.ler('Movimentos')).movs.length, 1);
   assert.match(pl.abas['Lançar'][0][1], /^Lançado: R\$ 18,90 em Restaurante/);
   assert.strictEqual(pl.abas['Lançar'][6][1], false);
-  assert.strictEqual(pl.ler('Resumo').find((l) => l[0] === 'Gastei')[1], 18.9);
+  assert.strictEqual(pl.ler('Resumo').find((l) => /^Gastei em /.test(l[0]))[1], 18.9);
+  assert.strictEqual(pl.ler('Resumo').find((l) => l[0] === 'Gastei hoje')[1], 18.9);
   assert.strictEqual(pl.ler('Recentes')[1][2], 'Almoço');
   assert.deepStrictEqual(amb.inseridos.length, 0, 'lançar à mão não manda e-mail nem alerta');
 });
@@ -333,9 +335,9 @@ test('atualizarPlanilha acrescenta as três abas a uma planilha antiga e a próx
   amb.ctx.processar(); // passada normal numa planilha antiga: segue funcionando
   assert.ok(!Object.keys(pl.abas).includes('Lançar'));
   amb.ctx.atualizarPlanilha();
-  assert.deepStrictEqual(puro(pl.ids.map((x) => x.title)), ['Resumo', 'Lançar', 'Painel', 'Conferência', 'Recentes', 'Movimentos', 'Importar', 'Ajustes']);
+  assert.deepStrictEqual(puro(pl.ids.map((x) => x.title)), ['Resumo', 'Recentes', 'Painel', 'Conferência', 'Lançar', 'Movimentos', 'Importar', 'Ajustes']);
   assert.strictEqual(pl.abas['Lançar'][6][0], 'Lançar');
-  assert.match(amb.registro.join('\n'), /Abas acrescentadas: Resumo, Lançar, Recentes/);
+  assert.match(amb.registro.join('\n'), /Abas acrescentadas: Resumo, Recentes, Lançar/);
   amb.ctx.processar();
   assert.ok(pl.ler('Resumo').length > 1, 'Resumo preenchido');
   assert.ok(amb.sheets.pedidos.filter((q) => q.setDataValidation && q.setDataValidation.rule.condition.type === 'ONE_OF_LIST').length >= 6);
@@ -343,4 +345,20 @@ test('atualizarPlanilha acrescenta as três abas a uma planilha antiga e a próx
   amb.ctx.atualizarPlanilha();
   assert.match(amb.registro.join('\n'), /já tem as abas/);
   assert.strictEqual(pl.ids.length, 8);
+});
+
+test('Resumo: o que chegou do Itaú sem categoria já conta no gasto, hoje e nos últimos 7 dias', () => {
+  const lista = [
+    M.movimento({ id: 'a', dataMs: HOJE - 3600000, valor: -4500, quem: 'LOJA EXEMPLO', mes: '2027-01' }),
+    M.movimento({ id: 'b', dataMs: HOJE - 2 * M.DIA_MS, valor: -1000, categoria: 'Mercado', mes: '2027-01' }),
+    M.movimento({ id: 'c', dataMs: HOJE - 2 * M.DIA_MS, valor: 2000, tipo: M.TIPO.ENTRADA, mes: '2027-01' }),
+    M.movimento({ id: 'd', dataMs: HOJE - 20 * M.DIA_MS, valor: -300, categoria: 'Casa', mes: '2027-01' }),
+    M.movimento({ id: 'e', dataMs: HOJE - 3600000, valor: -999, categoria: M.CAT_IGNORAR, situacao: M.SITUACAO.IGNORADO, mes: '2027-01' })
+  ];
+  const mapa = Object.fromEntries(P.montarResumo(lista, aj(), P.estadoNovo(), HOJE).map((l) => [l[0], l[1]]));
+  assert.strictEqual(mapa['Gastei em 01/2027'], 45 + 10 + 3);
+  assert.strictEqual(mapa['Sem categoria ainda'], 45);
+  assert.strictEqual(mapa['Recebi no mês'], 20);
+  assert.strictEqual(mapa['Gastei hoje'], 45);
+  assert.strictEqual(mapa['Gastei nos últimos 7 dias'], 55);
 });

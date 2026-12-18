@@ -17,11 +17,15 @@ O script só enxerga a planilha que ele mesmo criou (permissão `drive.file`, de
 
 ## As abas
 
-**Para o celular** (script 0.7.0; as três são refeitas ou lidas pelo script, e a ordem delas é a do dia a dia):
+**Para o celular** (script 0.7.0), na ordem do dia a dia: Resumo e Recentes são as primeiras abas, e Lançar fica logo depois da Conferência:
 
-- **Resumo**: uma tela só. Mês, quanto gastei, quanto recebi, quanto gastei no mês anterior, saldo da conta, as 6 maiores
-  categorias (o resto vira "Outras categorias") e, só quando existe, o que pede atenção: itens a classificar, conferência
-  atrasada, conta no limite. É refeito pelo script; não precisa mexer.
+- **Resumo**: uma tela só, para abrir e ver. Em cima, a hora do último gasto registrado (se parou de chegar, você vê
+  aqui). Depois: quanto gastei hoje, nos últimos 7 dias e no mês, quanto recebi, quanto gastei no mês anterior, o saldo da
+  conta e as 6 maiores categorias (o resto vira "Outras categorias"). O que chegou do Itaú e ainda não tem categoria já
+  conta no gasto, e aparece em "Sem categoria ainda". Só quando existe, mais embaixo: itens a classificar (a escolha é na aba
+  Conferência), conferência atrasada, conta no limite. É refeito pelo script; não precisa mexer.
+- **Recentes**: os 60 últimos movimentos em 5 colunas (data, valor, descrição, categoria, meio), do mais novo ao mais
+  velho, sem passagens, canceladas nem parcelas futuras. É só para olhar: para corrigir, use Movimentos.
 - **Lançar**: formulário para o que não tem aviso (dinheiro, um gasto que o Itaú não avisou). Preencha **Valor**, **O que
   foi**, **Categoria** e **Meio** (Conta, Dinheiro ou um cartão de Ajustes), a **Data** se não for agora, e por último marque
   **Lançar**. Em até 5 minutos o gasto entra em Movimentos já com a categoria, o formulário se limpa (o Meio fica) e a
@@ -29,8 +33,6 @@ O script só enxerga a planilha que ele mesmo criou (permissão `drive.file`, de
   categoria: saída tira, entrada (Salário, Outras entradas) põe. Reembolso, Rendimento e passagens não vêm por aqui (use
   Conferência ou Movimentos). Não faz compra parcelada. O gasto na Conta casa com a mesma linha do extrato, se você importar
   depois, em vez de contar duas vezes. Número de cartão e documento na descrição são escondidos, como nos avisos.
-- **Recentes**: os 60 últimos movimentos em 5 colunas (data, valor, descrição, categoria, meio), do mais novo ao mais
-  velho, sem passagens, canceladas nem parcelas futuras. É só para olhar: para corrigir, use Movimentos.
 
 **Completas:**
 

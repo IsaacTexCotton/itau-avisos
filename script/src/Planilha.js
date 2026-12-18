@@ -17,7 +17,7 @@ var ABA = {
   RESUMO: 'Resumo', LANCAR: 'Lançar', RECENTES: 'Recentes'
 };
 /** Abas pensadas para o celular (script 0.7.0). Uma planilha antiga ganha as três com `atualizarPlanilha`. */
-var ABAS_CELULAR = [ABA.RESUMO, ABA.LANCAR, ABA.RECENTES];
+var ABAS_CELULAR = [ABA.RESUMO, ABA.RECENTES, ABA.LANCAR];
 var RECENTES_MAX = 60;
 var COLUNAS_RECENTES = ['Data', 'Valor', 'Descrição', 'Categoria', 'Meio'];
 var RESUMO_CATEGORIAS = 6;
@@ -762,12 +762,16 @@ function itensDaConferencia(aj) {
 
 /** Soma do mês financeiro: entradas, saídas por categoria (reembolsos e estornos descontados), sem categoria. */
 function somarMes(movs, mes, aj) {
-  var r = { entradas: 0, saidas: {}, totalSaidas: 0, semCategoria: 0, naoExplicado: 0 };
+  var r = { entradas: 0, saidas: {}, totalSaidas: 0, semCategoria: 0, semCategoriaSaida: 0, semCategoriaEntrada: 0, naoExplicado: 0 };
   movs.forEach(function (x) {
     if (x.mes !== mes || (x.situacao !== SITUACAO.OK && x.situacao !== SITUACAO.HISTORICO)) return;
     if (x.tipo === TIPO.PASSAGEM || x.tipo === TIPO.INICIAL) return;
     if (x.tipo === TIPO.NAO_EXPLICADO) { r.naoExplicado += x.valor; return; }
-    if (!x.categoria) { r.semCategoria += Math.abs(x.valor); return; }
+    if (!x.categoria) {
+      r.semCategoria += Math.abs(x.valor);
+      if (x.valor < 0) r.semCategoriaSaida -= x.valor; else if (x.tipo === TIPO.ENTRADA) r.semCategoriaEntrada += x.valor;
+      return;
+    }
     if (x.categoria === CAT_IGNORAR) return;
     var cat = x.categoria === CAT_REEMBOLSO ? x.reembolsoDe : x.categoria;
     if (aj.categoriasSaida.indexOf(cat) >= 0) {
@@ -801,22 +805,34 @@ function montarResumo(movs, aj, estado, agora) {
   var meses = mesesFinanceiros(movs, aj, agora);
   var s = somarMes(movs, meses[0], aj), a = somarMes(movs, meses[1], aj);
   var saldos = saldosPorMeio(movs, agora);
-  var linhas = [['Resumo', 'Atualizado em ' + dataHoraCurta(agora)]];
-  linhas.push(['Mês', mesLegivel(meses[0])]);
-  linhas.push(['Gastei', reaisDe(s.totalSaidas)]);
-  linhas.push(['Recebi', reaisDe(s.entradas)]);
-  linhas.push(['Gastei no mês anterior', reaisDe(a.totalSaidas)]);
+  // O que chega do Itaú ainda não tem categoria: ele conta no gasto desde o primeiro minuto.
+  var gastoDe = function (r) { return r.totalSaidas + r.semCategoriaSaida; };
+  var hoje = textoDia(partesBrasil(agora));
+  var gastoHoje = 0, gasto7 = 0, ultimo = 0;
+  movs.forEach(function (x) {
+    if (x.situacao !== SITUACAO.OK && x.situacao !== SITUACAO.HISTORICO) return;
+    if (x.tipo !== TIPO.SAIDA || x.valor >= 0 || x.categoria === CAT_IGNORAR || !x.dataMs || x.dataMs > agora) return;
+    if (x.dataMs > ultimo) ultimo = x.dataMs;
+    if (textoDia(partesBrasil(x.dataMs)) === hoje) gastoHoje -= x.valor;
+    if (x.dataMs > agora - 7 * DIA_MS) gasto7 -= x.valor;
+  });
+  var linhas = [['Resumo', ultimo ? 'Último gasto: ' + dataHoraCurta(ultimo) : 'Nenhum gasto ainda']];
+  linhas.push(['Gastei hoje', reaisDe(gastoHoje)]);
+  linhas.push(['Gastei nos últimos 7 dias', reaisDe(gasto7)]);
+  linhas.push(['Gastei em ' + mesLegivel(meses[0]), reaisDe(gastoDe(s))]);
+  linhas.push(['Recebi no mês', reaisDe(s.entradas + s.semCategoriaEntrada)]);
+  linhas.push(['Gastei no mês anterior (' + mesLegivel(meses[1]) + ')', reaisDe(gastoDe(a))]);
   linhas.push(['Saldo da conta', estado.ponto ? reaisDe(saldos[MEIO_CONTA] || 0) : 'faça a 1ª conferência']);
   var cats = Object.keys(s.saidas).filter(function (c) { return s.saidas[c] !== 0; })
     .sort(function (x, y) { return s.saidas[y] - s.saidas[x]; });
-  if (cats.length) linhas.push(['', '']);
+  if (cats.length || s.semCategoriaSaida) linhas.push(['', '']);
   cats.slice(0, RESUMO_CATEGORIAS).forEach(function (c) { linhas.push([c, reaisDe(s.saidas[c])]); });
   var resto = cats.slice(RESUMO_CATEGORIAS).reduce(function (t, c) { return t + s.saidas[c]; }, 0);
   if (cats.length > RESUMO_CATEGORIAS) linhas.push(['Outras categorias', reaisDe(resto)]);
+  if (s.semCategoriaSaida) linhas.push(['Sem categoria ainda', reaisDe(s.semCategoriaSaida)]);
   var atencao = [];
   var pend = movs.filter(precisaClassificar);
-  if (pend.length) atencao.push(['A classificar', pend.length + ' (' + reaisTexto(pend.reduce(function (t, x) { return t + Math.abs(x.valor); }, 0)) + ')']);
-  if (s.semCategoria) atencao.push(['Ainda sem categoria', reaisDe(s.semCategoria)]);
+  if (pend.length) atencao.push(['A classificar (aba Conferência)', pend.length + ' (' + reaisTexto(pend.reduce(function (t, x) { return t + Math.abs(x.valor); }, 0)) + ')']);
   var ultima = estado.conferencias[estado.conferencias.length - 1];
   if (!ultima) atencao.push(['Conferência', 'nenhuma ainda']);
   else if ((agora - ultima.dataMs) / DIA_MS > DIAS_CONFERENCIA_ATRASADA) atencao.push(['Conferência', 'ATRASADA (' + dataCurta(ultima.dataMs) + ')']);

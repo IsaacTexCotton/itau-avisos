@@ -584,9 +584,12 @@ function atualizarPlanilha() {
     var abas = abasDa(id);
     var faltam = ABAS_CELULAR.filter(function (n) { return !abas[n]; });
     if (!faltam.length) { Logger.log('A planilha já tem as abas Resumo, Lançar e Recentes.'); return; }
-    var adiante = faltam.filter(function (n) { return n !== ABA.RECENTES; }).length;
-    var posicao = { Resumo: 0, 'Lançar': faltam.indexOf(ABA.RESUMO) >= 0 ? 1 : 0 };
-    posicao[ABA.RECENTES] = abas[ABA.MOV] ? abas[ABA.MOV].indice + adiante : adiante;
+    // Ordem: Resumo e Recentes na frente, Lançar logo depois da Conferência. As abas já existentes não se mexem.
+    var adiante = faltam.filter(function (n) { return n !== ABA.LANCAR; }).length;
+    var posicao = {};
+    posicao[ABA.RESUMO] = 0;
+    posicao[ABA.RECENTES] = faltam.indexOf(ABA.RESUMO) >= 0 ? 1 : 0;
+    posicao[ABA.LANCAR] = (abas[ABA.CONF] ? abas[ABA.CONF].indice + 1 : 0) + adiante;
     Sheets.Spreadsheets.batchUpdate({ requests: faltam.map(function (n) {
       return { addSheet: { properties: { title: n, index: posicao[n],
         gridProperties: { rowCount: n === ABA.LANCAR ? 30 : (n === ABA.RESUMO ? 60 : 200), columnCount: 26, frozenRowCount: n === ABA.RECENTES ? 1 : 0 } } } };
@@ -611,7 +614,7 @@ function atualizarPlanilha() {
 function montarPlanilha(titulo, teste) {
   var props = PropertiesService.getScriptProperties();
   var abas = valoresIniciais();
-  var nomes = [ABA.RESUMO, ABA.LANCAR, ABA.PAINEL, ABA.CONF, ABA.RECENTES, ABA.MOV, ABA.IMP, ABA.AJ];
+  var nomes = [ABA.RESUMO, ABA.RECENTES, ABA.PAINEL, ABA.CONF, ABA.LANCAR, ABA.MOV, ABA.IMP, ABA.AJ];
   var criada = Sheets.Spreadsheets.create({
     properties: { title: titulo, locale: 'pt_BR', timeZone: 'America/Sao_Paulo' },
     sheets: nomes.map(function (n, i) {

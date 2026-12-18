@@ -397,3 +397,21 @@ test('o script informa a versão 0.7.0', () => {
   const amb = ambiente();
   assert.strictEqual(amb.ctx.VERSAO_SCRIPT, '0.7.0');
 });
+
+/* ---------- Tarefa 1 do plano da tela Gastos: o "mês anterior" é o ciclo anterior ---------- */
+
+test('mês anterior é o ciclo de Salário anterior, não "a data menos um mês"', () => {
+  const sal = (iso) => M.movimento({ id: 's' + iso, categoria: 'Salário', tipo: M.TIPO.ENTRADA, valor: 350000, dataMs: ms(iso) });
+  const movs = [sal('2027-01-07T10:00:00-03:00'), sal('2027-02-05T10:00:00-03:00'), sal('2027-03-09T10:00:00-03:00')];
+  const mes = (iso) => puro(P.mesesFinanceiros(movs, { diaSalario: 5 }, ms(iso)));
+  assert.deepStrictEqual(mes('2027-02-10T12:00:00-03:00'), ['2027-02', '2027-01']);
+  assert.deepStrictEqual(mes('2027-03-08T12:00:00-03:00'), ['2027-02', '2027-01'], 'dia 8 de março ainda é o ciclo de fevereiro');
+  assert.deepStrictEqual(mes('2027-03-09T12:00:00-03:00'), ['2027-03', '2027-02']);
+  // Ciclo curto no fim: o anterior é o ciclo que veio antes, mesmo que "um mês atrás" caia mais longe.
+  const curto = [sal('2027-01-07T10:00:00-03:00'), sal('2027-02-05T10:00:00-03:00'), sal('2027-02-28T10:00:00-03:00')];
+  assert.deepStrictEqual(puro(P.mesesFinanceiros(curto, { diaSalario: 5 }, ms('2027-03-03T12:00:00-03:00'))), ['2027-03', '2027-02']);
+  // No primeiro ciclo (nada antes dele): o anterior vem do dia de Ajustes.
+  assert.deepStrictEqual(mes('2027-01-20T12:00:00-03:00'), ['2027-01', '2026-12']);
+  // Sem Salário nenhum: tudo pelo dia de Ajustes, como antes.
+  assert.deepStrictEqual(puro(P.mesesFinanceiros([], { diaSalario: 5 }, ms('2027-03-20T12:00:00-03:00'))), ['2027-03', '2027-02']);
+});

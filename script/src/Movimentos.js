@@ -28,7 +28,6 @@ var CATEGORIAS_SAIDA_PADRAO = ['Mercado', 'Restaurante', 'Transporte', 'Casa', '
 var CATEGORIAS_ENTRADA_PADRAO = ['Salário', 'Reembolso', 'Outras entradas', 'Rendimento'];
 
 var DIA_MS = 86400000;
-var DIAS_SALARIO_ADIANTADO = 5;
 var DIAS_ESTORNO = 90;
 
 /* ---------- Apoio ---------- */
@@ -243,34 +242,77 @@ function parcelar(compra, totalCentavos, qtd, cartao) {
 /* ---------- Mês financeiro (tarefa 3, opcional 3) ---------- */
 
 /**
- * Início do mês financeiro (y, m), como 'AAAA-MM-DD': o dia do salário (limitado ao fim do mês) ou, se um Salário
- * entrou até 5 dias antes dele, a data desse Salário. Salário atrasado não muda o início. Sem dia: dia 1.
+ * Início do mês financeiro (y, m), como 'AAAA-MM-DD', pelo "Dia do salário" de Ajustes (limitado ao fim do mês).
+ * Só vale antes do primeiro Salário classificado (ADR 0001). Sem dia: dia 1.
  */
-function inicioDoMes(y, m, diaSalario, diasDeSalario) {
+function inicioDoMes(y, m, diaSalario) {
   var dia = Number(diaSalario) >= 1 && Number(diaSalario) <= 31 ? Number(diaSalario) : 1;
-  var nominalMs = meioDiaBrasil(y, m, dia);
-  var nominal = textoDia(partesBrasil(nominalMs));
-  var limite = textoDia(partesBrasil(nominalMs - DIAS_SALARIO_ADIANTADO * DIA_MS));
-  var inicio = nominal;
-  (diasDeSalario || []).forEach(function (d) { if (d >= limite && d < inicio) inicio = d; });
-  return inicio;
+  return textoDia(partesBrasil(meioDiaBrasil(y, m, dia)));
 }
 
-/** Mês financeiro ('AAAA-MM') de um instante. diasDeSalario: datas 'AAAA-MM-DD' das linhas de Salário. */
+/** Dias mínimos entre dois Salários para o segundo abrir um mês novo (um acerto ou erro de classificação não abre). */
+var DIAS_ENTRE_SALARIOS = 20;
+
+function diasEntre(a, b) {
+  var da = a.split('-'), db = b.split('-');
+  return Math.round((Date.UTC(+da[0], +da[1] - 1, +da[2]) - Date.UTC(+db[0], +db[1] - 1, +db[2])) / DIA_MS);
+}
+
+/** Datas 'AAAA-MM-DD' que abrem um mês: os Salários em ordem, sem repetidos e sem os que caem a menos de 20 dias do anterior. */
+function iniciosDeMes(diasDeSalario) {
+  var ordenados = (diasDeSalario || []).slice().sort();
+  var inicios = [];
+  ordenados.forEach(function (d) {
+    if (!inicios.length || diasEntre(d, inicios[inicios.length - 1]) >= DIAS_ENTRE_SALARIOS) inicios.push(d);
+  });
+  return inicios;
+}
+
+function proximoMes(mes) {
+  var y = Number(mes.substr(0, 4)), m = Number(mes.substr(5, 2));
+  return m === 12 ? (y + 1) + '-01' : y + '-' + dois(m + 1);
+}
+
+/** Os ciclos de Salário: [{ inicio: 'AAAA-MM-DD', mes: 'AAAA-MM' }]. O rótulo é o ano-mês do início; se repetir, usa o mês seguinte. */
+function ciclosDeSalario(diasDeSalario) {
+  var ciclos = [];
+  iniciosDeMes(diasDeSalario).forEach(function (d, i) {
+    var mes = d.substr(0, 7);
+    if (i > 0 && mes <= ciclos[i - 1].mes) mes = proximoMes(ciclos[i - 1].mes);
+    ciclos.push({ inicio: d, mes: mes });
+  });
+  return ciclos;
+}
+
+/** Posição do ciclo que contém o dia 'AAAA-MM-DD', ou -1 se o dia é anterior ao primeiro Salário. */
+function posicaoDoCiclo(dia, ciclos) {
+  var pos = -1;
+  ciclos.forEach(function (c, i) { if (c.inicio <= dia) pos = i; });
+  return pos;
+}
+
+/**
+ * Mês financeiro ('AAAA-MM') de um instante: o ciclo do Salário em vigor (ADR 0001). Antes do primeiro Salário, ou sem nenhum,
+ * vale o dia de Ajustes (e o mês do calendário se ele estiver vazio). diasDeSalario: datas 'AAAA-MM-DD' das linhas de Salário.
+ */
 function mesFinanceiro(ms, diaSalario, diasDeSalario) {
   var p = partesBrasil(ms);
   var dia = textoDia(p);
+  var ciclos = ciclosDeSalario(diasDeSalario);
+  var pos = posicaoDoCiclo(dia, ciclos);
+  if (pos >= 0) return ciclos[pos].mes;
   var prox = { y: p.m === 12 ? p.y + 1 : p.y, m: p.m === 12 ? 1 : p.m + 1 };
-  if (dia >= inicioDoMes(prox.y, prox.m, diaSalario, diasDeSalario)) return prox.y + '-' + dois(prox.m);
-  if (dia >= inicioDoMes(p.y, p.m, diaSalario, diasDeSalario)) return p.y + '-' + dois(p.m);
+  if (dia >= inicioDoMes(prox.y, prox.m, diaSalario)) return prox.y + '-' + dois(prox.m);
+  if (dia >= inicioDoMes(p.y, p.m, diaSalario)) return p.y + '-' + dois(p.m);
   var ant = { y: p.m === 1 ? p.y - 1 : p.y, m: p.m === 1 ? 12 : p.m - 1 };
   return ant.y + '-' + dois(ant.m);
 }
 
-/** Datas 'AAAA-MM-DD' das linhas de Salário que contam (situação OK). */
+/** Datas 'AAAA-MM-DD' das linhas de Salário que contam (OK ou Histórico; as canceladas e ignoradas não). */
 function diasDeSalario(movs) {
-  return movs.filter(function (x) { return x.categoria === CAT_SALARIO && x.situacao === SITUACAO.OK && x.dataMs; })
-    .map(function (x) { return textoDia(partesBrasil(x.dataMs)); });
+  return movs.filter(function (x) {
+    return x.categoria === CAT_SALARIO && (x.situacao === SITUACAO.OK || x.situacao === SITUACAO.HISTORICO) && x.dataMs;
+  }).map(function (x) { return textoDia(partesBrasil(x.dataMs)); });
 }
 
 /* ---------- Saldos ---------- */
@@ -466,6 +508,7 @@ if (typeof module !== 'undefined') {
     partesBrasil: partesBrasil, meioDiaBrasil: meioDiaBrasil, textoDia: textoDia, movimento: movimento,
     cartaoDoApelido: cartaoDoApelido, lerAviso: lerAviso, dataDaParcela: dataDaParcela, parcelar: parcelar,
     inicioDoMes: inicioDoMes, mesFinanceiro: mesFinanceiro, diasDeSalario: diasDeSalario,
+    iniciosDeMes: iniciosDeMes, ciclosDeSalario: ciclosDeSalario, posicaoDoCiclo: posicaoDoCiclo, DIAS_ENTRE_SALARIOS: DIAS_ENTRE_SALARIOS,
     contaNoSaldo: contaNoSaldo, saldosPorMeio: saldosPorMeio, fecharConferencia: fecharConferencia,
     encaixarAtrasado: encaixarAtrasado, precisaClassificar: precisaClassificar, classificar: classificar,
     acharCompraDoEstorno: acharCompraDoEstorno, totalDaCompra: totalDaCompra, dataEfetiva: dataEfetiva, dataCurta: dataCurta, DIAS_ESTORNO: DIAS_ESTORNO

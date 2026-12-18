@@ -74,8 +74,10 @@ O script só enxerga a planilha que ele mesmo criou (permissão `drive.file`, de
 - **Limite da Conta**: o aviso de entrada liga o marcador "No limite desde" e manda um alerta. Ele desliga quando
   o saldo calculado volta a ficar positivo ou quando uma conferência mostra a conta positiva. Com os dias sem juros
   preenchidos em Ajustes, chega um alerta quando faltam 2 ou menos no mês do calendário.
-- **Mês financeiro**: com o dia do salário em Ajustes, o mês começa nesse dia, ou no dia em que o Salário cair, se
-  cair até 5 dias antes.
+- **Mês financeiro**: começa no dia em que o **Salário** cai e vai até a véspera do próximo (decisão em `docs/adr/0001-mes-comeca-no-salario.md`).
+  Só o pagamento principal é Salário; vale, 13º, férias e extras são "Outras entradas" e não abrem mês. Um segundo Salário a menos de
+  20 dias do anterior também não abre mês. O "Dia do salário" de Ajustes só vale antes do primeiro Salário classificado. Se o Salário
+  do mês não for classificado, o mês não vira.
 - **Reembolso**: um Pix recebido classificado como Reembolso desconta do gasto da categoria em "Reembolso de" e não
   conta como entrada.
 

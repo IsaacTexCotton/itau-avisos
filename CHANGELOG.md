@@ -4,6 +4,12 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Alterado (script 0.8.0, tela Gastos, tarefa 1)
+- **O mês financeiro começa no dia em que o Salário cai** (ADR 0001), e não mais num dia fixo. Quem recebe no 5º dia útil não precisa
+  acertar o dia todo mês. O "Dia do salário" de Ajustes só vale antes do primeiro Salário. Um segundo Salário a menos de 20 dias do
+  anterior não abre mês; Salário em situação Histórico também conta. O "mês anterior" do Painel é o ciclo anterior. A coluna Mês é
+  refeita sozinha na próxima passada, e os números dos meses antigos podem mudar.
+
 ### Adicionado (script 0.7.0, planilha para o celular)
 - **Aba Lançar**: formulário (valor, o que foi, categoria, meio, data) para gastos sem aviso. Marcar a caixa Lançar cria a
   linha em Movimentos (fonte Manual) já com categoria, limpa o formulário e escreve o resultado ou o erro. Entra na Conta,

@@ -131,25 +131,71 @@ test('vencimento no dia 31 vira o último dia em fevereiro', () => {
   assert.strictEqual(dia(M.dataDaParcela(ms('2027-02-10T12:00:00-03:00'), 1, c)), '2027-02-28');
 });
 
-test('mês financeiro pelo dia do salário, com salário adiantado e atrasado', () => {
-  // Dia do salário 5. Salário de fevereiro caiu em 02/02 (adiantado): o mês 2027-02 começa em 02/02.
-  const salarios = ['2027-02-02', '2027-03-07'];
+// ADR 0001: o mês financeiro começa no dia em que o Salário cai (e vai até a véspera do próximo).
+test('o mês começa no dia em que o Salário cai, cedo ou tarde', () => {
+  // Salário de fevereiro caiu em 02/02 (cedo) e o de março só em 07/03 (tarde).
+  const salarios = ['2027-01-07', '2027-02-02', '2027-03-07'];
   assert.strictEqual(M.mesFinanceiro(ms('2027-02-01T12:00:00-03:00'), 5, salarios), '2027-01');
-  assert.strictEqual(M.mesFinanceiro(ms('2027-02-02T12:00:00-03:00'), 5, salarios), '2027-02');
-  // Salário de março atrasado (07/03): o mês começa no dia 5 mesmo assim.
-  assert.strictEqual(M.mesFinanceiro(ms('2027-03-05T08:00:00-03:00'), 5, salarios), '2027-03');
-  assert.strictEqual(M.mesFinanceiro(ms('2027-03-04T23:00:00-03:00'), 5, salarios), '2027-02');
-  // Sem dia do salário: mês do calendário.
-  assert.strictEqual(M.mesFinanceiro(ms('2027-03-01T00:30:00-03:00'), '', []), '2027-03');
+  assert.strictEqual(M.mesFinanceiro(ms('2027-02-02T00:30:00-03:00'), 5, salarios), '2027-02');
+  assert.strictEqual(M.mesFinanceiro(ms('2027-03-05T08:00:00-03:00'), 5, salarios), '2027-02', 'dia 5 de março ainda é o ciclo de fevereiro');
+  assert.strictEqual(M.mesFinanceiro(ms('2027-03-06T23:00:00-03:00'), 5, salarios), '2027-02');
+  assert.strictEqual(M.mesFinanceiro(ms('2027-03-07T08:00:00-03:00'), 5, salarios), '2027-03');
+  // Depois do último Salário o ciclo dele continua até o próximo cair.
+  assert.strictEqual(M.mesFinanceiro(ms('2027-04-20T12:00:00-03:00'), 5, salarios), '2027-03');
 });
 
-test('dia do salário 1 com salário adiantado no fim do mês anterior abre o mês novo', () => {
-  assert.strictEqual(M.mesFinanceiro(ms('2027-01-29T12:00:00-03:00'), 1, ['2027-01-29']), '2027-02');
-  assert.strictEqual(M.mesFinanceiro(ms('2027-01-28T12:00:00-03:00'), 1, ['2027-01-29']), '2027-01');
+test('o dia útil do pagamento muda todo mês: sexta antes do sábado e o 5º dia útil que passa do dia 5', () => {
+  const salarios = ['2027-05-07', '2027-06-04', '2027-07-07'];
+  assert.strictEqual(M.mesFinanceiro(ms('2027-06-03T12:00:00-03:00'), 5, salarios), '2027-05');
+  assert.strictEqual(M.mesFinanceiro(ms('2027-06-04T00:10:00-03:00'), 5, salarios), '2027-06');
+  assert.strictEqual(M.mesFinanceiro(ms('2027-06-05T12:00:00-03:00'), 5, salarios), '2027-06', 'o sábado já é do mês novo');
+  assert.strictEqual(M.mesFinanceiro(ms('2027-07-06T12:00:00-03:00'), 5, salarios), '2027-06');
+});
+
+test('um segundo Salário a menos de 20 dias do anterior não abre mês novo', () => {
+  const salarios = ['2027-01-07', '2027-01-20', '2027-02-05'];
+  assert.deepStrictEqual(M.iniciosDeMes(salarios), ['2027-01-07', '2027-02-05']);
+  assert.strictEqual(M.mesFinanceiro(ms('2027-01-25T12:00:00-03:00'), 5, salarios), '2027-01');
+  assert.strictEqual(M.mesFinanceiro(ms('2027-02-05T12:00:00-03:00'), 5, salarios), '2027-02');
+  // Exatamente 20 dias depois já abre.
+  assert.deepStrictEqual(M.iniciosDeMes(['2027-01-07', '2027-01-27']), ['2027-01-07', '2027-01-27']);
+  // Datas repetidas e fora de ordem.
+  assert.deepStrictEqual(M.iniciosDeMes(['2027-02-05', '2027-01-07', '2027-02-05']), ['2027-01-07', '2027-02-05']);
+});
+
+test('dois ciclos que cairiam no mesmo ano-mês ganham rótulos diferentes', () => {
+  const salarios = ['2027-01-07', '2027-01-28', '2027-02-26'];
+  assert.deepStrictEqual(M.ciclosDeSalario(salarios).map((c) => c.mes), ['2027-01', '2027-02', '2027-03']);
+  assert.strictEqual(M.mesFinanceiro(ms('2027-01-30T12:00:00-03:00'), 5, salarios), '2027-02');
+  assert.strictEqual(M.mesFinanceiro(ms('2027-03-01T12:00:00-03:00'), 5, salarios), '2027-03');
+});
+
+test('antes do primeiro Salário e sem nenhum Salário vale o dia de Ajustes', () => {
+  // Sem Salário: dia 5 de Ajustes.
+  assert.strictEqual(M.mesFinanceiro(ms('2027-03-04T23:00:00-03:00'), 5, []), '2027-02');
+  assert.strictEqual(M.mesFinanceiro(ms('2027-03-05T08:00:00-03:00'), 5, []), '2027-03');
+  // Sem dia de Ajustes: mês do calendário.
+  assert.strictEqual(M.mesFinanceiro(ms('2027-03-01T00:30:00-03:00'), '', []), '2027-03');
+  // Um Salário que caiu em 07/03: o que veio antes dele segue o dia de Ajustes.
+  assert.strictEqual(M.mesFinanceiro(ms('2027-03-04T12:00:00-03:00'), 5, ['2027-03-07']), '2027-02');
+  assert.strictEqual(M.mesFinanceiro(ms('2027-03-07T12:00:00-03:00'), 5, ['2027-03-07']), '2027-03');
   // Dia 31: em fevereiro o mês começa no último dia.
   assert.strictEqual(M.mesFinanceiro(ms('2027-02-28T12:00:00-03:00'), 31, []), '2027-02');
   assert.strictEqual(M.mesFinanceiro(ms('2027-02-27T12:00:00-03:00'), 31, []), '2027-01');
 });
+
+test('só o Salário que conta abre mês: OK e Histórico sim; cancelado, ignorado e Outras entradas não', () => {
+  const linha = (cat, situacao, iso) => M.movimento({ id: iso + cat, categoria: cat, situacao, dataMs: ms(iso), valor: 100000 });
+  const movs = [
+    linha('Salário', SITUACAO.OK, '2027-02-05T10:00:00-03:00'),
+    linha('Salário', SITUACAO.HISTORICO, '2027-01-07T10:00:00-03:00'),
+    linha('Salário', SITUACAO.CANCELADA, '2027-03-01T10:00:00-03:00'),
+    linha('Salário', SITUACAO.IGNORADO, '2027-03-02T10:00:00-03:00'),
+    linha('Outras entradas', SITUACAO.OK, '2027-01-20T10:00:00-03:00')
+  ];
+  assert.deepStrictEqual(M.diasDeSalario(movs).sort(), ['2027-01-07', '2027-02-05']);
+});
+
 
 /* ---------- Tarefa 4: conferência ---------- */
 

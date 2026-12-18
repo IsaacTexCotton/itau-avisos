@@ -801,6 +801,10 @@ function somarMes(movs, mes, aj) {
 function mesesFinanceiros(movs, aj, agora) {
   var salarios = diasDeSalario(movs);
   var mesAtual = mesFinanceiro(agora, aj.diaSalario, salarios);
+  // Dentro dos ciclos de Salário, o mês anterior é o ciclo que veio antes (ADR 0001).
+  var ciclos = ciclosDeSalario(salarios);
+  var pos = posicaoDoCiclo(textoDia(partesBrasil(agora)), ciclos);
+  if (pos > 0) return [mesAtual, ciclos[pos - 1].mes];
   var p = partesBrasil(agora);
   var antes = mesFinanceiro(meioDiaBrasil(p.y, p.m - 1, Math.min(p.d, 28)), aj.diaSalario, salarios);
   if (antes === mesAtual) antes = mesFinanceiro(meioDiaBrasil(p.y, p.m - 2, Math.min(p.d, 28)), aj.diaSalario, salarios);
@@ -1004,7 +1008,7 @@ if (typeof module !== 'undefined') {
     lerMovimentos: lerMovimentos, linhaDeMovimento: linhaDeMovimento, lerAjustes: lerAjustes, lerConferencia: lerConferencia,
     textoImportar: textoImportar, estadoNovo: estadoNovo, diasNoLimite: diasNoLimite, passadaPura: passadaPura,
     itensDaConferencia: itensDaConferencia, somarMes: somarMes, montarPainel: montarPainel, opcoesDeCategoria: opcoesDeCategoria,
-    ABAS_CELULAR: ABAS_CELULAR, abaEhDoScript: abaEhDoScript, RECENTES_MAX: RECENTES_MAX, COLUNAS_RECENTES: COLUNAS_RECENTES, LANCAR_ROTULOS: LANCAR_ROTULOS,
+    ABAS_CELULAR: ABAS_CELULAR, abaEhDoScript: abaEhDoScript, mesesFinanceiros: mesesFinanceiros, RECENTES_MAX: RECENTES_MAX, COLUNAS_RECENTES: COLUNAS_RECENTES, LANCAR_ROTULOS: LANCAR_ROTULOS,
     MEIO_DINHEIRO: MEIO_DINHEIRO, lerLancar: lerLancar, lancarManual: lancarManual, centavosDigitados: centavosDigitados,
     opcoesDeLancar: opcoesDeLancar, meiosDeLancar: meiosDeLancar, montarResumo: montarResumo, montarRecentes: montarRecentes
   };

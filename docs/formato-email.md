@@ -67,7 +67,7 @@ itau_resumo_ignorado: 2
 pacotes_parecidos: 0
 versao_app: 0.5.0
 versao_sistema: OS1.0.11.0.UNQMIXM
-versao_script: 0.6.1
+versao_script: 0.6.2
 
 Tudo certo.
 ```

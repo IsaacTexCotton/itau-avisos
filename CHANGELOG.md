@@ -4,6 +4,11 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Alterado (script 0.6.2, fase D do plano das revisões, A-4)
+- A decisão dos alertas saiu do `Codigo.js` e foi para funções puras (`planejarAlertas` e `fecharAlertas`, em `Regras.js`), testadas
+  sem Propriedades nem Gmail. **Nenhum alerta nem e-mail muda**: os testes antigos passam sem alteração. Agora é o momento de
+  publicar o script no Google (0.6.2 já traz as duas fases).
+
 ### Corrigido (script 0.6.1, fase A do plano das revisões, `docs/plano-revisoes.md`)
 - **R-2.** Um script que já entregava avisos antes da 0.6.0 não tinha a marca `AVISO_JA_CHEGOU` e era tratado como "nunca chegou
   aviso": mandava um alerta `sem_avisos` falso 24 horas depois da atualização. Agora o script também reconhece os IDs já

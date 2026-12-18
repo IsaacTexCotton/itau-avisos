@@ -425,6 +425,31 @@ function juntarAlertas(novos, pendentes, ultimos, agoraMs) {
   return lista;
 }
 
+/**
+ * Estado dos alertas (A-4), todo o que o script precisa lembrar entre dois envios, e as duas funções puras que o usam.
+ * estado: { anterior (último registro do celular), ultimos (hora do último alerta de cada tipo), pendentes (alertas que
+ * o Gmail recusou), ultimoAvisoMs, marcaAviso (valor de AVISO_JA_CHEGOU), ids (IDs já entregues) }.
+ * Devolve { jaHouveAviso, alertas }: os alertas a mandar agora (novos e pendentes). Quem chama manda cada um e
+ * entrega o resultado a fecharAlertas.
+ */
+function planejarAlertas(estado, atual, entreguesAtrasados, agoraMs) {
+  var jaHouveAviso = jaChegouAviso(estado.marcaAviso, estado.ids);
+  var novos = decidirAlertas(estado.anterior, atual, entreguesAtrasados, estado.ultimos || {}, agoraMs, estado.ultimoAvisoMs, jaHouveAviso);
+  return { jaHouveAviso: jaHouveAviso, alertas: juntarAlertas(novos, estado.pendentes, estado.ultimos || {}, agoraMs) };
+}
+
+/** Depois de tentar mandar: resultados = [{ alerta, enviado }]. Devolve { ultimos, falhos } para guardar. */
+function fecharAlertas(estado, resultados, agoraMs) {
+  var ultimos = {};
+  Object.keys(estado.ultimos || {}).forEach(function (k) { ultimos[k] = estado.ultimos[k]; });
+  var falhos = [];
+  resultados.forEach(function (r) {
+    if (r.enviado) ultimos[r.alerta.tipo] = agoraMs;
+    else falhos.push(r.alerta);
+  });
+  return { ultimos: ultimos, falhos: falhos };
+}
+
 /** E-mail [ITAU-ALERTA] de um alerta de decidirAlertas. registro é o envio que gerou o alerta. */
 function montarEmailAlerta(alerta, registro, agoraMs) {
   var t = TEXTOS_ALERTA[alerta.tipo];
@@ -598,7 +623,7 @@ if (typeof module !== 'undefined') {
     umaLinha: umaLinha, mascarar: mascarar,
     listaValores: listaValores, valorAlterado: valorAlterado,
     ehAvisoDeSeguranca: ehAvisoDeSeguranca, TEXTO_OMITIDO: TEXTO_OMITIDO,
-    jaChegouAviso: jaChegouAviso, registrarSituacao: registrarSituacao, chegaramAtrasados: chegaramAtrasados, decidirAlertas: decidirAlertas,
+    jaChegouAviso: jaChegouAviso, planejarAlertas: planejarAlertas, fecharAlertas: fecharAlertas, registrarSituacao: registrarSituacao, chegaramAtrasados: chegaramAtrasados, decidirAlertas: decidirAlertas,
     montarEmailAlerta: montarEmailAlerta, juntarAlertas: juntarAlertas, somarEntregues: somarEntregues, montarEmailResumo: montarEmailResumo,
     dois: dois, OFFSET_BRASIL_MIN: OFFSET_BRASIL_MIN, TEXTOS_ALERTA: TEXTOS_ALERTA,
     diaBrasil: diaBrasil, contadoresDe: contadoresDe, contadoresFunilDe: contadoresFunilDe, contadoresDoDia: contadoresDoDia,

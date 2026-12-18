@@ -29,7 +29,7 @@
  */
 
 var NOME_MARCADOR = 'Itaú/Avisos';
-var VERSAO_SCRIPT = '0.6.1';
+var VERSAO_SCRIPT = '0.6.2';
 
 function doGet() {
   return ContentService.createTextOutput('');
@@ -140,26 +140,29 @@ function anotarUltimoAviso(props, criados, agora) {
  * recusar fica guardado e é tentado de novo no envio seguinte; a entrega dos avisos não depende dele.
  */
 function cuidarDosAlertas(props, endereco, corpo, criados, agora) {
-  var anterior = lerJson(props, 'SITUACAO');
   var atual = registrarSituacao(corpo, agora);
-  var ultimos = lerJson(props, 'ALERTAS') || {};
-  // R-2: script atualizado de antes da 0.6.0 não tem a marca, mas tem os IDs já entregues: isso também é "já chegou aviso".
-  var jaHouve = jaChegouAviso(props.getProperty('AVISO_JA_CHEGOU'), lerIds(props));
-  if (jaHouve && props.getProperty('AVISO_JA_CHEGOU') !== '1') props.setProperty('AVISO_JA_CHEGOU', '1');
-  var novos = decidirAlertas(anterior, atual, chegaramAtrasados(criados, agora), ultimos, agora, Number(props.getProperty('ULTIMO_AVISO')) || 0,
-    jaHouve);
-  var alertas = juntarAlertas(novos, lerJson(props, 'ALERTAS_FALHOS'), ultimos, agora);
-  var falhos = [];
-  alertas.forEach(function (a) {
+  var estado = {
+    anterior: lerJson(props, 'SITUACAO'),
+    ultimos: lerJson(props, 'ALERTAS') || {},
+    pendentes: lerJson(props, 'ALERTAS_FALHOS'),
+    ultimoAvisoMs: Number(props.getProperty('ULTIMO_AVISO')) || 0,
+    marcaAviso: props.getProperty('AVISO_JA_CHEGOU'),
+    ids: lerIds(props)
+  };
+  var plano = planejarAlertas(estado, atual, chegaramAtrasados(criados, agora), agora);
+  // R-2: o rastro antigo (IDs já entregues) vira a marca.
+  if (plano.jaHouveAviso && estado.marcaAviso !== '1') props.setProperty('AVISO_JA_CHEGOU', '1');
+  var resultados = plano.alertas.map(function (a) {
     try {
       inserirComMarcador(endereco, montarEmailAlerta(a, atual, agora), agora, ['INBOX']);
-      ultimos[a.tipo] = agora;
+      return { alerta: a, enviado: true };
     } catch (err) {
-      falhos.push(a);
+      return { alerta: a, enviado: false };
     }
   });
-  props.setProperty('ALERTAS', JSON.stringify(ultimos));
-  props.setProperty('ALERTAS_FALHOS', JSON.stringify(falhos));
+  var fechado = fecharAlertas(estado, resultados, agora);
+  props.setProperty('ALERTAS', JSON.stringify(fechado.ultimos));
+  props.setProperty('ALERTAS_FALHOS', JSON.stringify(fechado.falhos));
   props.setProperty('SITUACAO', JSON.stringify(atual));
 }
 

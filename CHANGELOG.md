@@ -4,10 +4,28 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+## [0.5.1] - 2026-12-18
+
 ### Alterado (script 0.6.2, fase D do plano das revisões, A-4)
 - A decisão dos alertas saiu do `Codigo.js` e foi para funções puras (`planejarAlertas` e `fecharAlertas`, em `Regras.js`), testadas
   sem Propriedades nem Gmail. **Nenhum alerta nem e-mail muda**: os testes antigos passam sem alteração. Agora é o momento de
   publicar o script no Google (0.6.2 já traz as duas fases).
+
+### Corrigido (app 0.5.1, fase B do plano das revisões)
+- **A-1.** Nova peça `Recepcao` no `core`: o que acontece com cada notificação (formato, funil, segurança, aviso novo, app
+  parecido) é decidido numa transação só, sem nada do Android, e o app só executa o resultado. Uma notificação do Itaú passa a
+  custar uma gravação do arquivo, em vez de três ou quatro. O comportamento não muda além dos itens abaixo.
+- **R-1.** Estilo mensagens: o texto do aviso é só a **última** mensagem. Antes valia a conversa inteira, e uma conversa que
+  acumula mandava um e-mail novo a cada mensagem com as anteriores repetidas (e o gasto contado duas vezes). Estilo lista não muda.
+  Se o Itaú mandar um aviso em duas mensagens que precisam ficar juntas, o diagnóstico mostra o estilo e a regra se revê.
+- **R-3.** O alerta de "vi um app do Itaú com outro nome" só vale se não houver nenhum aviso do Itaú esperado na fila. Antes, ao
+  atualizar o app o contador de notificações vistas voltava a zero e o alerta saía mesmo com a fila cheia.
+- **R-4.** Ao tocar em "Usar este app como o Itaú", o app relê as notificações que já estão na barra: o aviso que causou o
+  alerta vira e-mail sem esperar outra notificação.
+- **R-5.** Notificação repetida de um app parecido que ainda espera o toque não regrava o arquivo (o arquivo só é regravado
+  quando a mudança altera o registro).
+- **R-7.** Uma linha nula no estilo lista não derruba as outras.
+- Emulador: o caso 11 confere a última mensagem, e o caso 12 confere que o aviso postado antes do toque vira e-mail depois dele.
 
 ### Corrigido (script 0.6.1, fase A do plano das revisões, `docs/plano-revisoes.md`)
 - **R-2.** Um script que já entregava avisos antes da 0.6.0 não tinha a marca `AVISO_JA_CHEGOU` e era tratado como "nunca chegou

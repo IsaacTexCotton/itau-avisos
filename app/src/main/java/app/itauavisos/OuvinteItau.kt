@@ -8,6 +8,7 @@ import app.itauavisos.core.FiltroItau
 import app.itauavisos.core.FormatoNotificacao
 import app.itauavisos.core.MontadorDeAviso
 import app.itauavisos.core.NotificacaoLida
+import app.itauavisos.core.Recepcao
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -32,7 +33,15 @@ class OuvinteItau : NotificationListenerService() {
         Caderno.anotarConexao(this, System.currentTimeMillis())
         IconeFixo.garantir(this)
         VigiaLeitura.agendar(this)
-        // Releitura da barra: pega o que chegou enquanto o app estava parado.
+        instancia = this
+        relerBarra()
+    }
+
+    /**
+     * Releitura da barra: pega o que chegou enquanto o app estava parado e, depois do toque em "Usar este app como o Itaú"
+     * (R-4), a notificação que causou o alerta e ainda está lá. Nada é contado de novo (aoVivo = false).
+     */
+    internal fun relerBarra() {
         val ativas = try { activeNotifications } catch (e: SecurityException) { null }
         // Um pedido de envio só no fim, e não um por aviso relido.
         ativas?.forEach { if (!verAutoteste(it.packageName, it.tag, it.notification?.extras)) tratar(it, aoVivo = false) }
@@ -47,6 +56,7 @@ class OuvinteItau : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         conectado = false
+        if (instancia === this) instancia = null
         Caderno.guarda(this).mudar { it.anotarQueda(System.currentTimeMillis()) }
         // Pede para religar na hora; se não der, o vigia tenta de novo em até 15 minutos.
         VigiaLeitura.pedirReligar(this)
@@ -85,40 +95,45 @@ class OuvinteItau : NotificationListenerService() {
 
     /** O mesmo caminho de [tratar], sem o StatusBarNotification (que o Android não deixa criar nos testes). */
     internal fun tratarNotificacao(pacote: String, chave: String, n: Notification, postagemMs: Long, aoVivo: Boolean) {
+        val chegouEm = System.currentTimeMillis()
+        val posta = postagemMs.takeIf { it > 0 }
         if (filtro.pareceItau(pacote)) {
-            tratarParecido(pacote, chave, n, postagemMs, aoVivo)
+            // Pacote com "itau" no nome que não é o esperado. Sem o toque do Isaac só o NOME é guardado (os extras nem são
+            // abertos: a leitura abaixo só roda dentro da transação, depois de conferir a confirmação no arquivo).
+            gravador.execute {
+                executar {
+                    threadDaUltimaGravacao = Thread.currentThread().name
+                    val efeito = Recepcao.receberDeParecido(
+                        Caderno.guarda(this), pacote, { p -> montadorDe(p) }, { leituraDe(chave, pacote, n, chegouEm, posta) }, chegouEm, aoVivo,
+                    )
+                    cumprir(efeito)
+                }
+            }
             return
         }
         if (pacote != FiltroItau.PACOTE_ITAU) return
-
-        val extras = n.extras
         // C1: só o jeito da notificação (estilo, nomes das chaves, resumo, canal); nunca título, texto ou valores.
-        val formato = formatoDe(n)
-        if (extras == null) {
-            receber(null, formato, aoVivo)
-            return
-        }
-        receber(lidaDe(chave, pacote, n, extras, System.currentTimeMillis(), postagemMs.takeIf { it > 0 }), formato, aoVivo)
-    }
-
-    /**
-     * Pacote com "itau" no nome que não é o esperado. Sem o toque do Isaac só o NOME do pacote é guardado (nada da
-     * notificação é aberto). Com o toque ("Usar este app como o Itaú"), ele passa pelo mesmo caminho do Itaú.
-     * A decisão e a leitura dos extras ficam na thread de gravação, depois de conferir a confirmação no arquivo.
-     */
-    private fun tratarParecido(pacote: String, chave: String, n: Notification, postagemMs: Long, aoVivo: Boolean) {
-        val chegouEm = System.currentTimeMillis()
+        val leitura = leituraDe(chave, pacote, n, chegouEm, posta)
         gravador.execute {
             executar {
-                val novo = Caderno.anotarPacoteParecido(this, pacote)
-                if (pacote in Caderno.ler(this).pacotesConfirmados) {
-                    val formato = formatoDe(n)
-                    val lida = n.extras?.let { lidaDe(chave, pacote, n, it, chegouEm, postagemMs.takeIf { t -> t > 0 }) }
-                    gravar(lida, formato, chegouEm, aoVivo, montadorDe(pacote))
-                } else if (novo) {
-                    ConferirAjustes.avisarPacoteParecido(this)
-                }
+                threadDaUltimaGravacao = Thread.currentThread().name
+                cumprir(Recepcao.receber(Caderno.guarda(this), montador, leitura, chegouEm, aoVivo))
             }
+        }
+    }
+
+    /** Copia da notificação o que importa (rápido, sem arquivo). Sem extras, a leitura vem sem notificação lida. */
+    private fun leituraDe(chave: String, pacote: String, n: Notification, chegouEm: Long, postagemMs: Long?): Recepcao.Leitura {
+        val extras = n.extras
+        return Recepcao.Leitura(extras?.let { lidaDe(chave, pacote, n, it, chegouEm, postagemMs) }, formatoDe(n))
+    }
+
+    /** O que a [Recepcao] mandou fazer. */
+    private fun cumprir(efeito: Recepcao.Efeito) {
+        when (efeito) {
+            Recepcao.Efeito.PEDIR_ENVIO -> Envio.pedir(this)
+            Recepcao.Efeito.AVISAR_PACOTE_PARECIDO -> ConferirAjustes.avisarPacoteParecido(this)
+            Recepcao.Efeito.NADA -> Unit
         }
     }
 
@@ -127,34 +142,18 @@ class OuvinteItau : NotificationListenerService() {
         if (pacote == FiltroItau.PACOTE_ITAU) montador
         else MontadorDeAviso(FiltroItau(setOf(FiltroItau.PACOTE_ITAU, pacote)), ApelidoKeystore)
 
-    /** Põe na fila de gravação, na ordem de chegada. [aoVivo]: veio de um evento novo (e não da releitura da barra): conta repetidos e pede o envio. [lida] é null quando a notificação veio sem extras. */
+    /**
+     * Só para os testes (e a variante de emulador): põe uma leitura já pronta na fila de gravação, na ordem de chegada.
+     * [lida] é null quando a notificação veio sem extras.
+     */
     internal fun receber(lida: NotificacaoLida?, formato: FormatoNotificacao, aoVivo: Boolean = true) {
         val chegouEm = System.currentTimeMillis()
-        gravador.execute { executar { gravar(lida, formato, chegouEm, aoVivo) } }
-    }
-
-    private fun gravar(
-        lida: NotificacaoLida?, formato: FormatoNotificacao, chegouEm: Long, aoVivo: Boolean,
-        montador: MontadorDeAviso = this.montador,
-    ) {
-        threadDaUltimaGravacao = Thread.currentThread().name
-        Caderno.anotarFormato(this, formato, chegouEm)
-        if (lida == null) {
-            // Notificação do Itaú que veio sem extras: não há nada para ler, mas ela existiu e fica contada.
-            if (aoVivo) Caderno.anotarFunil(this, MontadorDeAviso.Resultado.SEM_TEXTO)
-            return
+        gravador.execute {
+            executar {
+                threadDaUltimaGravacao = Thread.currentThread().name
+                cumprir(Recepcao.receber(Caderno.guarda(this), montador, Recepcao.Leitura(lida, formato), chegouEm, aoVivo))
+            }
         }
-        val avaliacao = montador.avaliar(lida)
-        // Funil de leitura: só o que chega na hora (a releitura da barra repetiria a contagem).
-        if (aoVivo) Caderno.anotarFunil(this, avaliacao.motivo)
-        if (avaliacao.motivo == MontadorDeAviso.Resultado.BARRADO_SEGURANCA) {
-            // Aviso de segurança: não é gravado; só soma o contador, e só quando chega na hora. Na releitura da
-            // barra (ao reconectar) o mesmo aviso ainda está lá e seria contado de novo.
-            if (aoVivo) Caderno.anotarDescartadoSeguranca(this)
-            return
-        }
-        val aviso = avaliacao.aviso ?: return
-        if (Caderno.guardar(this, aviso, avaliacao.valorAlterado, aoVivo) && aoVivo) Envio.pedir(this)
     }
 
     /** Uma falha numa gravação não derruba o app nem as gravações seguintes: fica só o código do erro. */
@@ -191,7 +190,7 @@ class OuvinteItau : NotificationListenerService() {
                 textoCurto = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
                 textoExpandido = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
                 horaPostagemMs = postagemMs,
-                linhas = runCatching { extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.map { it.toString() } }
+                linhas = runCatching { extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.map { it?.toString().orEmpty() } }
                     .getOrNull().orEmpty(),
                 mensagens = mensagensDe(extras),
                 subtexto = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),
@@ -217,5 +216,15 @@ class OuvinteItau : NotificationListenerService() {
 
         /** Se a leitura está conectada neste processo. Some quando o Android encerra o app. */
         @Volatile var conectado = false
+
+        /** O serviço conectado agora, para a tela pedir a releitura da barra depois do toque de confirmar (R-4). */
+        @Volatile private var instancia: OuvinteItau? = null
+
+        /** Relê a barra se a leitura está conectada. Se não está, ela relê sozinha ao conectar. Devolve true se pediu. */
+        fun pedirReleituraDaBarra(): Boolean {
+            val ouvinte = instancia ?: return false
+            ouvinte.relerBarra()
+            return true
+        }
     }
 }

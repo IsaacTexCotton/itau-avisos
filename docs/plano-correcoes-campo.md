@@ -68,7 +68,7 @@ manual uma vez.
 **Objetivo:** toda notificação do Itaú vira aviso ou entra num contador.
 
 1. **Leitura em cascata** no ouvinte, nesta ordem: `EXTRA_BIG_TEXT` e `EXTRA_TEXT` (como hoje), depois
-   `EXTRA_TEXT_LINES` (lista de linhas), depois as mensagens de `EXTRA_MESSAGES`, depois `EXTRA_SUB_TEXT` e
+   `EXTRA_TEXT_LINES` (lista de linhas), depois a última mensagem de `EXTRA_MESSAGES` (app 0.5.1, R-1: antes eram todas juntas), depois `EXTRA_SUB_TEXT` e
    `EXTRA_SUMMARY_TEXT`. O que vier de campos novos passa pela máscara e pelo filtro de segurança antes de gravar,
    como todo texto. As linhas são juntadas com quebra de linha; o e-mail já troca a quebra por " / ".
 2. **Contador** `itau_sem_texto`: notificação do Itaú que, mesmo na cascata, não deu nenhum texto. Aparece no

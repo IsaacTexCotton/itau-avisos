@@ -108,6 +108,15 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
 
     /** Parecidos que ainda esperam o toque do Isaac (nada deles é lido). */
     val pacotesParecidosPendentes: Set<String> get() = parecidos - confirmados
+
+    /**
+     * R-3: há um app parecido esperando o toque e nenhum sinal do Itaú esperado: nenhuma notificação dele vista ao vivo
+     * (o contador volta a zero quando o app é atualizado) e nenhum aviso dele na fila (que sobrevive à atualização).
+     * É a única condição para o alerta de "app parecido", no diagnóstico e na notificação local.
+     */
+    val semSinalDoItauEsperado: Boolean
+        get() = pacotesParecidosPendentes.isNotEmpty() && itauVistas == 0 &&
+            itens.values.none { it.aviso.origem == FiltroItau.PACOTE_ITAU }
     val totalPendentes: Int get() = itens.values.count { it.situacao == Situacao.PENDENTE }
     val totalEntregues: Int get() = itens.values.count { it.situacao == Situacao.ENTREGUE }
     val totalRetidos: Int get() = itens.values.count { it.situacao == Situacao.RETIDO }

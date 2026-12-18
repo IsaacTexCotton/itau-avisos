@@ -160,6 +160,9 @@ Campos: `formato` (1), `gerado_em`, `mes_atual`, `inicio_mes_atual`, `dias_decor
 cada um com `mes`, `inicio`, `recebi`, `salario`, `outras`, `rendimento`, `gastei`, `sobrou`, `sem_categoria` e, nos meses que não são o
 atual, `gastei_ate_o_mesmo_ponto`), `por_categoria` (cada `valores` na mesma ordem de `meses`), `dias` (o gasto de cada dia do mês atual,
 do início até hoje), `a_classificar` e `sem_salario_ha_dias` (número só quando passaram mais de 40 dias sem Salário; senão `null`).
+`dias` traz, no máximo, os **últimos 45 dias** do mês atual (e só os últimos 14 se o resumo precisar encolher, ver abaixo): num mês aberto
+há muito tempo (Salário sem classificar) ele não vai do início do mês. Para saber se veio completo, compare `dias.length` com
+`dias_decorridos`; se for menor, a lista está cortada e o app deve dizer que mostra só os últimos dias.
 `recebi` é `salario` + `outras`; o `rendimento` dos cofrinhos fica à parte. Não há descrição, loja nem texto de aviso.
 Exemplo completo: `exemplos/resposta-consulta.json`.
 
@@ -169,6 +172,11 @@ Exemplo completo: `exemplos/resposta-consulta.json`.
 | `formato_invalido` | `formato_consulta` não é 1, ou `consulta` não é `gastos`, ou o corpo não é um objeto | "atualize o script" (um script antigo responde assim a qualquer consulta) |
 | `sem_planilha` | o script não tem planilha ligada | diz que falta ligar a planilha |
 | `sem_dados` | a planilha existe, mas a passada ainda não guardou o resumo (até 5 minutos depois de publicar) | diz para tentar de novo em alguns minutos |
+
+O resumo guardado tem no máximo 6 KB. Passando disso, saem primeiro os meses mais velhos (nunca o atual), depois sobram só os últimos
+14 dias e, por fim, as menores categorias viram uma só, **"Outras categorias"**, que soma os valores (se você já tem uma categoria com
+esse nome, a soma vai para a linha dela: nomes nunca se repetem). Nenhum valor se perde. Se nem assim couber, o script não grava o resumo
+e a consulta segue devolvendo o anterior.
 
 Como o resumo é guardado pela passada e não lido na hora, o atraso é de até 5 minutos (o mesmo da classificação), e `gerado_em` diz
 de quando é. A passada regrava o resumo quando algo muda e, no mínimo, de 6 em 6 horas; um `gerado_em` com mais de 24 horas quer dizer

@@ -67,7 +67,7 @@ itau_resumo_ignorado: 2
 pacotes_parecidos: 0
 versao_app: 0.5.0
 versao_sistema: OS1.0.11.0.UNQMIXM
-versao_script: 0.6.0
+versao_script: 0.6.1
 
 Tudo certo.
 ```
@@ -85,7 +85,9 @@ Tudo certo.
   Significado de cada um: docs/contrato.md.
 - Funil de leitura (script 0.6.0 e app 0.5.0 em diante; as quatro linhas `itau_vistas`, `itau_sem_texto`, `itau_resumo_ignorado` e
   `pacotes_parecidos` só existem quando o app manda o formato 4, e vêm logo depois de `repetidos_ignorados`): os três primeiros
-  são o do dia; `pacotes_parecidos` é o número de agora. Significado: docs/contrato.md.
+  são o do dia; `pacotes_parecidos` é o número de agora. Significado: docs/contrato.md. No primeiro resumo depois de virar
+  o formato 4 (o resumo anterior não guardou o funil, script 0.6.1), os três primeiros saem como `sem_informacao`, porque não há
+  base para o "do dia".
 - A última linha é `Tudo certo.` ou `Para olhar:` com os problemas separados por `;`: acesso desligado,
   bateria desligada, autoteste falhando, avisos esperando no celular, celular sem falar com o script
   nas últimas 24 horas; e qualquer contador do celular acima de zero (aviso de segurança barrado, valor mexido pela

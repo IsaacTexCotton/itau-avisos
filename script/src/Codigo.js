@@ -29,7 +29,7 @@
  */
 
 var NOME_MARCADOR = 'Itaú/Avisos';
-var VERSAO_SCRIPT = '0.6.0';
+var VERSAO_SCRIPT = '0.6.1';
 
 function doGet() {
   return ContentService.createTextOutput('');
@@ -143,8 +143,11 @@ function cuidarDosAlertas(props, endereco, corpo, criados, agora) {
   var anterior = lerJson(props, 'SITUACAO');
   var atual = registrarSituacao(corpo, agora);
   var ultimos = lerJson(props, 'ALERTAS') || {};
+  // R-2: script atualizado de antes da 0.6.0 não tem a marca, mas tem os IDs já entregues: isso também é "já chegou aviso".
+  var jaHouve = jaChegouAviso(props.getProperty('AVISO_JA_CHEGOU'), lerIds(props));
+  if (jaHouve && props.getProperty('AVISO_JA_CHEGOU') !== '1') props.setProperty('AVISO_JA_CHEGOU', '1');
   var novos = decidirAlertas(anterior, atual, chegaramAtrasados(criados, agora), ultimos, agora, Number(props.getProperty('ULTIMO_AVISO')) || 0,
-    props.getProperty('AVISO_JA_CHEGOU') === '1');
+    jaHouve);
   var alertas = juntarAlertas(novos, lerJson(props, 'ALERTAS_FALHOS'), ultimos, agora);
   var falhos = [];
   alertas.forEach(function (a) {

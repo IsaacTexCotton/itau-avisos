@@ -203,7 +203,7 @@ test('envio do app guarda a situação e o resumo das 23h sai uma vez por dia, s
   assert.match(c, /^avisos_entregues: 2$/m);
   assert.match(c, /^sequencias: #000123 a #000124$/m);
   assert.match(c, /^versao_app: 0.3.7$/m);
-  assert.match(c, /^versao_script: 0.6.0$/m);
+  assert.match(c, /^versao_script: 0.6.1$/m);
   // O período recomeça: o resumo do dia seguinte não repete os dois avisos.
   amb.relogio.agora += 24 * HORA;
   amb.ctx.enviarResumo();
@@ -395,6 +395,62 @@ test('sem_avisos no script: conta desde o primeiro contato, alerta uma vez por d
   amb.post(envioExemplo3({ avisos: [] }));
   assert.strictEqual(amb.inseridos.length - antes, 1);
   assert.strictEqual(tipos(amb).pop(), 'sem_avisos');
+});
+
+test('R-2: script atualizado que já entregou avisos não é tratado como "nunca chegou aviso"', () => {
+  // Antes da 0.6.0 não existia AVISO_JA_CHEGOU: o rastro dos avisos já entregues são os baldes IDS_*.
+  const amb = ambiente();
+  amb.props.ULTIMO_AVISO = String(AGORA - 5 * HORA);
+  amb.props.IDS_a = JSON.stringify({ a1b2c3: [1, Math.floor((AGORA - 5 * HORA) / 60000)] }); // [número do Gmail, minuto]
+  assert.strictEqual(amb.props.AVISO_JA_CHEGOU, undefined);
+  amb.relogio.agora = AGORA + 25 * HORA;
+  amb.post(envioExemplo3({ avisos: [] }));
+  assert.deepStrictEqual(tipos(amb), [], '30 horas sem aviso, mas já houve aviso: o limite é de 72 horas');
+  assert.strictEqual(amb.props.AVISO_JA_CHEGOU, '1', 'o rastro antigo vira a marca');
+  amb.relogio.agora = AGORA + 80 * HORA;
+  amb.post(envioExemplo3({ avisos: [] }));
+  assert.deepStrictEqual(tipos(amb), ['sem_avisos']);
+  // Instalação nova (sem marca e sem IDs) continua com 24 horas, e balde vazio não conta como rastro.
+  const nova = ambiente();
+  nova.props.IDS_0 = '{}';
+  nova.post(envioExemplo3({ avisos: [] }));
+  nova.relogio.agora = AGORA + 25 * HORA;
+  nova.post(envioExemplo3({ avisos: [] }));
+  assert.deepStrictEqual(tipos(nova), ['sem_avisos']);
+  assert.strictEqual(nova.props.AVISO_JA_CHEGOU, undefined);
+});
+
+test('R-2: jaChegouAviso olha a marca e os baldes de IDs', () => {
+  assert.strictEqual(R.jaChegouAviso('1', {}), true);
+  assert.strictEqual(R.jaChegouAviso(null, { x: 1 }), true);
+  assert.strictEqual(R.jaChegouAviso(null, {}), false);
+  assert.strictEqual(R.jaChegouAviso(undefined, null), false);
+  assert.strictEqual(R.jaChegouAviso('0', {}), false);
+});
+
+test('R-6: o primeiro resumo do formato 4 não mostra o total desde a instalação como se fosse do dia', () => {
+  const sit = situacaoExemplo(Object.assign({}, CONTADORES_ZERO, { itau_vistas: 40, itau_sem_texto: 5, itau_resumo_ignorado: 3, pacotes_parecidos: 1 }));
+  const anteriorF3 = Object.assign({}, CONTADORES_ZERO); // guardado pelo resumo do formato 3: sem o funil
+  const dia = R.contadoresDoDia(sit, anteriorF3);
+  assert.strictEqual(dia.itau_vistas, undefined, 'sem base de comparação, o funil do dia não existe');
+  assert.strictEqual(dia.itau_sem_texto, undefined);
+  assert.strictEqual(dia.pacotes_parecidos, 1, 'pacotes_parecidos é o número de agora e vale sempre');
+  assert.strictEqual(dia.retidos, 0);
+  const e = R.montarEmailResumo(null, registro(sit), AGORA, '0.6.1', anteriorF3);
+  assert.match(e.corpo, /^itau_vistas: sem_informacao$/m);
+  assert.match(e.corpo, /^itau_sem_texto: sem_informacao$/m);
+  assert.match(e.corpo, /^itau_resumo_ignorado: sem_informacao$/m);
+  assert.match(e.corpo, /^pacotes_parecidos: 1$/m);
+  assert.doesNotMatch(e.corpo, /não viraram aviso|não viraram/, 'o "Para olhar" não usa o total desde a instalação');
+  assert.match(e.corpo, /app com "itau" no nome que não é o esperado/);
+  // O resumo seguinte já tem base (o app guardou o funil) e volta ao normal.
+  const base = R.contadoresDe(sit);
+  const sit2 = situacaoExemplo(Object.assign({}, CONTADORES_ZERO, { itau_vistas: 46, itau_sem_texto: 6, itau_resumo_ignorado: 3, pacotes_parecidos: 0 }));
+  const e2 = R.montarEmailResumo(null, registro(sit2), AGORA, '0.6.1', base);
+  assert.match(e2.corpo, /^itau_vistas: 6$/m);
+  assert.match(e2.corpo, /^itau_sem_texto: 1$/m);
+  // Sem nenhum resumo anterior (null), o total desde a instalação continua valendo, como nos demais contadores.
+  assert.match(R.montarEmailResumo(null, registro(sit), AGORA, '0.6.1', null).corpo, /^itau_vistas: 40$/m);
 });
 
 test('alerta sem_avisos de quem nunca recebeu aviso: 24 horas, três causas e o funil do formato 4', () => {

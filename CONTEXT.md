@@ -30,7 +30,7 @@ A soma das saídas do mês financeiro por categoria. Compra à vista conta no di
 _Avoid_: despesa, compras do mês
 
 **Salário**:
-A categoria do pagamento principal do mês (cai por volta do 5º dia útil). Vale, adiantamento, 13º, férias e extras são "Outras entradas": contam em Recebi, mas não abrem mês novo.
+A categoria do pagamento principal do mês (cai por volta do 5º dia útil). Vale, adiantamento, 13º, férias e extras são "Outras entradas": contam em Recebi, mas não abrem mês novo. Um segundo Salário a menos de 20 dias do anterior também não abre mês.
 _Avoid_: pagamento, holerite
 
 **Mês financeiro**:

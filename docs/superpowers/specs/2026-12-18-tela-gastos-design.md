@@ -90,6 +90,8 @@ Meses:  jan 1.050 · dez 1.200 · nov 800 ...  (sobrou)
   todo mês (se o 5º dia útil é sábado, cai na sexta). Um dia fixo erra.
 - Nova regra: **o mês financeiro começa no dia em que o Salário cai** (movimento OK com categoria Salário) e vai até a véspera do
   próximo. Sem nenhum Salário classificado ainda, vale o dia de Ajustes. O rótulo do mês é o ano-mês da data desse Salário.
+- Um Salário a menos de 20 dias do anterior não abre mês novo (continua em Recebi). Mais de 40 dias sem Salário: a tela e o Resumo
+  avisam "Salário do mês ainda sem classificar" em destaque. Registrado em `docs/adr/0001-mes-comeca-no-salario.md`.
 - Só o pagamento principal é Salário. Vale, adiantamento, 13º, férias e extras são "Outras entradas" (contam em Recebi, não abrem mês).
 - Muda `mesFinanceiro`/`inicioDoMes` e, por isso, a coluna Mês de Movimentos, o Painel, o Resumo e a tela. A coluna Mês é refeita
   a cada passada, então não há migração manual. Testes novos cobrem a virada de mês, o sábado, o Salário classificado depois

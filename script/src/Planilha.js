@@ -832,8 +832,12 @@ function montarRecentes(movs, agora) {
       x.dataMs && x.dataMs <= agora;
   }).sort(function (x, y) { return y.dataMs - x.dataMs; }).slice(0, RECENTES_MAX);
   var linhas = lista.map(function (x) {
+    // Aviso: "título - quem" (o texto inteiro fica em Movimentos). Lançamento manual: o que foi digitado.
     var d = x.descricao || x.quem;
-    if (x.quem && x.descricao && normalizar(x.descricao).indexOf(normalizar(x.quem)) < 0) d = x.quem + ' - ' + x.descricao;
+    if (x.quem) {
+      var titulo = String(x.descricao || '').split(' / ')[0];
+      d = titulo && normalizar(titulo) !== normalizar(x.quem) ? titulo + ' - ' + x.quem : x.quem;
+    }
     return [dataHoraCurta(x.dataMs), reaisDe(x.valor), d + (x.parcela ? ' (' + x.parcela + ')' : ''), x.categoria || '(sem categoria)', x.meio];
   });
   while (linhas.length < RECENTES_MAX) linhas.push(['', '', '', '', '']);

@@ -248,7 +248,9 @@ test('Recentes: cinco colunas, do mais novo ao mais velho, sem passagens nem lin
   assert.deepStrictEqual(r.slice(0, 3).map((l) => l[1]), [5, -10, -1]);
   assert.strictEqual(r[2][3], '(sem categoria)');
   assert.deepStrictEqual(r[0], ['09/01 15:00', 5, 'Pix recebido', 'Outras entradas', 'Dinheiro']);
-  assert.strictEqual(r[1][2], 'LOJA EXEMPLO - Pix enviado');
+  assert.strictEqual(r[1][2], 'Pix enviado - LOJA EXEMPLO');
+  const longo = P.montarRecentes([M.movimento({ id: 'z', dataMs: HOJE - 1000, valor: -4500, quem: 'LOJA EXEMPLO', descricao: 'Feito. Pix enviado / Você enviou R$ 45,00 para LOJA EXEMPLO.' })], HOJE);
+  assert.strictEqual(longo[0][2], 'Feito. Pix enviado - LOJA EXEMPLO', 'só o título e quem, não o texto inteiro');
   assert.deepStrictEqual(r[4], ['', '', '', '', '']);
   assert.strictEqual(r[0].length, 5);
 });

@@ -203,7 +203,7 @@ test('envio do app guarda a situação e o resumo das 23h sai uma vez por dia, s
   assert.match(c, /^avisos_entregues: 2$/m);
   assert.match(c, /^sequencias: #000123 a #000124$/m);
   assert.match(c, /^versao_app: 0.3.7$/m);
-  assert.match(c, /^versao_script: 0.6.1$/m);
+  assert.match(c, /^versao_script: 0.6.2$/m);
   // O período recomeça: o resumo do dia seguinte não repete os dois avisos.
   amb.relogio.agora += 24 * HORA;
   amb.ctx.enviarResumo();
@@ -418,6 +418,35 @@ test('R-2: script atualizado que já entregou avisos não é tratado como "nunca
   nova.post(envioExemplo3({ avisos: [] }));
   assert.deepStrictEqual(tipos(nova), ['sem_avisos']);
   assert.strictEqual(nova.props.AVISO_JA_CHEGOU, undefined);
+});
+
+test('A-4: planejarAlertas decide tudo de um estado, sem Propriedades nem Gmail', () => {
+  const sit = situacaoExemplo(CONTADORES_ZERO);
+  const reg = registro(sit);
+  const estado = { anterior: reg, ultimos: {}, pendentes: [], ultimoAvisoMs: AGORA - 25 * HORA, marcaAviso: null, ids: {} };
+  // Instalação nova: 24 horas.
+  let plano = R.planejarAlertas(estado, reg, [], AGORA);
+  assert.strictEqual(plano.jaHouveAviso, false);
+  assert.deepStrictEqual(plano.alertas.map((x) => x.tipo), ['sem_avisos']);
+  // Rastro antigo (R-2) vira "já houve aviso": 72 horas.
+  plano = R.planejarAlertas(Object.assign({}, estado, { ids: { a1: [1, 2] } }), reg, [], AGORA);
+  assert.strictEqual(plano.jaHouveAviso, true);
+  assert.deepStrictEqual(plano.alertas, []);
+  // Alerta recusado pelo Gmail volta como pendente, mas só se o tipo não saiu nas últimas 24 horas.
+  const pendente = { tipo: 'acesso_desligado' };
+  plano = R.planejarAlertas(Object.assign({}, estado, { marcaAviso: '1', pendentes: [pendente] }), reg, [], AGORA);
+  assert.deepStrictEqual(plano.alertas.map((x) => x.tipo), ['acesso_desligado']);
+  plano = R.planejarAlertas(Object.assign({}, estado, { marcaAviso: '1', pendentes: [pendente], ultimos: { acesso_desligado: AGORA - HORA } }), reg, [], AGORA);
+  assert.deepStrictEqual(plano.alertas, []);
+});
+
+test('A-4: fecharAlertas guarda a hora dos enviados e os recusados como pendentes', () => {
+  const a = { tipo: 'acesso_desligado' };
+  const b = { tipo: 'bateria_restrita' };
+  const novo = R.fecharAlertas({ ultimos: { sem_avisos: 5 } }, [{ alerta: a, enviado: true }, { alerta: b, enviado: false }], AGORA);
+  assert.deepStrictEqual(novo.ultimos, { sem_avisos: 5, acesso_desligado: AGORA });
+  assert.deepStrictEqual(novo.falhos, [b]);
+  assert.deepStrictEqual(R.fecharAlertas({ ultimos: null }, [], AGORA), { ultimos: {}, falhos: [] });
 });
 
 test('R-2: jaChegouAviso olha a marca e os baldes de IDs', () => {

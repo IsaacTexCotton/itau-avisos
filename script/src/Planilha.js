@@ -545,7 +545,11 @@ function passadaPura(dados, estadoAntigo, fila, agora) {
     var e = escolhas[id], x = porId[id];
     if (!x) return;
     var as = assinatura([e.categoria, e.reembolsoDe, e.motivo]);
-    if (estado.assinaturas[id] !== as) { assinaturas[id] = as; return; }
+    // Categoria comum escolhida no menu, sem mais nada digitado: vale na primeira passada. O resto (Reembolso, Motivo digitado,
+    // passagem, ignorar) espera duas passadas iguais, para dar tempo de terminar de preencher.
+    var simples = (aj.categoriasSaida.indexOf(e.categoria) >= 0 || aj.categoriasEntrada.indexOf(e.categoria) >= 0) &&
+      e.categoria !== CAT_REEMBOLSO && !e.reembolsoDe && texto(e.motivo) === texto(x.motivo);
+    if (!simples && estado.assinaturas[id] !== as) { assinaturas[id] = as; return; }
     var r = classificar(x, e, aj);
     if (r.linha === x) { assinaturas[id] = as; return; } // categoria que não existe em Ajustes: espera
     Object.assign(x, r.linha);

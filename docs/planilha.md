@@ -40,8 +40,9 @@ O script só enxerga a planilha que ele mesmo criou (permissão `drive.file`, de
   futuras de cada cartão, quantos itens faltam classificar e o mês atual e o anterior por categoria. É refeito pelo
   script; não precisa mexer.
 - **Conferência** (a aba do dia a dia, feita para o celular):
-  - Lista "A classificar": escolha a Categoria de cada item (e "Reembolso de", quando for Reembolso). O item sai da
-    lista depois de ficar igual em duas passadas (5 a 10 minutos), para nada sumir enquanto você digita.
+  - Lista "A classificar": escolha a Categoria de cada item (e "Reembolso de", quando for Reembolso). Uma categoria comum (saída ou entrada) vale na
+    primeira passada, em até 5 minutos. Reembolso, "É meu (passagem)", "Ignorar" e qualquer Motivo digitado esperam duas passadas
+    iguais (5 a 10 minutos), para nada sumir enquanto você preenche. Errou a categoria? Corrija em Movimentos.
     Opções do sistema: "É meu (passagem)" para dinheiro entre contas suas e "Ignorar (não é movimento)".
   - "Saldos da semana": digite o saldo da conta corrente, o de cada cofrinho que mudou e, se quiser, o limite usado
     de cada cartão (tudo como aparece no app do Itaú). Marque "Concluir conferência". Em 5 a 10 minutos a caixa é

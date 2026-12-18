@@ -56,15 +56,7 @@ class Entregador(
                     versaoSistema = amb.versaoSistema,
                     autoteste = r.autoteste,
                     maisAntigoEsperandoMs = r.maisAntigoEsperandoFora(lote.map { it.aviso.id }.toSet()),
-                    descartadosSeguranca = r.descartadosSeguranca,
-                    valorAlterado = r.valorAlterado,
-                    remascarados = r.remascarados,
-                    retidos = r.totalRetidos,
-                    repetidosIgnorados = r.repetidosIgnorados,
-                    itauVistas = r.itauVistas,
-                    itauSemTexto = r.itauSemTexto,
-                    itauResumoIgnorado = r.itauResumoIgnorado,
-                    pacotesParecidos = r.pacotesParecidosPendentes.size,
+                    contadores = r.contadores(),
                 )
                 Preparo(lote, ContratoEnvio.montarPedido(chave, versaoApp, r.totalPendentes - lote.size, lote, situacao), vazio = false)
             } ?: return Resultado.PARADO

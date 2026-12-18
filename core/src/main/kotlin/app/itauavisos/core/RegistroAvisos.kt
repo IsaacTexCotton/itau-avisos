@@ -37,9 +37,25 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     var proximaSequencia: Long = 1
         private set
 
+    /** Os contadores que somam desde a instalação (A-2: a lista é [Contador]); os "de agora" são calculados em [valorDe]. */
+    private val somas = java.util.EnumMap<Contador, Int>(Contador::class.java)
+
+    private fun somar(c: Contador) { if ((somas[c] ?: 0) < Int.MAX_VALUE) somas[c] = (somas[c] ?: 0) + 1 }
+    private fun definir(c: Contador, n: Int) { somas[c] = n.coerceAtLeast(0) }
+
+    /** O valor de um contador agora (os de soma, do registro; os "de agora", calculados). */
+    fun valorDe(c: Contador): Int = when (c) {
+        Contador.RETIDOS -> totalRetidos
+        Contador.PACOTES_PARECIDOS -> pacotesParecidosPendentes.size
+        Contador.DESCARTADOS_SEGURANCA, Contador.VALOR_ALTERADO, Contador.REMASCARADOS, Contador.REPETIDOS_IGNORADOS,
+        Contador.ITAU_VISTAS, Contador.ITAU_SEM_TEXTO, Contador.ITAU_RESUMO_IGNORADO -> somas[c] ?: 0
+    }
+
+    /** Todos os contadores, na ordem de [Contador]: é o que vai na `situacao` do envio. */
+    fun contadores(): Map<Contador, Int> = Contador.entries.associateWith { valorDe(it) }
+
     /** Quantos avisos guardados tiveram um valor em reais mexido pela máscara (a máscara valeu). */
-    var valorAlterado: Int = 0
-        private set
+    val valorAlterado: Int get() = valorDe(Contador.VALOR_ALTERADO)
 
     private val vistos = LinkedHashMap<String, FormatoVisto>()
 
@@ -47,27 +63,21 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     val formatos: List<FormatoVisto> get() = vistos.values.toList()
 
     /** Quantas vezes um aviso com ID já guardado chegou AO VIVO com outra hora de postagem (um repetido que foi ignorado). */
-    var repetidosIgnorados: Int = 0
-        private set
+    val repetidosIgnorados: Int get() = valorDe(Contador.REPETIDOS_IGNORADOS)
 
     /** Quantos avisos já guardados foram mascarados de novo ao carregar (a máscara de hoje pega mais que a de antes). */
-    var remascarados: Int = 0
-        private set
+    val remascarados: Int get() = valorDe(Contador.REMASCARADOS)
 
     /** Quantos avisos de segurança foram barrados no celular (só o número; o texto nunca é guardado). */
-    var descartadosSeguranca: Int = 0
-        private set
+    val descartadosSeguranca: Int get() = valorDe(Contador.DESCARTADOS_SEGURANCA)
 
     /**
      * Funil de leitura (plano de correções, item 4): notificações do pacote do Itaú que o Android entregou AO VIVO,
      * as que não tinham texto em campo nenhum e os resumos de grupo ignorados. Só números.
      */
-    var itauVistas: Int = 0
-        private set
-    var itauSemTexto: Int = 0
-        private set
-    var itauResumoIgnorado: Int = 0
-        private set
+    val itauVistas: Int get() = valorDe(Contador.ITAU_VISTAS)
+    val itauSemTexto: Int get() = valorDe(Contador.ITAU_SEM_TEXTO)
+    val itauResumoIgnorado: Int get() = valorDe(Contador.ITAU_RESUMO_IGNORADO)
     var ultimaConexaoMs: Long = 0
         private set
     var vigia = SituacaoVigia()
@@ -136,8 +146,8 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
             // Mesmo ID, ao vivo (não é releitura da barra) e com outra hora de postagem: o Itaú postou de novo um aviso
             // igual. Pode ser um repetido de verdade ou duas ocorrências iguais; só se conta, para olhar com dados.
             val antes = existente.aviso.horaPostagemMs
-            if (aoVivo && antes > 0 && aviso.horaPostagemMs > 0 && antes != aviso.horaPostagemMs && repetidosIgnorados < Int.MAX_VALUE) {
-                repetidosIgnorados++
+            if (aoVivo && antes > 0 && aviso.horaPostagemMs > 0 && antes != aviso.horaPostagemMs) {
+                somar(Contador.REPETIDOS_IGNORADOS)
             }
             return false
         }
@@ -148,7 +158,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
             return false
         }
         itens[aviso.id] = ItemFila(aviso, proximaSequencia++, Situacao.PENDENTE)
-        if (valorAlterado && this.valorAlterado < Int.MAX_VALUE) this.valorAlterado++
+        if (valorAlterado) somar(Contador.VALOR_ALTERADO)
         aparar()
         return true
     }
@@ -186,14 +196,14 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         else antes.copy(vezes = antes.vezes + 1, ultimaMs = agoraMs)
     }
 
-    fun anotarDescartadoSeguranca() { if (descartadosSeguranca < Int.MAX_VALUE) descartadosSeguranca++ }
+    fun anotarDescartadoSeguranca() = somar(Contador.DESCARTADOS_SEGURANCA)
 
     /** Conta uma notificação do Itaú que chegou ao vivo. De outro app (IGNORADO) não conta: nunca foi lida. */
     fun anotarFunil(motivo: MontadorDeAviso.Resultado) {
         if (motivo == MontadorDeAviso.Resultado.IGNORADO) return
-        if (itauVistas < Int.MAX_VALUE) itauVistas++
-        if (motivo == MontadorDeAviso.Resultado.SEM_TEXTO && itauSemTexto < Int.MAX_VALUE) itauSemTexto++
-        if (motivo == MontadorDeAviso.Resultado.RESUMO_DE_GRUPO && itauResumoIgnorado < Int.MAX_VALUE) itauResumoIgnorado++
+        somar(Contador.ITAU_VISTAS)
+        if (motivo == MontadorDeAviso.Resultado.SEM_TEXTO) somar(Contador.ITAU_SEM_TEXTO)
+        if (motivo == MontadorDeAviso.Resultado.RESUMO_DE_GRUPO) somar(Contador.ITAU_RESUMO_IGNORADO)
     }
 
     fun anotarAlertaLocal(agoraMs: Long) { alertaLocalMs = agoraMs }
@@ -349,7 +359,7 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         val titulo = MascaraCartao.mascarar(a.titulo, apelido)
         val texto = MascaraCartao.mascarar(a.texto, apelido)
         if (titulo == a.titulo && texto == a.texto) return a
-        if (remascarados < Int.MAX_VALUE) remascarados++
+        somar(Contador.REMASCARADOS)
         return a.copy(titulo = titulo, texto = texto)
     }
 
@@ -373,8 +383,8 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         appendLine("formato\t2")
         appendLine("sequencia\t$proximaSequencia")
         appendLine("conexao\t$ultimaConexaoMs")
-        appendLine("contadores\t$descartadosSeguranca\t$valorAlterado\t$remascarados\t$repetidosIgnorados")
-        appendLine("funil\t$itauVistas\t$itauSemTexto\t$itauResumoIgnorado")
+        appendLine((listOf("contadores") + GRUPO_CONTADORES.map { valorDe(it) }).joinToString("\t"))
+        appendLine((listOf("funil") + GRUPO_FUNIL.map { valorDe(it) }).joinToString("\t"))
         vigia.let {
             appendLine(
                 listOf("vigia", it.ultimaMs, it.faltasSeguidas, it.religamentos, it.ultimoReligamentoMs, it.ultimaQuedaMs, it.iconeRecusadoMs)
@@ -421,6 +431,15 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
     }
 
     companion object {
+        /**
+         * As colunas das linhas "contadores" e "funil" do arquivo, na ordem em que já eram gravadas (o formato do arquivo não
+         * muda). Todo contador de soma tem de estar num dos dois grupos; um teste confere.
+         */
+        internal val GRUPO_CONTADORES = listOf(
+            Contador.DESCARTADOS_SEGURANCA, Contador.VALOR_ALTERADO, Contador.REMASCARADOS, Contador.REPETIDOS_IGNORADOS,
+        )
+        internal val GRUPO_FUNIL = listOf(Contador.ITAU_VISTAS, Contador.ITAU_SEM_TEXTO, Contador.ITAU_RESUMO_IGNORADO)
+
         const val LIMITE_PADRAO = 1000
         const val LIMITE_FORMATOS = 30
         const val DIAS_NO_CELULAR = 30L
@@ -454,17 +473,9 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
                     when (c[0]) {
                         "sequencia" -> seqGravada = c[1].toLong()
                         "conexao" -> r.ultimaConexaoMs = c[1].toLong()
-                        "contadores" -> {
-                            r.descartadosSeguranca = c[1].toInt().coerceAtLeast(0)
-                            r.valorAlterado = (c.getOrNull(2)?.toInt() ?: 0).coerceAtLeast(0)
-                            r.remascarados = (c.getOrNull(3)?.toInt() ?: 0).coerceAtLeast(0)
-                            r.repetidosIgnorados = (c.getOrNull(4)?.toInt() ?: 0).coerceAtLeast(0)
-                        }
-                        "funil" -> {
-                            r.itauVistas = c[1].toInt().coerceAtLeast(0)
-                            r.itauSemTexto = (c.getOrNull(2)?.toInt() ?: 0).coerceAtLeast(0)
-                            r.itauResumoIgnorado = (c.getOrNull(3)?.toInt() ?: 0).coerceAtLeast(0)
-                        }
+                        // Arquivo antigo, com menos colunas: o que falta é zero.
+                        "contadores" -> GRUPO_CONTADORES.forEachIndexed { i, k -> r.definir(k, if (i == 0) c[1].toInt() else c.getOrNull(i + 1)?.toInt() ?: 0) }
+                        "funil" -> GRUPO_FUNIL.forEachIndexed { i, k -> r.definir(k, if (i == 0) c[1].toInt() else c.getOrNull(i + 1)?.toInt() ?: 0) }
                         "vigia" -> r.vigia = SituacaoVigia(
                             c[1].toLong(), c[2].toInt(), c[3].toInt(), c[4].toLong(), c[5].toLong(), c[6].toLong(),
                         )

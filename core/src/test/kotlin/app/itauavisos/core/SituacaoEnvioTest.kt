@@ -30,7 +30,9 @@ class SituacaoEnvioTest {
 
     @Test fun `o funil de leitura vai na situacao, e negativo vira zero`() {
         val m = situacao(ContratoEnvio.montarPedido(Apoio.CHAVE, "0.5.0", 0, emptyList(),
-            SituacaoEnvio(itauVistas = 12, itauSemTexto = 1, itauResumoIgnorado = 2, pacotesParecidos = -3)))
+            SituacaoEnvio(contadores = mapOf(
+                Contador.ITAU_VISTAS to 12, Contador.ITAU_SEM_TEXTO to 1, Contador.ITAU_RESUMO_IGNORADO to 2, Contador.PACOTES_PARECIDOS to -3,
+            ))))
         assertEquals(12.0, m["itau_vistas"])
         assertEquals(1.0, m["itau_sem_texto"])
         assertEquals(2.0, m["itau_resumo_ignorado"])
@@ -105,7 +107,10 @@ class SituacaoEnvioTest {
     @Test fun `os cinco contadores vao na situacao, zerados por padrao`() {
         val zero = situacao(ContratoEnvio.montarPedido(Apoio.CHAVE, "0.4.0", 0, emptyList(), SituacaoEnvio()))
         for (k in CONTADORES) assertEquals(0.0, zero[k], k)
-        val s = SituacaoEnvio(descartadosSeguranca = 3, valorAlterado = 1, remascarados = 2, retidos = 5, repetidosIgnorados = 4)
+        val s = SituacaoEnvio(contadores = mapOf(
+            Contador.DESCARTADOS_SEGURANCA to 3, Contador.VALOR_ALTERADO to 1, Contador.REMASCARADOS to 2, Contador.RETIDOS to 5,
+            Contador.REPETIDOS_IGNORADOS to 4,
+        ))
         val m = situacao(ContratoEnvio.montarPedido(Apoio.CHAVE, "0.4.0", 0, emptyList(), s))
         assertEquals(3.0, m["descartados_seguranca"])
         assertEquals(1.0, m["valor_alterado"])

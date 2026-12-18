@@ -11,6 +11,13 @@ Segue o formato Keep a Changelog e versões SemVer.
   sem Propriedades nem Gmail. **Nenhum alerta nem e-mail muda**: os testes antigos passam sem alteração. Agora é o momento de
   publicar o script no Google (0.6.2 já traz as duas fases).
 
+### Alterado (app 0.5.1, fase C do plano das revisões, A-2)
+- Os contadores do celular (`descartados_seguranca`, `valor_alterado`, `remascarados`, `retidos`, `repetidos_ignorados`, `itau_vistas`,
+  `itau_sem_texto`, `itau_resumo_ignorado`, `pacotes_parecidos`) saem de uma lista só, `Contador`: o pedido do envio, o relatório do
+  diagnóstico e o arquivo usam a mesma tabela. **Nada muda para quem usa**: o contrato, o relatório e o formato do arquivo são os
+  mesmos, e um arquivo antigo carrega igual. Os testes provam que um contador novo só passa se estiver no arquivo, no relatório, no
+  pedido e no exemplo comum com o script. (Como a 0.5.1 ainda não foi publicada, isto entra nela.)
+
 ### Corrigido (app 0.5.1, fase B do plano das revisões)
 - **A-1.** Nova peça `Recepcao` no `core`: o que acontece com cada notificação (formato, funil, segurança, aviso novo, app
   parecido) é decidido numa transação só, sem nada do Android, e o app só executa o resultado. Uma notificação do Itaú passa a

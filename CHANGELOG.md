@@ -14,6 +14,15 @@ Segue o formato Keep a Changelog e versões SemVer.
 - **Aviso no Resumo**: se passaram mais de 40 dias desde o último Salário classificado, a segunda linha do Resumo diz
   "ATENÇÃO: Salário do mês ainda sem classificar (há N dias)". Sem nenhum Salário classificado ainda, não há aviso (vale o dia de Ajustes).
 
+### Adicionado (script 0.8.0, tela Gastos, tarefa 3)
+- **`montarMeses`** (ainda sem uso na planilha): o resumo em centavos que a tela Gastos vai ler. Mês atual e até 5 anteriores (só com
+  linhas), recebi (Salário + outras entradas), gastei, sobrou, sem categoria, gasto por categoria, gasto de cada dia do mês atual e o
+  gasto do mês anterior "até o mesmo dia". Usa a mesma regra do Resumo (`efeitoDaLinha`).
+
+### Alterado (script 0.8.0, tela Gastos, tarefa 3)
+- **"Recebi no mês" do Resumo não conta mais o Rendimento dos cofrinhos** (Salário e outras entradas apenas), para bater com a tela Gastos.
+  O Painel continua somando o Rendimento em "Entradas".
+
 ### Adicionado (script 0.7.0, planilha para o celular)
 - **Aba Lançar**: formulário (valor, o que foi, categoria, meio, data) para gastos sem aviso. Marcar a caixa Lançar cria a
   linha em Movimentos (fonte Manual) já com categoria, limpa o formulário e escreve o resultado ou o erro. Entra na Conta,

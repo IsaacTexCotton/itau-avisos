@@ -519,7 +519,7 @@ if (typeof module !== 'undefined') {
     normalizar: normalizar, primeiroValor: primeiroValor, nomeDepois: nomeDepois, limparDocumento: limparDocumento,
     partesBrasil: partesBrasil, meioDiaBrasil: meioDiaBrasil, textoDia: textoDia, movimento: movimento,
     cartaoDoApelido: cartaoDoApelido, lerAviso: lerAviso, dataDaParcela: dataDaParcela, parcelar: parcelar,
-    inicioDoMes: inicioDoMes, mesFinanceiro: mesFinanceiro, diasDeSalario: diasDeSalario, diasSemSalario: diasSemSalario,
+    inicioDoMes: inicioDoMes, mesFinanceiro: mesFinanceiro, diasDeSalario: diasDeSalario, diasSemSalario: diasSemSalario, diasEntre: diasEntre,
     iniciosDeMes: iniciosDeMes, ciclosDeSalario: ciclosDeSalario, posicaoDoCiclo: posicaoDoCiclo, DIAS_ENTRE_SALARIOS: DIAS_ENTRE_SALARIOS,
     contaNoSaldo: contaNoSaldo, saldosPorMeio: saldosPorMeio, fecharConferencia: fecharConferencia,
     encaixarAtrasado: encaixarAtrasado, precisaClassificar: precisaClassificar, classificar: classificar,

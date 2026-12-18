@@ -21,6 +21,7 @@ var ABAS_CELULAR = [ABA.RESUMO, ABA.RECENTES, ABA.LANCAR];
 var RECENTES_MAX = 60;
 var COLUNAS_RECENTES = ['Data', 'Valor', 'Descrição', 'Categoria', 'Meio'];
 var RESUMO_CATEGORIAS = 6;
+var MESES_NA_TELA = 6;
 var MEIO_DINHEIRO = 'Dinheiro';
 var LANCAR_ROTULOS = {
   valor: 'Valor', desc: 'O que foi', cat: 'Categoria', meio: 'Meio', data: 'Data (opcional)', botao: 'Lançar'
@@ -773,29 +774,59 @@ function itensDaConferencia(aj) {
     .concat(aj.cartoes.map(function (c) { return PREFIXO_CARTAO + c.nome + SUFIXO_LIMITE; }));
 }
 
+/**
+ * O que uma linha faz nos totais do mês, ou null se não conta (cancelada, ignorada, passagem, ponto de partida).
+ * k: 'naoExplicado', 'sem' (sem categoria; v = valor com sinal), 'saida' (v = gasto: positivo gasta, estorno e reembolso descontam)
+ * ou 'entrada' (v = valor; cat Salário e Rendimento ficam à parte). Uma regra só, para o Resumo e para a tela Gastos.
+ */
+function efeitoDaLinha(x, aj) {
+  if (x.situacao !== SITUACAO.OK && x.situacao !== SITUACAO.HISTORICO) return null;
+  if (x.tipo === TIPO.PASSAGEM || x.tipo === TIPO.INICIAL) return null;
+  if (x.tipo === TIPO.NAO_EXPLICADO) return { k: 'naoExplicado', v: x.valor };
+  if (!x.categoria) return { k: 'sem', v: x.valor, entrada: x.tipo === TIPO.ENTRADA };
+  if (x.categoria === CAT_IGNORAR) return null;
+  var cat = x.categoria === CAT_REEMBOLSO ? x.reembolsoDe : x.categoria;
+  if (aj.categoriasSaida.indexOf(cat) >= 0) return { k: 'saida', cat: cat, v: -x.valor };
+  if (x.categoria !== CAT_REEMBOLSO) return { k: 'entrada', cat: x.categoria, v: x.valor };
+  return null;
+}
+
+/** O gasto que a linha soma ao mês e ao dia, em centavos (0 se não é gasto). Sem categoria também é gasto. */
+function gastoDaLinha(x, aj) {
+  var e = efeitoDaLinha(x, aj);
+  if (!e) return 0;
+  if (e.k === 'saida') return e.v;
+  if (e.k === 'sem' && e.v < 0) return -e.v;
+  return 0;
+}
+
 /** Soma do mês financeiro: entradas, saídas por categoria (reembolsos e estornos descontados), sem categoria. */
 function somarMes(movs, mes, aj) {
-  var r = { entradas: 0, saidas: {}, totalSaidas: 0, semCategoria: 0, semCategoriaSaida: 0, semCategoriaEntrada: 0, naoExplicado: 0 };
+  var r = { entradas: 0, salario: 0, rendimento: 0, saidas: {}, totalSaidas: 0, semCategoria: 0, semCategoriaSaida: 0, semCategoriaEntrada: 0, naoExplicado: 0 };
   movs.forEach(function (x) {
-    if (x.mes !== mes || (x.situacao !== SITUACAO.OK && x.situacao !== SITUACAO.HISTORICO)) return;
-    if (x.tipo === TIPO.PASSAGEM || x.tipo === TIPO.INICIAL) return;
-    if (x.tipo === TIPO.NAO_EXPLICADO) { r.naoExplicado += x.valor; return; }
-    if (!x.categoria) {
-      r.semCategoria += Math.abs(x.valor);
-      if (x.valor < 0) r.semCategoriaSaida -= x.valor; else if (x.tipo === TIPO.ENTRADA) r.semCategoriaEntrada += x.valor;
+    if (x.mes !== mes) return;
+    var e = efeitoDaLinha(x, aj);
+    if (!e) return;
+    if (e.k === 'naoExplicado') { r.naoExplicado += e.v; return; }
+    if (e.k === 'sem') {
+      r.semCategoria += Math.abs(e.v);
+      if (e.v < 0) r.semCategoriaSaida -= e.v; else if (e.entrada) r.semCategoriaEntrada += e.v;
       return;
     }
-    if (x.categoria === CAT_IGNORAR) return;
-    var cat = x.categoria === CAT_REEMBOLSO ? x.reembolsoDe : x.categoria;
-    if (aj.categoriasSaida.indexOf(cat) >= 0) {
-      r.saidas[cat] = (r.saidas[cat] || 0) - x.valor;
-      r.totalSaidas -= x.valor;
-    } else if (x.categoria !== CAT_REEMBOLSO) {
-      r.entradas += x.valor;
+    if (e.k === 'saida') {
+      r.saidas[e.cat] = (r.saidas[e.cat] || 0) + e.v;
+      r.totalSaidas += e.v;
+    } else {
+      r.entradas += e.v;
+      if (e.cat === CAT_SALARIO) r.salario += e.v;
+      else if (e.cat === CAT_RENDIMENTO) r.rendimento += e.v;
     }
   });
   return r;
 }
+
+/** O que entrou no mês sem contar o Rendimento dos cofrinhos: Salário e outras entradas (as sem categoria inclusive). */
+function recebidoDe(s) { return s.entradas - s.rendimento + s.semCategoriaEntrada; }
 
 /** Mês financeiro de agora e o anterior ('AAAA-MM'). */
 function mesesFinanceiros(movs, aj, agora) {
@@ -839,7 +870,7 @@ function montarResumo(movs, aj, estado, agora) {
   linhas.push(['Gastei hoje', reaisDe(gastoHoje)]);
   linhas.push(['Gastei nos últimos 7 dias', reaisDe(gasto7)]);
   linhas.push(['Gastei em ' + mesLegivel(meses[0]), reaisDe(gastoDe(s))]);
-  linhas.push(['Recebi no mês', reaisDe(s.entradas + s.semCategoriaEntrada)]);
+  linhas.push(['Recebi no mês', reaisDe(recebidoDe(s))]);
   linhas.push(['Gastei no mês anterior (' + mesLegivel(meses[1]) + ')', reaisDe(gastoDe(a))]);
   linhas.push(['Saldo da conta', estado.ponto ? reaisDe(saldos[MEIO_CONTA] || 0) : 'faça a 1ª conferência']);
   var cats = Object.keys(s.saidas).filter(function (c) { return s.saidas[c] !== 0; })
@@ -858,6 +889,71 @@ function montarResumo(movs, aj, estado, agora) {
   if (estado.limiteDesde) atencao.push(['Conta no limite desde', dataHoraCurta(estado.limiteDesde)]);
   if (atencao.length) linhas.push(['', '']);
   return linhas.concat(atencao);
+}
+
+/** Os dias 'AAAA-MM-DD' de inicio até fim, inclusive. */
+function diasDe(inicio, fim) {
+  var a = inicio.split('-'), t = Date.UTC(+a[0], +a[1] - 1, +a[2]), lista = [];
+  for (var i = 0; i <= diasEntre(fim, inicio); i++) lista.push(new Date(t + i * DIA_MS).toISOString().substr(0, 10));
+  return lista;
+}
+
+/**
+ * O resumo que o app lê (tela Gastos), em centavos inteiros: o mês financeiro de agora e até 5 anteriores (só os que têm linhas),
+ * o gasto por categoria, o gasto de cada dia do mês atual e o que pede atenção. Não leva descrição, loja nem texto de aviso.
+ * Usa a coluna Mês de cada linha (a passada a refaz antes) e as mesmas regras do Resumo (somarMes).
+ */
+function montarMeses(movs, aj, agora) {
+  var ciclos = ciclosDeSalario(diasDeSalario(movs));
+  var mesAtual = mesesFinanceiros(movs, aj, agora)[0];
+  var hoje = textoDia(partesBrasil(agora));
+  var inicioDe = function (mes) {
+    for (var i = 0; i < ciclos.length; i++) if (ciclos[i].mes === mes) return ciclos[i].inicio;
+    return inicioDoMes(Number(mes.substr(0, 4)), Number(mes.substr(5, 2)), aj.diaSalario);
+  };
+  var comDado = {};
+  comDado[mesAtual] = true;
+  movs.forEach(function (x) { if (x.mes && x.mes <= mesAtual && efeitoDaLinha(x, aj)) comDado[x.mes] = true; });
+  var lista = Object.keys(comDado).sort().reverse().slice(0, MESES_NA_TELA);
+  var inicioAtual = inicioDe(mesAtual);
+  var decorridos = Math.max(1, diasEntre(hoje, inicioAtual) + 1);
+  var somas = lista.map(function (mes) { return somarMes(movs, mes, aj); });
+  var meses = lista.map(function (mes, i) {
+    var s = somas[i], inicio = inicioDe(mes);
+    var recebi = recebidoDe(s), gastei = s.totalSaidas + s.semCategoriaSaida;
+    var m = { mes: mes, inicio: inicio, recebi: recebi, salario: s.salario, outras: recebi - s.salario, rendimento: s.rendimento,
+      gastei: gastei, sobrou: recebi - gastei, sem_categoria: s.semCategoriaSaida };
+    if (mes !== mesAtual) {
+      m.gastei_ate_o_mesmo_ponto = 0;
+      movs.forEach(function (x) {
+        if (x.mes === mes && x.dataMs && diasEntre(textoDia(partesBrasil(x.dataMs)), inicio) < decorridos) m.gastei_ate_o_mesmo_ponto += gastoDaLinha(x, aj);
+      });
+    }
+    return m;
+  });
+  var nomes = {};
+  somas.forEach(function (s) { Object.keys(s.saidas).forEach(function (c) { nomes[c] = true; }); });
+  var porCategoria = Object.keys(nomes).map(function (c) {
+    return { categoria: c, valores: somas.map(function (s) { return s.saidas[c] || 0; }) };
+  }).filter(function (c) {
+    return c.valores.some(function (v) { return v !== 0; });
+  });
+  var soma = function (c) { return c.valores.reduce(function (t, v) { return t + v; }, 0); };
+  porCategoria.sort(function (a, b) {
+    return b.valores[0] - a.valores[0] || soma(b) - soma(a) || (a.categoria < b.categoria ? -1 : a.categoria > b.categoria ? 1 : 0);
+  });
+  var porDia = {};
+  movs.forEach(function (x) {
+    if (x.mes !== mesAtual || !x.dataMs || x.dataMs > agora) return;
+    var d = textoDia(partesBrasil(x.dataMs));
+    porDia[d] = (porDia[d] || 0) + gastoDaLinha(x, aj);
+  });
+  return {
+    formato: 1, gerado_em: horaBrasilIso(agora), mes_atual: mesAtual, inicio_mes_atual: inicioAtual, dias_decorridos: decorridos,
+    meses: meses, por_categoria: porCategoria,
+    dias: diasDe(inicioAtual, hoje).map(function (d) { return { d: d, v: porDia[d] || 0 }; }),
+    a_classificar: movs.filter(precisaClassificar).length, sem_salario_ha_dias: diasSemSalario(movs, agora)
+  };
 }
 
 /** Últimos movimentos, só com o que importa no celular: [data, valor, descrição, categoria, meio], do mais novo ao mais velho. */
@@ -1012,6 +1108,6 @@ if (typeof module !== 'undefined') {
     itensDaConferencia: itensDaConferencia, somarMes: somarMes, montarPainel: montarPainel, opcoesDeCategoria: opcoesDeCategoria,
     ABAS_CELULAR: ABAS_CELULAR, abaEhDoScript: abaEhDoScript, mesesFinanceiros: mesesFinanceiros, RECENTES_MAX: RECENTES_MAX, COLUNAS_RECENTES: COLUNAS_RECENTES, LANCAR_ROTULOS: LANCAR_ROTULOS,
     MEIO_DINHEIRO: MEIO_DINHEIRO, lerLancar: lerLancar, lancarManual: lancarManual, centavosDigitados: centavosDigitados,
-    opcoesDeLancar: opcoesDeLancar, meiosDeLancar: meiosDeLancar, montarResumo: montarResumo, montarRecentes: montarRecentes
+    opcoesDeLancar: opcoesDeLancar, meiosDeLancar: meiosDeLancar, montarResumo: montarResumo, montarMeses: montarMeses, montarRecentes: montarRecentes
   };
 }

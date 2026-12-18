@@ -19,6 +19,13 @@ Segue o formato Keep a Changelog e versões SemVer.
   linhas), recebi (Salário + outras entradas), gastei, sobrou, sem categoria, gasto por categoria, gasto de cada dia do mês atual e o
   gasto do mês anterior "até o mesmo dia". Usa a mesma regra do Resumo (`efeitoDaLinha`).
 
+### Adicionado (script 0.8.0, tela Gastos, tarefa 4)
+- **Consulta "gastos"** no `doPost` (`formato_consulta` 1): devolve o resumo que a passada guardou na Propriedade `RESUMO_APP` (até 6 KB;
+  passando disso, saem os meses mais velhos, nunca categorias com gasto). A passada regrava só quando algo mudou ou de 6 em 6 horas.
+  A consulta só confere a chave: **não toma a trava e não muda `ULTIMO_CONTATO`**, então quem só abriu a tela não cala o alerta de
+  silêncio. Erros: `chave_invalida`, `formato_invalido`, `sem_planilha`, `sem_dados`. O pedido de envio (`formato_envio` 4) não mudou.
+- O script informa a versão 0.8.0.
+
 ### Alterado (script 0.8.0, tela Gastos, tarefa 3)
 - **"Recebi no mês" do Resumo não conta mais o Rendimento dos cofrinhos** (Salário e outras entradas apenas), para bater com a tela Gastos.
   O Painel continua somando o Rendimento em "Entradas".

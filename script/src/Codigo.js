@@ -21,6 +21,7 @@
  *   FILA_PLANILHA_0 .. FILA_PLANILHA_29  avisos esperando para entrar na planilha (ver Planilha.js)
  *   FILA_FORA       avisos que não couberam na fila cheia (ficaram só no e-mail)
  *   ESTADO_PLANILHA conferências, limite e o que a passada anterior viu (JSON, ver Planilha.js)
+ *   RESUMO_APP      totais em centavos para a tela Gastos do app (JSON, até 6 KB; gravado pela passada, lido pela consulta)
  *
  * Um lote vazio (avisos: []) é aceito e só registra o contato, como sinal de vida do celular.
  *
@@ -29,7 +30,7 @@
  */
 
 var NOME_MARCADOR = 'Itaú/Avisos';
-var VERSAO_SCRIPT = '0.7.0';
+var VERSAO_SCRIPT = '0.8.0';
 
 function doGet() {
   return ContentService.createTextOutput('');
@@ -43,6 +44,9 @@ function doPost(e) {
   } catch (err) {
     return responder({ ok: false, erro: 'formato_invalido' });
   }
+  // A consulta da tela Gastos só confere a chave e devolve o que a passada guardou: não toma a trava e não conta como contato
+  // do celular (ULTIMO_CONTATO é o sinal do app lendo notificações, e quem só abriu a tela não pode calar o alerta de silêncio).
+  if (ehConsulta(corpo)) return responderConsulta(props, corpo);
   var validacao = validarEnvio(corpo, props.getProperty('CHAVE'));
   if (!validacao.ok) return responder(validacao);
 
@@ -109,6 +113,16 @@ function doPost(e) {
   } finally {
     trava.releaseLock();
   }
+}
+
+/** Resposta à consulta "gastos". Nunca vai para o log. */
+function responderConsulta(props, corpo) {
+  var validacao = validarConsulta(corpo, props.getProperty('CHAVE'));
+  if (!validacao.ok) return responder(validacao);
+  if (!props.getProperty('PLANILHA_ID')) return responder({ ok: false, erro: 'sem_planilha' });
+  var gastos = lerJson(props, 'RESUMO_APP');
+  if (!gastos || typeof gastos !== 'object') return responder({ ok: false, erro: 'sem_dados' });
+  return responder({ ok: true, formato_consulta: 1, gastos: gastos });
 }
 
 /** Soma os avisos que não couberam na fila cheia (ficaram só no e-mail), para o alerta fila_cheia. */
@@ -450,6 +464,7 @@ function processar() {
     if (r.erro === 'mudou') return;
     if (r.ok) {
       var saida = { ESTADO_PLANILHA: guardarEstado(r.estado), PLANILHA_OK: String(agora) };
+      if (r.resumoApp) saida.RESUMO_APP = r.resumoApp;
       tirarDaFila(fila, r.processados).forEach(function (k) { saida['FILA_PLANILHA_' + k] = JSON.stringify(fila[k]); });
       props.setProperties(saida, false);
       alertas = r.alertas;

@@ -22,6 +22,8 @@ var RECENTES_MAX = 60;
 var COLUNAS_RECENTES = ['Data', 'Valor', 'Descrição', 'Categoria', 'Meio'];
 var RESUMO_CATEGORIAS = 6;
 var MESES_NA_TELA = 6;
+var BYTES_MAX_RESUMO_APP = 6144;
+var RENOVAR_RESUMO_APP_MS = 6 * 3600000;
 var MEIO_DINHEIRO = 'Dinheiro';
 var LANCAR_ROTULOS = {
   valor: 'Valor', desc: 'O que foi', cat: 'Categoria', meio: 'Meio', data: 'Data (opcional)', botao: 'Lançar'
@@ -350,7 +352,7 @@ function estadoNovo() {
   return {
     ponto: 0, conferencias: [], limiteDesde: 0, periodosLimite: [], cartoes: {}, assinaturas: {},
     confAssinatura: '', importarAssinatura: '', listaAssinatura: '', painelAssinatura: '', opcoesAssinatura: '',
-    ultimaGravacao: 0, manualSeq: 0, resumoAssinatura: '', recentesAssinatura: ''
+    ultimaGravacao: 0, manualSeq: 0, resumoAssinatura: '', recentesAssinatura: '', appAssinatura: ''
   };
 }
 
@@ -742,6 +744,15 @@ function passadaPura(dados, estadoAntigo, fila, agora) {
       estado.resumoAssinatura = asResumo;
     }
   }
+  // 12b. O que a tela Gastos do app lê: só quando mudou, ou de 6 em 6 horas (o app mostra de quando é e avisa se está velho).
+  var app = montarMeses(finais, aj, agora);
+  var semHora = Object.assign({}, app, { gerado_em: Math.floor(agora / RENOVAR_RESUMO_APP_MS) });
+  var asApp = assinatura(semHora);
+  var resumoApp = null;
+  if (asApp !== estado.appAssinatura) {
+    resumoApp = textoDoResumoApp(app);
+    estado.appAssinatura = asApp;
+  }
   if (dados.abas && dados.abas.recentes) {
     var recentes = montarRecentes(finais, agora);
     var asRecentes = assinatura(recentes);
@@ -762,7 +773,7 @@ function passadaPura(dados, estadoAntigo, fila, agora) {
   estado.pendentes = { n: pendentes.length, soma: somaPend };
   return {
     ok: true, estado: estado, gravar: gravar, limpar: limpar, processados: processados, alertas: alertas,
-    resumo: resumo, ultimaLinha: ultimaLinha, opcoes: trocarOpcoes ? opcoes : null,
+    resumo: resumo, resumoApp: resumoApp, ultimaLinha: ultimaLinha, opcoes: trocarOpcoes ? opcoes : null,
     colunas: { data: lidos.mapa.Data, valor: lidos.mapa.Valor, categoria: lidos.mapa.Categoria, reembolso: lidos.mapa['Reembolso de'] },
     listaFaixa: { linha: conf.linhaCab + 1, colCategoria: m.Categoria, colReembolso: m['Reembolso de'], lancar: lan ? lan.linhas : null }
   };
@@ -956,6 +967,23 @@ function montarMeses(movs, aj, agora) {
   };
 }
 
+/**
+ * O texto da Propriedade RESUMO_APP. Passou de 6 KB (muitas categorias): saem os meses mais velhos (nunca o atual) e, depois,
+ * as categorias que ficaram zeradas nos meses que sobraram. Categoria com gasto nunca é cortada.
+ */
+function textoDoResumoApp(original) {
+  var app = Object.assign({}, original, {
+    meses: original.meses.slice(),
+    por_categoria: original.por_categoria.map(function (c) { return { categoria: c.categoria, valores: c.valores.slice() }; })
+  });
+  while (bytesDe(app) > BYTES_MAX_RESUMO_APP && app.meses.length > 1) {
+    app.meses.pop();
+    app.por_categoria.forEach(function (c) { c.valores.pop(); });
+    app.por_categoria = app.por_categoria.filter(function (c) { return c.valores.some(function (v) { return v !== 0; }); });
+  }
+  return JSON.stringify(app);
+}
+
 /** Últimos movimentos, só com o que importa no celular: [data, valor, descrição, categoria, meio], do mais novo ao mais velho. */
 function montarRecentes(movs, agora) {
   // Datas iguais (lançamento só com o dia): a linha mais embaixo na planilha é a mais nova.
@@ -1108,6 +1136,6 @@ if (typeof module !== 'undefined') {
     itensDaConferencia: itensDaConferencia, somarMes: somarMes, montarPainel: montarPainel, opcoesDeCategoria: opcoesDeCategoria,
     ABAS_CELULAR: ABAS_CELULAR, abaEhDoScript: abaEhDoScript, mesesFinanceiros: mesesFinanceiros, RECENTES_MAX: RECENTES_MAX, COLUNAS_RECENTES: COLUNAS_RECENTES, LANCAR_ROTULOS: LANCAR_ROTULOS,
     MEIO_DINHEIRO: MEIO_DINHEIRO, lerLancar: lerLancar, lancarManual: lancarManual, centavosDigitados: centavosDigitados,
-    opcoesDeLancar: opcoesDeLancar, meiosDeLancar: meiosDeLancar, montarResumo: montarResumo, montarMeses: montarMeses, montarRecentes: montarRecentes
+    opcoesDeLancar: opcoesDeLancar, meiosDeLancar: meiosDeLancar, montarResumo: montarResumo, montarMeses: montarMeses, textoDoResumoApp: textoDoResumoApp, montarRecentes: montarRecentes
   };
 }

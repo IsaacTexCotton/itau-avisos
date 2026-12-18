@@ -393,9 +393,9 @@ test('atualizarPlanilha não mexe numa aba sua com o nome de Resumo e acrescenta
   assert.match(amb.registro.join('\n'), /Abas acrescentadas: Recentes, Lançar/);
 });
 
-test('o script informa a versão 0.7.0', () => {
+test('o script informa a versão 0.8.0', () => {
   const amb = ambiente();
-  assert.strictEqual(amb.ctx.VERSAO_SCRIPT, '0.7.0');
+  assert.strictEqual(amb.ctx.VERSAO_SCRIPT, '0.8.0');
 });
 
 /* ---------- Tarefa 1 do plano da tela Gastos: o "mês anterior" é o ciclo anterior ---------- */
@@ -444,4 +444,40 @@ test('Resumo: mais de 40 dias sem Salário traz o aviso "Salário do mês ainda 
   const sem = P.montarResumo([sal('2027-01-05T10:00:00-03:00')], aj(), P.estadoNovo(), HOJE);
   assert.ok(!sem.some((l) => /Salário do mês ainda sem classificar/.test(l[1])));
   assert.strictEqual(sem[1][0], 'Gastei hoje');
+});
+
+/* ---------- Tarefa 4 do plano da tela Gastos: o que a passada guarda para o app ---------- */
+
+test('passada: resumoApp só vem quando muda, e de 6 em 6 horas para mostrar que o script está vivo', () => {
+  const pl = nova();
+  const estado = P.estadoNovo();
+  const r1 = passar(pl, estado);
+  assert.strictEqual(typeof r1.resumoApp, 'string');
+  assert.strictEqual(JSON.parse(r1.resumoApp).formato, 1);
+  assert.strictEqual(passar(pl, estado, [], HOJE + 60000).resumoApp, null, 'nada mudou');
+  lancar(pl, { valor: '10', cat: 'Mercado' });
+  const r3 = passar(pl, estado, [], HOJE + 120000);
+  assert.strictEqual(JSON.parse(r3.resumoApp).meses[0].gastei, 1000);
+  assert.strictEqual(passar(pl, estado, [], HOJE + 180000).resumoApp, null);
+  assert.strictEqual(typeof passar(pl, estado, [], HOJE + 7 * 3600000).resumoApp, 'string', 'passaram mais de 6 horas');
+});
+
+test('textoDoResumoApp: passou de 6 KB, saem os meses mais velhos e as categorias que ficaram zeradas, nunca categorias com gasto', () => {
+  const nomes = Array.from({ length: 80 }, (_, i) => 'Categoria de teste número ' + i);
+  const app = {
+    formato: 1, gerado_em: '2027-01-10T15:00:00-03:00', mes_atual: '2027-01', inicio_mes_atual: '2027-01-07', dias_decorridos: 4,
+    meses: ['2027-01', '2026-12', '2026-11', '2026-10', '2026-09', '2026-08'].map((mes) => ({ mes: mes, inicio: mes + '-05', recebi: 1234567, salario: 1234567, outras: 0, rendimento: 0, gastei: 7654321, sobrou: 1, sem_categoria: 1 })),
+    por_categoria: nomes.map((c, i) => ({ categoria: c, valores: [123456 + i, 654321, 111111, 222222, 333333, i === 0 ? 5 : 0] })),
+    dias: [], a_classificar: 0, sem_salario_ha_dias: null
+  };
+  const t = P.textoDoResumoApp(app);
+  const lido = JSON.parse(t);
+  assert.ok(Buffer.byteLength(t, 'utf8') <= 6144, 'bytes: ' + Buffer.byteLength(t, 'utf8'));
+  assert.ok(lido.meses.length >= 1 && lido.meses.length < 6);
+  assert.strictEqual(lido.meses[0].mes, '2027-01', 'o mês atual fica');
+  assert.strictEqual(lido.por_categoria.length, 80, 'nenhuma categoria com gasto foi cortada');
+  lido.por_categoria.forEach((c) => assert.strictEqual(c.valores.length, lido.meses.length));
+  // Cabendo, não mexe em nada.
+  const pequeno = Object.assign({}, app, { por_categoria: app.por_categoria.slice(0, 3) });
+  assert.strictEqual(JSON.parse(P.textoDoResumoApp(pequeno)).meses.length, 6);
 });

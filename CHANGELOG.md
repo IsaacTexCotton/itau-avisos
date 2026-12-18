@@ -28,6 +28,9 @@ Segue o formato Keep a Changelog e versões SemVer.
   em 5, os dias 5 e 6 de março são do período anterior (fevereiro), e não se misturam com o ciclo de março.
 - **Mês anterior** com um só Salário (antigo): é o período antes dele, e não o mesmo mês duas vezes.
 - **Lista de dias** da tela Gastos limitada aos últimos 45 dias: um Salário sem classificar por meses não estoura os 6 KB do resumo.
+- **Lançamento só com o dia** (meio-dia) de hoje, consultado de manhã, agora aparece nos dias da tela Gastos, como já aparecia no total.
+- **Muitas categorias**: se o resumo passar de 6 KB mesmo com 1 mês, os dias encolhem para 14 e as menores categorias viram
+  "Outras categorias" (nenhum valor se perde). Se nem assim couber, a passada não grava o resumo, em vez de estourar a Propriedade.
 - O exemplo `exemplos/resposta-consulta.json` agora fecha as contas (gastei = categorias + sem categoria), e um teste confere isso.
 
 ### Adicionado (script 0.8.0, tela Gastos, tarefa 5)

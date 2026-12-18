@@ -22,6 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       app: ${{ steps.decidir.outputs.app }}
+      emulador: ${{ steps.decidir.outputs.emulador }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -39,21 +40,27 @@ jobs:
           if [ "$EVENTO" != "pull_request" ]; then
             echo "::notice::Envio à main: o app e o emulador rodam sempre."
             echo "app=true" >> "$GITHUB_OUTPUT"
+            echo "emulador=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if ! arquivos=$(git diff --name-only "$BASE...$TOPO"); then
             echo "::notice::Não deu para listar o que mudou: o app e o emulador rodam."
             echo "app=true" >> "$GITHUB_OUTPUT"
+            echo "emulador=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "Arquivos mudados:"; echo "$arquivos"
           app=$(printf '%s\n' "$arquivos" | node ferramentas/mudancas.js)
-          if [ "$app" = "true" ]; then
-            echo "::notice::Algo que afeta o app mudou: o app e o emulador rodam."
-          else
+          emulador=$(printf '%s\n' "$arquivos" | node ferramentas/mudancas.js emulador)
+          if [ "$app" != "true" ]; then
             echo "::notice::Só documento, script ou ferramenta de checagem mudou: o app e o emulador foram pulados."
+          elif [ "$emulador" != "true" ]; then
+            echo "::notice::Só teste ou exemplo mudou: o app roda, e o emulador (o job caro) foi pulado."
+          else
+            echo "::notice::Algo que afeta o app mudou: o app e o emulador rodam."
           fi
           echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "emulador=$emulador" >> "$GITHUB_OUTPUT"
 
   seguranca:
     name: Sem cartão nem segredo
@@ -131,7 +138,7 @@ jobs:
   emulador:
     name: Emulador Android (API 34)
     needs: [mudancas, app]
-    if: needs.mudancas.outputs.app == 'true'
+    if: needs.mudancas.outputs.emulador == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:

@@ -4,6 +4,11 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Alterado (menos minutos do GitHub Actions)
+- O emulador (uns 30 minutos por rodada, o job mais caro) não roda mais num PR em que só mudam testes (`app/src/test`,
+  `core/src/test`), `exemplos/`, documento ou script; o app continua rodando quando teste ou exemplo muda. Na main e na dúvida,
+  roda sempre. `ferramentas/mudancas.js` ganhou a resposta `emulador`.
+
 ## [0.5.0] - 2026-12-17
 
 ### Alterado (F2 do plano de correções: contrato `formato_envio` 4, decisão D11)

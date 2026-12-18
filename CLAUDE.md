@@ -36,7 +36,8 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
 Antes de dizer que uma tarefa está pronta, os quatro passam (e, se mexer no app, o emulador no GitHub fica verde).
 No GitHub, o workflow `Checagens` roda no pull request e na main (não mais a cada envio de branch). No PR, os jobs `app` e
 `emulador` só rodam se algo que os afeta mudou (`ferramentas/mudancas.js`: docs, script, `*.md` e as ferramentas de checagem
-não afetam; na dúvida, roda). Na main rodam sempre, porque o `Publicar` depende dela.
+não afetam; na dúvida, roda). O emulador (o mais caro, uns 30 minutos) também fica de fora quando só mudam testes
+(`app/src/test`, `core/src/test`) ou `exemplos/`. Na main rodam sempre, porque o `Publicar` depende dela.
 
 Versões: Gradle 9.9.4 (wrapper), plugin do Android 9.5.3 com o Kotlin embutido e Kotlin 2.5.0 (os dois
 no `build.gradle.kts` da raiz, juntos, para o core e o app usarem o mesmo Kotlin), Java 17, OkHttp 5.5.1

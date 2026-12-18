@@ -478,6 +478,14 @@ function somarEntregues(periodo, sequencias, agoraMs) {
   return { desde_ms: p.desde_ms, entregues: p.entregues + sequencias.length, seq_min: min, seq_max: max };
 }
 
+/**
+ * R-2: já chegou algum aviso? A marca AVISO_JA_CHEGOU só existe desde a 0.6.0; um script que já entregava avisos antes
+ * não a tem, mas guarda os IDs entregues (baldes IDS_*). marca: valor da propriedade; ids: os IDs guardados (objeto).
+ */
+function jaChegouAviso(marca, ids) {
+  return marca === '1' || !!ids && Object.keys(ids).length > 0;
+}
+
 /** Os contadores do funil (formato 4) que estão numa situação, ou null (formatos 1 a 3). */
 function contadoresFunilDe(situacao) {
   if (!situacao || !CONTADORES_FUNIL.every(function (k) { return inteiroNaoNegativo(situacao[k]); })) return null;
@@ -505,9 +513,15 @@ function contadoresDoDia(situacao, anteriores) {
   var atual = contadoresDe(situacao);
   if (!atual) return null;
   var dia = {};
+  // R-6: se o resumo anterior não guardou o funil (era do formato 3), não há com o que comparar: o total desde a
+  // instalação não é o do dia, então as chaves do funil que somam ficam de fora ("sem_informacao" no resumo).
+  var semBaseDoFunil = !!anteriores && typeof anteriores.itau_vistas !== 'number';
   Object.keys(atual).forEach(function (k) {
+    var ehFunil = CONTADORES_FUNIL.indexOf(k) >= 0;
+    var deAgora = CONTADORES_DE_AGORA.indexOf(k) >= 0;
+    if (ehFunil && !deAgora && semBaseDoFunil) return;
     var antes = anteriores && typeof anteriores[k] === 'number' ? anteriores[k] : 0;
-    dia[k] = CONTADORES_DE_AGORA.indexOf(k) >= 0 || atual[k] < antes ? atual[k] : atual[k] - antes;
+    dia[k] = deAgora || atual[k] < antes ? atual[k] : atual[k] - antes;
   });
   return dia;
 }
@@ -537,7 +551,7 @@ function montarEmailResumo(periodo, registro, agoraMs, versaoScript, contadoresA
     'falhas_seguidas_autoteste: ' + (s ? s.falhas_seguidas_autoteste : sem)
   ].concat(CONTADORES.map(function (k) { return k + ': ' + (dia ? dia[k] : sem); })).concat(
     // As linhas do funil só existem com o formato 4: nos formatos 1 a 3 o resumo continua como era.
-    dia && typeof dia.itau_vistas === 'number' ? CONTADORES_FUNIL.map(function (k) { return k + ': ' + dia[k]; }) : []
+    dia && contadoresFunilDe(s) ? CONTADORES_FUNIL.map(function (k) { return k + ': ' + (typeof dia[k] === 'number' ? dia[k] : sem); }) : []
   ).concat([
     'versao_app: ' + (registro && registro.versao_app || sem),
     'versao_sistema: ' + (s && s.versao_sistema || sem),
@@ -554,8 +568,8 @@ function montarEmailResumo(periodo, registro, agoraMs, versaoScript, contadoresA
   }
   if (dia && typeof dia.itau_sem_texto === 'number') {
     if (dia.itau_sem_texto > 0) olhar.push(q(dia.itau_sem_texto, 'notificação do Itaú chegou sem texto e não virou aviso', 'notificações do Itaú chegaram sem texto e não viraram aviso'));
-    if (dia.pacotes_parecidos > 0) olhar.push('o celular viu um app com "itau" no nome que não é o esperado (abra o diagnóstico do app)');
   }
+  if (dia && dia.pacotes_parecidos > 0) olhar.push('o celular viu um app com "itau" no nome que não é o esperado (abra o diagnóstico do app)');
   if (s && !s.acesso_notificacoes) olhar.push('o acesso a notificações está desligado');
   if (s && !s.bateria_liberada) olhar.push('a liberação de bateria está desligada');
   if (s && s.autoteste === 'falhou') {
@@ -584,7 +598,7 @@ if (typeof module !== 'undefined') {
     umaLinha: umaLinha, mascarar: mascarar,
     listaValores: listaValores, valorAlterado: valorAlterado,
     ehAvisoDeSeguranca: ehAvisoDeSeguranca, TEXTO_OMITIDO: TEXTO_OMITIDO,
-    registrarSituacao: registrarSituacao, chegaramAtrasados: chegaramAtrasados, decidirAlertas: decidirAlertas,
+    jaChegouAviso: jaChegouAviso, registrarSituacao: registrarSituacao, chegaramAtrasados: chegaramAtrasados, decidirAlertas: decidirAlertas,
     montarEmailAlerta: montarEmailAlerta, juntarAlertas: juntarAlertas, somarEntregues: somarEntregues, montarEmailResumo: montarEmailResumo,
     dois: dois, OFFSET_BRASIL_MIN: OFFSET_BRASIL_MIN, TEXTOS_ALERTA: TEXTOS_ALERTA,
     diaBrasil: diaBrasil, contadoresDe: contadoresDe, contadoresFunilDe: contadoresFunilDe, contadoresDoDia: contadoresDoDia,

@@ -4,6 +4,15 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Corrigido (script 0.6.1, fase A do plano das revisões, `docs/plano-revisoes.md`)
+- **R-2.** Um script que já entregava avisos antes da 0.6.0 não tinha a marca `AVISO_JA_CHEGOU` e era tratado como "nunca chegou
+  aviso": mandava um alerta `sem_avisos` falso 24 horas depois da atualização. Agora o script também reconhece os IDs já
+  entregues (baldes `IDS_*`) e grava a marca sozinho. Instalação nova continua com 24 horas.
+- **R-6.** O primeiro resumo depois de virar formato 4 mostrava o total do funil desde a instalação como se fosse "do dia". Agora
+  as três linhas do funil que somam (`itau_vistas`, `itau_sem_texto`, `itau_resumo_ignorado`) saem como `sem_informacao` nesse
+  dia, o "Para olhar" não as usa, e o resumo seguinte volta ao normal. `pacotes_parecidos` (número de agora) vale sempre.
+- Nada muda no app nem no contrato. Se for publicar o script, publique a versão mais nova (0.6.1 ou a seguinte).
+
 ### Alterado (menos minutos do GitHub Actions)
 - O emulador (uns 30 minutos por rodada, o job mais caro) não roda mais num PR em que só mudam testes (`app/src/test`,
   `core/src/test`), `exemplos/`, documento ou script; o app continua rodando quando teste ou exemplo muda. Na main e na dúvida,

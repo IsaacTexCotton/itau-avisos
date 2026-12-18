@@ -13,6 +13,9 @@ Segue o formato Keep a Changelog e versões SemVer.
 - **Classificar mais rápido**: uma categoria comum escolhida no menu (na Conferência ou direto em Movimentos), sem Motivo digitado nem
   "Reembolso de", vale na primeira passada (até 5 minutos, antes 5 a 10). Reembolso, passagem, ignorar e Motivo digitado seguem
   esperando duas passadas iguais. Vale também para planilhas antigas (é só trocar os arquivos do script).
+- Cuidados: o Lançar recusa qualquer data depois de hoje (pelo dia, não por 24 horas); o Recentes, com datas iguais, guarda os
+  lançamentos mais novos; uma aba sua chamada Resumo, Recentes ou Lançar, com outro cabeçalho, nunca é lida nem escrita (e
+  `atualizarPlanilha` avisa e a deixa quieta); o script informa a versão 0.7.0.
 - `atualizarPlanilha` (rodar uma vez no editor) acrescenta as três abas a uma planilha antiga; planilha nova já vem com elas.
   Sem as abas, a passada não muda nada.
 

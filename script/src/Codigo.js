@@ -29,7 +29,7 @@
  */
 
 var NOME_MARCADOR = 'Itaú/Avisos';
-var VERSAO_SCRIPT = '0.6.2';
+var VERSAO_SCRIPT = '0.7.0';
 
 function doGet() {
   return ContentService.createTextOutput('');
@@ -321,14 +321,23 @@ function aspas(aba) { return "'" + aba + "'"; }
 
 /** Lê as abas, roda a passada e grava o resultado. Devolve o resultado de passadaPura. */
 function rodarPassada(id, estado, entradas, agora) {
-  // Resumo, Lançar e Recentes só existem em planilha criada na 0.7.0 ou atualizada com atualizarPlanilha.
+  // Resumo, Lançar e Recentes só existem em planilha criada na 0.7.0 ou atualizada com atualizarPlanilha, e só valem se o
+  // cabeçalho for o do script: uma aba sua com o mesmo nome nunca é lida nem escrita.
   var existentes = abasDa(id);
-  var tem = { lancar: !!existentes[ABA.LANCAR], resumo: !!existentes[ABA.RESUMO], recentes: !!existentes[ABA.RECENTES] };
   var faixasLidas = [aspas(ABA.MOV) + '!A1:AZ', aspas(ABA.CONF) + '!A1:L80', aspas(ABA.IMP) + '!A1:A', aspas(ABA.AJ) + '!A1:T200'];
-  var faixaLancar = aspas(ABA.LANCAR) + '!A1:C12';
-  if (tem.lancar) faixasLidas.push(faixaLancar);
+  var extras = [];
+  [[ABA.RESUMO, '!A1:B1'], [ABA.RECENTES, '!A1:E1'], [ABA.LANCAR, '!A1:C12']].forEach(function (q) {
+    if (existentes[q[0]]) { extras.push(q[0]); faixasLidas.push(aspas(q[0]) + q[1]); }
+  });
   var lidos = lerAbas(id, faixasLidas);
-  var dados = { mov: lidos[0], conf: lidos[1], imp: lidos[2], aj: lidos[3], abas: tem, lancar: tem.lancar ? lidos[4] : [] };
+  var cabecalhos = {};
+  extras.forEach(function (n, i) { cabecalhos[n] = lidos[4 + i]; });
+  var tem = {};
+  tem.lancar = extras.indexOf(ABA.LANCAR) >= 0 && abaEhDoScript(ABA.LANCAR, cabecalhos[ABA.LANCAR]);
+  tem.resumo = extras.indexOf(ABA.RESUMO) >= 0 && abaEhDoScript(ABA.RESUMO, cabecalhos[ABA.RESUMO]);
+  tem.recentes = extras.indexOf(ABA.RECENTES) >= 0 && abaEhDoScript(ABA.RECENTES, cabecalhos[ABA.RECENTES]);
+  var faixaLancar = aspas(ABA.LANCAR) + '!A1:C12';
+  var dados = { mov: lidos[0], conf: lidos[1], imp: lidos[2], aj: lidos[3], abas: tem, lancar: tem.lancar ? cabecalhos[ABA.LANCAR] : [] };
   var r = passadaPura(dados, estado, entradas, agora);
   if (!r.ok) return r;
   // A passada grava por número de linha. Se o Isaac mexeu em Movimentos, na Conferência ou no formulário Lançar desde a
@@ -583,7 +592,15 @@ function atualizarPlanilha() {
   try {
     var abas = abasDa(id);
     var faltam = ABAS_CELULAR.filter(function (n) { return !abas[n]; });
-    if (!faltam.length) { Logger.log('A planilha já tem as abas Resumo, Lançar e Recentes.'); return; }
+    // Uma aba sua com o mesmo nome não é tocada: renomeie-a e rode de novo.
+    var estranhas = ABAS_CELULAR.filter(function (n) {
+      return abas[n] && !abaEhDoScript(n, lerAbas(id, [aspas(n) + '!A1:E12'])[0]);
+    });
+    estranhas.forEach(function (n) {
+      Logger.log('Já existe uma aba "' + n + '" que não é do script: ela não foi mexida e o script não a usa. ' +
+        'Renomeie-a e rode atualizarPlanilha de novo.');
+    });
+    if (!faltam.length) { if (!estranhas.length) Logger.log('A planilha já tem as abas Resumo, Lançar e Recentes.'); return; }
     // Ordem: Resumo e Recentes na frente, Lançar logo depois da Conferência. As abas já existentes não se mexem.
     var adiante = faltam.filter(function (n) { return n !== ABA.LANCAR; }).length;
     var posicao = {};

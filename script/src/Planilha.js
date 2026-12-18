@@ -246,6 +246,15 @@ function meiosDeLancar(aj) {
   return [MEIO_CONTA, MEIO_DINHEIRO].concat(aj.cartoes.map(function (c) { return PREFIXO_CARTAO + c.nome; }));
 }
 
+/** A aba com este nome é a do script (e não uma sua com o mesmo nome)? Confere o cabeçalho que o script escreveu. */
+function abaEhDoScript(nome, valores) {
+  var v = valores || [];
+  if (nome === ABA.RESUMO) return texto((v[0] || [])[0]) === 'Resumo';
+  if (nome === ABA.RECENTES) return COLUNAS_RECENTES.every(function (c, i) { return texto((v[0] || [])[i]) === c; });
+  if (nome === ABA.LANCAR) return lerLancar(v).ok;
+  return true;
+}
+
 /** Aba Lançar: acha cada campo pelo rótulo na coluna A; o valor fica na B. */
 function lerLancar(valores) {
   var v = valores || [];
@@ -284,7 +293,7 @@ function lancarManual(campos, aj, agora, seq) {
   if (texto(campos.data) !== '') {
     ms = msDeSerial(campos.data);
     if (!ms) return { erro: 'Data: use dia/mês/ano, como 10/01/2027, ou deixe vazio.' };
-    if (ms > agora + DIA_MS) return { erro: 'Data: está no futuro.' };
+    if (textoDia(partesBrasil(ms)) > textoDia(partesBrasil(agora))) return { erro: 'Data: está no futuro.' };
   }
   var entrada = aj.categoriasEntrada.indexOf(cat) >= 0 && aj.categoriasSaida.indexOf(cat) < 0;
   return { mov: movimento({
@@ -847,11 +856,14 @@ function montarResumo(movs, aj, estado, agora) {
 
 /** Últimos movimentos, só com o que importa no celular: [data, valor, descrição, categoria, meio], do mais novo ao mais velho. */
 function montarRecentes(movs, agora) {
-  var lista = movs.filter(function (x) {
+  // Datas iguais (lançamento só com o dia): a linha mais embaixo na planilha é a mais nova.
+  var lista = movs.map(function (x, i) { return { x: x, i: i }; }).filter(function (q) {
+    var x = q.x;
     return (x.situacao === SITUACAO.OK || x.situacao === SITUACAO.HISTORICO) && x.tipo !== TIPO.PASSAGEM && x.tipo !== TIPO.INICIAL &&
       x.dataMs && x.dataMs <= agora;
-  }).sort(function (x, y) { return y.dataMs - x.dataMs; }).slice(0, RECENTES_MAX);
-  var linhas = lista.map(function (x) {
+  }).sort(function (a, b) { return b.x.dataMs - a.x.dataMs || b.i - a.i; }).slice(0, RECENTES_MAX);
+  var linhas = lista.map(function (q) {
+    var x = q.x;
     // Aviso: "título - quem" (o texto inteiro fica em Movimentos). Lançamento manual: o que foi digitado.
     var d = x.descricao || x.quem;
     if (x.quem) {
@@ -992,7 +1004,7 @@ if (typeof module !== 'undefined') {
     lerMovimentos: lerMovimentos, linhaDeMovimento: linhaDeMovimento, lerAjustes: lerAjustes, lerConferencia: lerConferencia,
     textoImportar: textoImportar, estadoNovo: estadoNovo, diasNoLimite: diasNoLimite, passadaPura: passadaPura,
     itensDaConferencia: itensDaConferencia, somarMes: somarMes, montarPainel: montarPainel, opcoesDeCategoria: opcoesDeCategoria,
-    ABAS_CELULAR: ABAS_CELULAR, RECENTES_MAX: RECENTES_MAX, COLUNAS_RECENTES: COLUNAS_RECENTES, LANCAR_ROTULOS: LANCAR_ROTULOS,
+    ABAS_CELULAR: ABAS_CELULAR, abaEhDoScript: abaEhDoScript, RECENTES_MAX: RECENTES_MAX, COLUNAS_RECENTES: COLUNAS_RECENTES, LANCAR_ROTULOS: LANCAR_ROTULOS,
     MEIO_DINHEIRO: MEIO_DINHEIRO, lerLancar: lerLancar, lancarManual: lancarManual, centavosDigitados: centavosDigitados,
     opcoesDeLancar: opcoesDeLancar, meiosDeLancar: meiosDeLancar, montarResumo: montarResumo, montarRecentes: montarRecentes
   };

@@ -82,6 +82,8 @@ test('lancarManual recusa o que não dá para entender, com a razão em portugu�
   assert.match(erro({ valor: '5', cat: 'Mercado', meio: 'Cartão Fantasma' }), /^Meio/);
   assert.match(erro({ valor: '5', cat: 'Mercado', data: 'ontem' }), /^Data/);
   assert.match(erro({ valor: '5', cat: 'Mercado', data: '20/02/2027' }), /^Data.*futuro/);
+  assert.match(erro({ valor: '5', cat: 'Mercado', data: '11/01/2027' }), /^Data.*futuro/, 'amanhã já é futuro');
+  assert.ok(P.lancarManual({ valor: '5', cat: 'Mercado', data: '10/01/2027' }, a, HOJE, 1).mov, 'hoje pode');
 });
 
 test('lancarManual esconde número de cartão e documento na descrição', () => {
@@ -266,7 +268,8 @@ test('Recentes guarda só as últimas 60 e acompanha a planilha passada a passad
   const linhas = pl.ler(P.ABA.RECENTES);
   assert.strictEqual(linhas.length, P.RECENTES_MAX + 1);
   assert.deepStrictEqual(linhas[0], P.COLUNAS_RECENTES);
-  assert.strictEqual(linhas[1][1], -1 * 1, 'empate de data: a ordem estável deixa a mais antiga primeiro');
+  assert.strictEqual(linhas[1][1], -65, 'empate de data: a linha mais nova (a de baixo) vem primeiro');
+  assert.strictEqual(linhas[P.RECENTES_MAX][1], -6, 'as 5 mais antigas ficaram de fora');
 });
 
 /* ---------- Google: criar, atualizar, ler e gravar ---------- */
@@ -361,4 +364,36 @@ test('Resumo: o que chegou do Itaú sem categoria já conta no gasto, hoje e nos
   assert.strictEqual(mapa['Recebi no mês'], 20);
   assert.strictEqual(mapa['Gastei hoje'], 45);
   assert.strictEqual(mapa['Gastei nos últimos 7 dias'], 55);
+});
+
+test('aba sua com o mesmo nome de Resumo ou Recentes nunca é lida nem escrita', () => {
+  const amb = ambiente();
+  amb.ctx.criarPlanilha();
+  const pl = planilhaDe(amb);
+  pl.abas['Resumo'] = [['Minhas contas', 'x'], ['Aluguel', 1200]];
+  pl.abas['Recentes'] = [['Quando', 'Quanto'], ['ontem', 5]];
+  pl.escrever("'Lançar'!B2:B5", [['10'], ['Pão'], ['Mercado'], ['Conta']]);
+  pl.escrever("'Lançar'!B7", [[true]]);
+  amb.ctx.processar();
+  assert.deepStrictEqual(puro(pl.abas['Resumo']), [['Minhas contas', 'x'], ['Aluguel', 1200]]);
+  assert.deepStrictEqual(puro(pl.abas['Recentes']), [['Quando', 'Quanto'], ['ontem', 5]]);
+  assert.strictEqual(P.lerMovimentos(pl.ler('Movimentos')).movs.length, 1, 'o resto da planilha segue funcionando');
+});
+
+test('atualizarPlanilha não mexe numa aba sua com o nome de Resumo e acrescenta só as que faltam', () => {
+  const amb = ambiente();
+  amb.ctx.criarPlanilha();
+  const pl = planilhaDe(amb);
+  ['Resumo', 'Lançar', 'Recentes'].forEach((n) => { delete pl.abas[n]; delete pl.grade[n]; pl.ids.splice(pl.ids.findIndex((x) => x.title === n), 1); });
+  pl.abas['Resumo'] = [['Minhas contas', 'x']]; pl.grade['Resumo'] = 100; pl.ids.unshift({ title: 'Resumo', sheetId: 900 });
+  amb.ctx.atualizarPlanilha();
+  assert.deepStrictEqual(puro(pl.abas['Resumo']), [['Minhas contas', 'x']]);
+  assert.ok(pl.abas['Lançar'] && pl.abas['Recentes']);
+  assert.match(amb.registro.join('\n'), /Já existe uma aba "Resumo" que não é do script/);
+  assert.match(amb.registro.join('\n'), /Abas acrescentadas: Recentes, Lançar/);
+});
+
+test('o script informa a versão 0.7.0', () => {
+  const amb = ambiente();
+  assert.strictEqual(amb.ctx.VERSAO_SCRIPT, '0.7.0');
 });

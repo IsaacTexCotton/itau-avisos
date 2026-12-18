@@ -4,6 +4,21 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Adicionado (script 0.7.0, planilha para o celular)
+- **Aba Lançar**: formulário (valor, o que foi, categoria, meio, data) para gastos sem aviso. Marcar a caixa Lançar cria a
+  linha em Movimentos (fonte Manual) já com categoria, limpa o formulário e escreve o resultado ou o erro. Entra na Conta,
+  em Dinheiro ou num cartão; casa com o extrato importado depois (mudança em `casarExtrato`: linhas Manual na Conta também casam).
+- **Aba Resumo**: uma tela com o último gasto registrado, gasto de hoje, dos últimos 7 dias e do mês (o que ainda não tem categoria já conta), entradas, mês anterior, saldo, maiores categorias e avisos de atenção.
+- **Aba Recentes**: os 60 últimos movimentos em 5 colunas, para ler no celular. O Painel e Movimentos continuam como estavam.
+- **Classificar mais rápido**: uma categoria comum escolhida no menu (na Conferência ou direto em Movimentos), sem Motivo digitado nem
+  "Reembolso de", vale na primeira passada (até 5 minutos, antes 5 a 10). Reembolso, passagem, ignorar e Motivo digitado seguem
+  esperando duas passadas iguais. Vale também para planilhas antigas (é só trocar os arquivos do script).
+- Cuidados: o Lançar recusa qualquer data depois de hoje (pelo dia, não por 24 horas); o Recentes, com datas iguais, guarda os
+  lançamentos mais novos; uma aba sua chamada Resumo, Recentes ou Lançar, com outro cabeçalho, nunca é lida nem escrita (e
+  `atualizarPlanilha` avisa e a deixa quieta); o script informa a versão 0.7.0.
+- `atualizarPlanilha` (rodar uma vez no editor) acrescenta as três abas a uma planilha antiga; planilha nova já vem com elas.
+  Sem as abas, a passada não muda nada.
+
 ## [0.5.1] - 2026-12-18
 
 ### Alterado (script 0.6.2, fase D do plano das revisões, A-4)

@@ -121,7 +121,7 @@ function casarExtrato(transacoes, movs, ajustes) {
     chaves[hc] = true;
     var idExt = 'ofx:' + hf + ':' + hc;
     var cands = movs.filter(function (x) {
-      return x.fonte === FONTE.AVISO && x.meio === MEIO_CONTA && x.valor === tr.valor && !usados[x.id] &&
+      return (x.fonte === FONTE.AVISO || x.fonte === FONTE.MANUAL) && x.meio === MEIO_CONTA && x.valor === tr.valor && !usados[x.id] &&
         Math.abs(x.dataMs - tr.dataMs) <= DIAS_CASAR_EXTRATO * DIA_MS && x.situacao !== SITUACAO.IGNORADO;
     });
     if (cands.length === 1) {

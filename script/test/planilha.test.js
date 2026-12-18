@@ -130,17 +130,50 @@ test('a lista só tira o item depois de duas passadas com a mesma escolha', () =
   assert.match(String(celula(pl, P.ABA.CONF, 1, 1)), /A classificar: 0/);
 });
 
-test('escolha mudada entre as passadas recomeça a contagem', () => {
+test('escolha mudada entre as passadas recomeça a contagem (quando há o que esperar: motivo digitado)', () => {
   const pl = nova();
   let r = passar(pl, null, [pix('30,00', 'LOJA EXEMPLO')]);
   const id = movimentos(pl)[0].id;
-  escolher(pl, id, 'Mercado');
+  escolher(pl, id, 'Mercado', { motivo: 'primeira nota' });
   r = passar(pl, r.estado);
-  escolher(pl, id, 'Casa');
+  escolher(pl, id, 'Mercado', { motivo: 'segunda nota' });
   r = passar(pl, r.estado);
   assert.strictEqual(movimentos(pl)[0].categoria, '');
   r = passar(pl, r.estado);
+  assert.strictEqual(movimentos(pl)[0].categoria, 'Mercado');
+  assert.strictEqual(movimentos(pl)[0].motivo, 'segunda nota');
+});
+
+test('categoria comum escolhida no menu vale na primeira passada, e sai da lista', () => {
+  const pl = nova();
+  let r = passar(pl, null, [pix('30,00', 'LOJA EXEMPLO')]);
+  const id = movimentos(pl)[0].id;
+  escolher(pl, id, 'Casa');
+  r = passar(pl, r.estado);
   assert.strictEqual(movimentos(pl)[0].categoria, 'Casa');
+  assert.deepStrictEqual(listaIds(pl), []);
+  assert.match(String(celula(pl, P.ABA.CONF, 1, 1)), /A classificar: 0/);
+});
+
+test('categoria comum escolhida direto em Movimentos também vale na primeira passada', () => {
+  const pl = nova();
+  let r = passar(pl, null, [pix('30,00', 'LOJA EXEMPLO')]);
+  const c = P.lerMovimentos(pl.ler(P.ABA.MOV)).mapa.Categoria;
+  pl.escrever(P.faixa(P.ABA.MOV, c + 1, 2, c + 1, 2), [['Lazer']]);
+  passar(pl, r.estado);
+  assert.strictEqual(movimentos(pl)[0].categoria, 'Lazer');
+});
+
+test('passagem, ignorar e reembolso continuam esperando duas passadas', () => {
+  ['É meu (passagem)', 'Ignorar (não é movimento)', 'Reembolso'].forEach((cat) => {
+    const pl = nova();
+    let r = passar(pl, null, [pix('30,00', 'LOJA EXEMPLO')]);
+    const id = movimentos(pl)[0].id;
+    escolher(pl, id, cat);
+    r = passar(pl, r.estado);
+    assert.strictEqual(movimentos(pl)[0].categoria, '', cat + ': 1ª passada ainda não');
+    assert.deepStrictEqual(listaIds(pl), [id]);
+  });
 });
 
 test('primeira conferência: ponto de partida, linhas anteriores viram histórico e a caixa é desmarcada', () => {

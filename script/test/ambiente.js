@@ -61,12 +61,19 @@ function ambiente({ falharGmail = false, falharNoInsert = 0, agora = AGORA, falh
       },
       get: (id) => {
         const pl = planilha(id);
-        return { sheets: pl.ids.map((x) => ({ properties: { sheetId: x.sheetId, title: x.title, gridProperties: { rowCount: pl.grade[x.title] } } })) };
+        return { sheets: pl.ids.map((x, i) => ({ properties: { sheetId: x.sheetId, title: x.title, index: i, gridProperties: { rowCount: pl.grade[x.title] } } })) };
       },
       batchUpdate: (body, id) => {
         const pl = planilha(id);
         body.requests.forEach((q) => {
           sheets.pedidos.push(q);
+          if (q.addSheet) {
+            const p = q.addSheet.properties;
+            if (pl.abas[p.title]) throw new Error('já existe a aba ' + p.title);
+            pl.abas[p.title] = [];
+            pl.grade[p.title] = p.gridProperties.rowCount;
+            pl.ids.splice(p.index, 0, { title: p.title, sheetId: 200 + pl.ids.length });
+          }
           if (q.appendDimension) {
             const aba = pl.ids.find((x) => x.sheetId === q.appendDimension.sheetId).title;
             pl.grade[aba] += q.appendDimension.length;

@@ -22,6 +22,7 @@ var RECENTES_MAX = 60;
 var COLUNAS_RECENTES = ['Data', 'Valor', 'Descrição', 'Categoria', 'Meio'];
 var RESUMO_CATEGORIAS = 6;
 var MESES_NA_TELA = 6;
+var DIAS_NA_TELA = 45;
 var BYTES_MAX_RESUMO_APP = 6144;
 var RENOVAR_RESUMO_APP_MS = 6 * 3600000;
 var MEIO_DINHEIRO = 'Dinheiro';
@@ -847,10 +848,16 @@ function mesesFinanceiros(movs, aj, agora) {
   var ciclos = ciclosDeSalario(salarios);
   var pos = posicaoDoCiclo(textoDia(partesBrasil(agora)), ciclos);
   if (pos > 0) return [mesAtual, ciclos[pos - 1].mes];
+  if (pos === 0) {
+    // No primeiro ciclo: o anterior é o período antes do primeiro Salário (o dia de Ajustes decide onde ele começa).
+    var i = ciclos[0].inicio.split('-');
+    var antes = mesFinanceiro(meioDiaBrasil(Number(i[0]), Number(i[1]), Number(i[2])) - DIA_MS, aj.diaSalario, salarios);
+    return [mesAtual, antes];
+  }
   var p = partesBrasil(agora);
-  var antes = mesFinanceiro(meioDiaBrasil(p.y, p.m - 1, Math.min(p.d, 28)), aj.diaSalario, salarios);
-  if (antes === mesAtual) antes = mesFinanceiro(meioDiaBrasil(p.y, p.m - 2, Math.min(p.d, 28)), aj.diaSalario, salarios);
-  return [mesAtual, antes];
+  var umMesAntes = mesFinanceiro(meioDiaBrasil(p.y, p.m - 1, Math.min(p.d, 28)), aj.diaSalario, salarios);
+  if (umMesAntes === mesAtual) umMesAntes = mesFinanceiro(meioDiaBrasil(p.y, p.m - 2, Math.min(p.d, 28)), aj.diaSalario, salarios);
+  return [mesAtual, umMesAntes];
 }
 
 /** 'AAAA-MM' para 'MM/AAAA'. */
@@ -962,7 +969,8 @@ function montarMeses(movs, aj, agora) {
   return {
     formato: 1, gerado_em: horaBrasilIso(agora), mes_atual: mesAtual, inicio_mes_atual: inicioAtual, dias_decorridos: decorridos,
     meses: meses, por_categoria: porCategoria,
-    dias: diasDe(inicioAtual, hoje).map(function (d) { return { d: d, v: porDia[d] || 0 }; }),
+    // Um mês aberto há muito tempo (Salário sem classificar) não enche o resumo: só os últimos dias.
+    dias: diasDe(inicioAtual, hoje).slice(-DIAS_NA_TELA).map(function (d) { return { d: d, v: porDia[d] || 0 }; }),
     a_classificar: movs.filter(precisaClassificar).length, sem_salario_ha_dias: diasSemSalario(movs, agora)
   };
 }

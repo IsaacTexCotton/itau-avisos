@@ -163,3 +163,25 @@ test('tamanho: 12 categorias, 6 meses e 31 dias cabem em 6 KB', () => {
   assert.ok(r.por_categoria.length === 12 && r.meses.length === 6, 'o caso é de verdade grande');
   assert.ok(bytes < 6144, 'tamanho: ' + bytes);
 });
+
+test('contas fecham: gastei = categorias + sem categoria; recebi = salário + outras; sobrou = recebi - gastei', () => {
+  const lista = base().concat([mov('2026-12-10', -9000, { categoria: 'Transporte' }), mov('2026-12-11', -3000, { categoria: 'Mercado' }), mov('2026-12-12', -700)]);
+  const r = montar(lista);
+  r.meses.forEach((m, i) => {
+    assert.strictEqual(r.por_categoria.reduce((t, c) => t + c.valores[i], 0) + m.sem_categoria, m.gastei, m.mes);
+    assert.strictEqual(m.salario + m.outras, m.recebi, m.mes);
+    assert.strictEqual(m.recebi - m.gastei, m.sobrou, m.mes);
+  });
+});
+
+test('Salário parado há meses: a lista de dias é limitada e o resumo continua abaixo de 6 KB', () => {
+  const lista = [salario('2027-01-07')];
+  for (let i = 0; i < 270; i += 3) lista.push(mov('2027-01-08', -1000, { categoria: 'Mercado', dataMs: ms('2027-01-08T12:00:00-03:00') + i * 86400000 }));
+  const agora = ms('2027-01-07T12:00:00-03:00') + 270 * 86400000;
+  const r = P.montarMeses(comMes(lista), aj({ categoriasSaida: ['Mercado'] }), agora);
+  assert.ok(r.dias.length <= 45, 'dias: ' + r.dias.length);
+  assert.strictEqual(r.dias[r.dias.length - 1].d, '2027-10-04', 'termina em hoje');
+  assert.strictEqual(r.dias_decorridos, 271, 'o total de dias do mês continua verdadeiro');
+  assert.ok(Buffer.byteLength(P.textoDoResumoApp(r), 'utf8') < 6144);
+  assert.strictEqual(r.meses[0].gastei, 90000, 'os totais não perdem nada');
+});

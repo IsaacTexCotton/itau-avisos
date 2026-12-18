@@ -19,6 +19,13 @@ Segue o formato Keep a Changelog e versões SemVer.
   linhas), recebi (Salário + outras entradas), gastei, sobrou, sem categoria, gasto por categoria, gasto de cada dia do mês atual e o
   gasto do mês anterior "até o mesmo dia". Usa a mesma regra do Resumo (`efeitoDaLinha`).
 
+### Corrigido (script 0.8.0, tela Gastos, revisão do PR 1)
+- **Dias antes do primeiro Salário** não ganham mais o rótulo do primeiro ciclo: com o primeiro Salário em 07/03 e o dia de Ajustes
+  em 5, os dias 5 e 6 de março são do período anterior (fevereiro), e não se misturam com o ciclo de março.
+- **Mês anterior** com um só Salário (antigo): é o período antes dele, e não o mesmo mês duas vezes.
+- **Lista de dias** da tela Gastos limitada aos últimos 45 dias: um Salário sem classificar por meses não estoura os 6 KB do resumo.
+- O exemplo `exemplos/resposta-consulta.json` agora fecha as contas (gastei = categorias + sem categoria), e um teste confere isso.
+
 ### Adicionado (script 0.8.0, tela Gastos, tarefa 5)
 - Documentação da consulta em `docs/contrato.md` (pedido, resposta, erros) e **decisão D14: a chave do script passa a abrir também os
   totais**. Exemplos comuns aos dois lados: `exemplos/consulta-app.json` e `exemplos/resposta-consulta.json`.

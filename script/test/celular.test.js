@@ -188,7 +188,7 @@ function comGastos() {
   const pl = nova();
   const estado = P.estadoNovo();
   const lancamentos = [['100', 'Mercado', '03/01/2027'], ['40', 'Mercado', '04/01/2027'], ['30', 'Lazer', '05/01/2027'], ['15', 'Casa', '06/01/2027'],
-    ['10', 'Saúde', '07/01/2027'], ['9', 'Outros', '08/01/2027'], ['8', 'Transporte', '08/01/2027'], ['7', 'Restaurante', '09/01/2027'], ['2000', 'Salário', '05/01/2027']];
+    ['10', 'Saúde', '07/01/2027'], ['9', 'Outros', '08/01/2027'], ['8', 'Transporte', '08/01/2027'], ['7', 'Restaurante', '09/01/2027'], ['2000', 'Salário', '01/01/2027']]; // o Salário cai antes de todos os gastos: o ciclo de janeiro começa em 01/01
   lancamentos.forEach(([v, c, d]) => { lancar(pl, { valor: v, cat: c, data: d }); passar(pl, estado); });
   return { pl, estado };
 }
@@ -480,4 +480,13 @@ test('textoDoResumoApp: passou de 6 KB, saem os meses mais velhos e as categoria
   // Cabendo, não mexe em nada.
   const pequeno = Object.assign({}, app, { por_categoria: app.por_categoria.slice(0, 3) });
   assert.strictEqual(JSON.parse(P.textoDoResumoApp(pequeno)).meses.length, 6);
+});
+
+test('mesesFinanceiros: com um só Salário, antigo, o mês anterior é o período antes dele, nunca o mesmo mês duas vezes', () => {
+  const sal = M.movimento({ id: 's', categoria: 'Salário', tipo: M.TIPO.ENTRADA, valor: 350000, dataMs: ms('2027-01-07T10:00:00-03:00') });
+  assert.deepStrictEqual(puro(P.mesesFinanceiros([sal], { diaSalario: 5 }, ms('2027-05-20T12:00:00-03:00'))), ['2027-01', '2026-12']);
+  assert.deepStrictEqual(puro(P.mesesFinanceiros([sal], { diaSalario: 5 }, ms('2027-01-20T12:00:00-03:00'))), ['2027-01', '2026-12']);
+  // Primeiro Salário depois do dia de Ajustes no mesmo mês (07/03, Ajustes 5): o anterior é fevereiro.
+  const tarde = M.movimento({ id: 't', categoria: 'Salário', tipo: M.TIPO.ENTRADA, valor: 350000, dataMs: ms('2027-03-07T10:00:00-03:00') });
+  assert.deepStrictEqual(puro(P.mesesFinanceiros([tarde], { diaSalario: 5 }, ms('2027-03-20T12:00:00-03:00'))), ['2027-03', '2027-02']);
 });

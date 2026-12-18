@@ -317,3 +317,14 @@ test('limite usado já inclui parcelas futuras: saldo do cartão numa data conta
   const c = [{ dataMs: ms('2027-01-17T10:00:00-03:00'), meios: ['Cartão Principal'] }];
   assert.deepStrictEqual(M.encaixarAtrasado(parc[2], c, []), { historico: true });
 });
+
+test('primeiro Salário depois do dia de Ajustes, no mesmo mês: os dias antes dele não ganham o rótulo do ciclo', () => {
+  const salarios = ['2027-03-07'];
+  const mes = (iso) => M.mesFinanceiro(ms(iso), 5, salarios);
+  assert.strictEqual(mes('2027-03-04T12:00:00-03:00'), '2027-02');
+  assert.strictEqual(mes('2027-03-05T12:00:00-03:00'), '2027-02', 'dia de Ajustes, mas o Salário ainda não caiu');
+  assert.strictEqual(mes('2027-03-06T12:00:00-03:00'), '2027-02');
+  assert.strictEqual(mes('2027-03-07T12:00:00-03:00'), '2027-03');
+  // Salário antes do dia de Ajustes: o fallback já era de outro mês.
+  assert.strictEqual(M.mesFinanceiro(ms('2027-03-02T12:00:00-03:00'), 5, ['2027-03-03']), '2027-02');
+});

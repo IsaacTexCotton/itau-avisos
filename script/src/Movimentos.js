@@ -274,6 +274,11 @@ function proximoMes(mes) {
   return m === 12 ? (y + 1) + '-01' : y + '-' + dois(m + 1);
 }
 
+function mesAnterior(mes) {
+  var y = Number(mes.substr(0, 4)), m = Number(mes.substr(5, 2));
+  return m === 1 ? (y - 1) + '-12' : y + '-' + dois(m - 1);
+}
+
 /** Os ciclos de Salário: [{ inicio: 'AAAA-MM-DD', mes: 'AAAA-MM' }]. O rótulo é o ano-mês do início; se repetir, usa o mês seguinte. */
 function ciclosDeSalario(diasDeSalario) {
   var ciclos = [];
@@ -303,10 +308,14 @@ function mesFinanceiro(ms, diaSalario, diasDeSalario) {
   var pos = posicaoDoCiclo(dia, ciclos);
   if (pos >= 0) return ciclos[pos].mes;
   var prox = { y: p.m === 12 ? p.y + 1 : p.y, m: p.m === 12 ? 1 : p.m + 1 };
-  if (dia >= inicioDoMes(prox.y, prox.m, diaSalario)) return prox.y + '-' + dois(prox.m);
-  if (dia >= inicioDoMes(p.y, p.m, diaSalario)) return p.y + '-' + dois(p.m);
   var ant = { y: p.m === 1 ? p.y - 1 : p.y, m: p.m === 1 ? 12 : p.m - 1 };
-  return ant.y + '-' + dois(ant.m);
+  var mes;
+  if (dia >= inicioDoMes(prox.y, prox.m, diaSalario)) mes = prox.y + '-' + dois(prox.m);
+  else if (dia >= inicioDoMes(p.y, p.m, diaSalario)) mes = p.y + '-' + dois(p.m);
+  else mes = ant.y + '-' + dois(ant.m);
+  // Os dias antes do primeiro Salário são o período anterior a ele: nunca ganham o rótulo do primeiro ciclo.
+  if (ciclos.length && mes >= ciclos[0].mes) mes = mesAnterior(ciclos[0].mes);
+  return mes;
 }
 
 /** Datas 'AAAA-MM-DD' das linhas de Salário que contam (OK ou Histórico; as canceladas e ignoradas não). */

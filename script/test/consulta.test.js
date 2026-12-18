@@ -104,3 +104,14 @@ test('exemplos/resposta-consulta.json tem os mesmos campos que o script devolve'
   assert.deepStrictEqual(chaves(ex.gastos.dias[0]), chaves(real.dias[0]));
   ex.gastos.por_categoria.forEach((c) => assert.strictEqual(c.valores.length, ex.gastos.meses.length));
 });
+
+test('exemplos/resposta-consulta.json fecha as contas, como o script faz', () => {
+  const g = lerExemplo('resposta-consulta.json').gastos;
+  g.meses.forEach((m, i) => {
+    assert.strictEqual(g.por_categoria.reduce((t, c) => t + c.valores[i], 0) + m.sem_categoria, m.gastei, m.mes + ': gastei');
+    assert.strictEqual(m.salario + m.outras, m.recebi, m.mes + ': recebi');
+    assert.strictEqual(m.recebi - m.gastei, m.sobrou, m.mes + ': sobrou');
+  });
+  assert.strictEqual(g.dias.reduce((t, d) => t + d.v, 0), g.meses[0].gastei, 'os dias somam o gasto do mês atual (nenhum gasto marcado para depois de hoje)');
+  assert.ok(g.meses[1].gastei_ate_o_mesmo_ponto <= g.meses[1].gastei);
+});

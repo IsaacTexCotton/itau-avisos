@@ -111,13 +111,8 @@ object Diagnostico {
         l("retidos", r.totalRetidos)
         itens.filter { it.situacao == Situacao.RETIDO }.map { it.motivo }.groupingBy { it }.eachCount().toSortedMap()
             .forEach { (m, n) -> l("motivo_retido", "$m ($n)") }
-        l("descartados_seguranca", r.descartadosSeguranca)
-        l("valor_alterado", r.valorAlterado)
-        l("remascarados", r.remascarados)
-        l("repetidos_ignorados", r.repetidosIgnorados)
-        l("itau_vistas", r.itauVistas)
-        l("itau_sem_texto", r.itauSemTexto)
-        l("itau_resumo_ignorado", r.itauResumoIgnorado)
+        // Os contadores de soma saem da tabela [Contador]; retidos (acima) e pacotes parecidos (outros_apps_itau_*) têm linha própria.
+        Contador.somas.forEach { l(it.chave, r.valorDe(it)) }
         l("apagados_pela_limpeza", r.totalApagados)
         l("sequencias_guardadas", if (itens.isEmpty()) "nenhuma" else "${itens.first().sequencia} a ${itens.last().sequencia}")
         l("proxima_sequencia", r.proximaSequencia)

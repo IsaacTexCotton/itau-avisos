@@ -19,17 +19,11 @@ data class SituacaoEnvio(
     val autoteste: SituacaoAutoteste = SituacaoAutoteste(),
     /** Chegada do aviso mais antigo que continua na fila depois deste lote; 0 se nenhum. */
     val maisAntigoEsperandoMs: Long = 0,
-    /** Contadores do formato 3 (os quatro primeiros somam desde a instalação; retidos é quantos estão retidos agora). */
-    val descartadosSeguranca: Int = 0,
-    val valorAlterado: Int = 0,
-    val remascarados: Int = 0,
-    val retidos: Int = 0,
-    val repetidosIgnorados: Int = 0,
-    /** Funil de leitura do formato 4 (decisão D11): os três primeiros somam desde a instalação; pacotesParecidos é quantos esperam o toque agora. */
-    val itauVistas: Int = 0,
-    val itauSemTexto: Int = 0,
-    val itauResumoIgnorado: Int = 0,
-    val pacotesParecidos: Int = 0,
+    /**
+     * Os contadores (formatos 3 e 4): a lista é [Contador]. O que faltar aqui vai como zero; negativo vira zero.
+     * Os de soma valem desde a instalação; `retidos` e `pacotes_parecidos` são o número de agora.
+     */
+    val contadores: Map<Contador, Int> = emptyMap(),
 )
 
 /** Pedido e resposta do envio ao script, conforme docs/contrato.md (formato_envio 4). */
@@ -100,16 +94,7 @@ object ContratoEnvio {
             "\"hora_autoteste\":" + Json.texto(if (resultado != null && a.ultimoResultadoMs > 0) Horas.isoBrasil(a.ultimoResultadoMs) else ""),
             "\"falhas_seguidas_autoteste\":" + a.falhasSeguidas,
             "\"mais_antigo_esperando\":" + Json.texto(if (s.maisAntigoEsperandoMs > 0) Horas.isoBrasil(s.maisAntigoEsperandoMs) else ""),
-            "\"descartados_seguranca\":" + maxOf(0, s.descartadosSeguranca),
-            "\"valor_alterado\":" + maxOf(0, s.valorAlterado),
-            "\"remascarados\":" + maxOf(0, s.remascarados),
-            "\"retidos\":" + maxOf(0, s.retidos),
-            "\"repetidos_ignorados\":" + maxOf(0, s.repetidosIgnorados),
-            "\"itau_vistas\":" + maxOf(0, s.itauVistas),
-            "\"itau_sem_texto\":" + maxOf(0, s.itauSemTexto),
-            "\"itau_resumo_ignorado\":" + maxOf(0, s.itauResumoIgnorado),
-            "\"pacotes_parecidos\":" + maxOf(0, s.pacotesParecidos),
-        ).joinToString(",") + "}"
+        ).plus(Contador.entries.map { "\"${it.chave}\":" + maxOf(0, s.contadores[it] ?: 0) }).joinToString(",") + "}"
     }
 
     data class Resultado(val id: String, val situacao: String, val gmailId: String)

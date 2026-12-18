@@ -32,8 +32,11 @@ class ContratoEnvioTest {
         val situacao = SituacaoEnvio(
             versaoSistema = "OS1.0.11.0.UNQMIXM",
             autoteste = SituacaoAutoteste(ultimoResultado = Autoteste.Resultado.PASSOU, ultimoResultadoMs = Apoio.HORA, passou = 1),
-            descartadosSeguranca = 3, valorAlterado = 1, remascarados = 2, retidos = 1, repetidosIgnorados = 4,
-            itauVistas = 12, itauSemTexto = 1, itauResumoIgnorado = 2, pacotesParecidos = 0,
+            contadores = mapOf(
+                Contador.DESCARTADOS_SEGURANCA to 3, Contador.VALOR_ALTERADO to 1, Contador.REMASCARADOS to 2, Contador.RETIDOS to 1,
+                Contador.REPETIDOS_IGNORADOS to 4, Contador.ITAU_VISTAS to 12, Contador.ITAU_SEM_TEXTO to 1,
+                Contador.ITAU_RESUMO_IGNORADO to 2, Contador.PACOTES_PARECIDOS to 0,
+            ),
         )
         assertEquals(exemplo, ContratoEnvio.montarPedido(Apoio.CHAVE, "0.3.0", 0, itens(1, 2), situacao))
     }

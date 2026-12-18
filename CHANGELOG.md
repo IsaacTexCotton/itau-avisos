@@ -19,6 +19,10 @@ Segue o formato Keep a Changelog e versões SemVer.
   linhas), recebi (Salário + outras entradas), gastei, sobrou, sem categoria, gasto por categoria, gasto de cada dia do mês atual e o
   gasto do mês anterior "até o mesmo dia". Usa a mesma regra do Resumo (`efeitoDaLinha`).
 
+### Adicionado (app 0.6.0, tela Gastos, tarefa 6)
+- **`ContratoConsulta`** no `core` (ainda sem tela): monta o pedido da consulta e lê a resposta (centavos como `Long`). Resposta com erro,
+  página de login do Google, JSON quebrado, campo fora do formato ou `formato` desconhecido não derruba nada; nome de categoria é só texto.
+
 ### Corrigido (script 0.8.0, tela Gastos, revisão do PR 1)
 - **Dias antes do primeiro Salário** não ganham mais o rótulo do primeiro ciclo: com o primeiro Salário em 07/03 e o dia de Ajustes
   em 5, os dias 5 e 6 de março são do período anterior (fevereiro), e não se misturam com o ciclo de março.

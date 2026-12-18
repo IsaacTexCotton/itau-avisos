@@ -509,7 +509,28 @@ test('textoDoResumoApp: com categorias demais para 1 mês, os dias encolhem e as
   assert.strictEqual(lido.por_categoria[lido.por_categoria.length - 1].categoria, 'Outras categorias');
   assert.ok(lido.dias.length <= 14);
   assert.strictEqual(app.por_categoria.length, 90, 'o objeto recebido não é alterado');
-  // Nem assim cabe (um nome gigante): não grava nada, em vez de estourar a Propriedade.
-  const absurdo = Object.assign({}, app, { por_categoria: [{ categoria: 'x'.repeat(20000), valores: [1] }] });
+  // Um nome gigante sozinho também é juntado em "Outras categorias" e cabe.
+  const gigante = Object.assign({}, app, { por_categoria: [{ categoria: 'x'.repeat(20000), valores: [1] }] });
+  assert.ok(Buffer.byteLength(P.textoDoResumoApp(gigante), 'utf8') <= 6144);
+  // Nem assim cabe (um campo fixo absurdo): não grava nada, em vez de estourar a Propriedade.
+  const absurdo = Object.assign({}, app, { mes_atual: 'x'.repeat(20000) });
   assert.strictEqual(P.textoDoResumoApp(absurdo), null);
+});
+
+test('textoDoResumoApp: uma categoria real chamada "Outras categorias" não vira duas linhas com o mesmo nome', () => {
+  const nomes = Array.from({ length: 90 }, (_, i) => 'Categoria longa de teste ' + i + ' ' + 'x'.repeat(40));
+  nomes.push('Outras categorias');
+  const app = {
+    formato: 1, gerado_em: '2027-01-10T15:00:00-03:00', mes_atual: '2027-01', inicio_mes_atual: '2027-01-07', dias_decorridos: 4,
+    meses: [{ mes: '2027-01', inicio: '2027-01-07', recebi: 1, salario: 1, outras: 0, rendimento: 0, gastei: 1, sobrou: 0, sem_categoria: 0 }],
+    por_categoria: nomes.map((c, i) => ({ categoria: c, valores: [c === 'Outras categorias' ? 9999999 : 100000 - i * 10] })),
+    dias: [], a_classificar: 0, sem_salario_ha_dias: null
+  };
+  const lido = JSON.parse(P.textoDoResumoApp(app));
+  const iguais = lido.por_categoria.filter((c) => c.categoria === 'Outras categorias');
+  assert.strictEqual(iguais.length, 1, 'um nome, uma linha');
+  const total = (a) => a.por_categoria.reduce((t, c) => t + c.valores[0], 0);
+  assert.strictEqual(total(lido), total(app), 'nenhum valor se perde');
+  assert.ok(iguais[0].valores[0] > 9999999, 'o que foi juntado somou na linha que já existia');
+  assert.ok(new Set(lido.por_categoria.map((c) => c.categoria)).size === lido.por_categoria.length, 'nomes únicos');
 });

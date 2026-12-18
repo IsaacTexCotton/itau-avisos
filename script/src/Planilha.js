@@ -998,8 +998,11 @@ function textoDoResumoApp(original) {
     var ordem = app.por_categoria.slice().sort(function (a, b) {
       return b.valores[0] - a.valores[0] || soma(b) - soma(a) || (a.categoria < b.categoria ? -1 : a.categoria > b.categoria ? 1 : 0);
     });
-    var outras = { categoria: 'Outras categorias', valores: app.meses.map(function () { return 0; }) };
-    while (ordem.length > 1 && !cabe()) {
+    // Se você mesmo tem uma categoria com esse nome, a soma vai para a linha dela (nunca duas linhas com o mesmo nome).
+    var existente = ordem.filter(function (c) { return c.categoria === 'Outras categorias'; })[0];
+    if (existente) ordem.splice(ordem.indexOf(existente), 1);
+    var outras = existente || { categoria: 'Outras categorias', valores: app.meses.map(function () { return 0; }) };
+    while (ordem.length > 0 && !cabe()) {
       var menor = ordem.pop();
       menor.valores.forEach(function (v, i) { outras.valores[i] += v; });
       app.por_categoria = ordem.concat([outras]);

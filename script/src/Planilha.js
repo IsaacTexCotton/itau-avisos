@@ -962,8 +962,9 @@ function montarMeses(movs, aj, agora) {
   });
   var porDia = {};
   movs.forEach(function (x) {
-    if (x.mes !== mesAtual || !x.dataMs || x.dataMs > agora) return;
+    if (x.mes !== mesAtual || !x.dataMs) return;
     var d = textoDia(partesBrasil(x.dataMs));
+    if (d > hoje) return; // vale o dia do calendário: lançamento só com o dia (meio-dia) de hoje já conta de manhã, como no gastei
     porDia[d] = (porDia[d] || 0) + gastoDaLinha(x, aj);
   });
   return {
@@ -976,20 +977,35 @@ function montarMeses(movs, aj, agora) {
 }
 
 /**
- * O texto da Propriedade RESUMO_APP. Passou de 6 KB (muitas categorias): saem os meses mais velhos (nunca o atual) e, depois,
- * as categorias que ficaram zeradas nos meses que sobraram. Categoria com gasto nunca é cortada.
+ * O texto da Propriedade RESUMO_APP, ou null se nem reduzido ele cabe (então a passada não grava, em vez de estourar a Propriedade).
+ * Passou de 6 KB, em ordem: saem os meses mais velhos (nunca o atual); sobram só os últimos 14 dias; as menores categorias viram uma
+ * só, "Outras categorias", somando os valores (nenhum valor se perde). Não altera o objeto recebido.
  */
 function textoDoResumoApp(original) {
   var app = Object.assign({}, original, {
     meses: original.meses.slice(),
     por_categoria: original.por_categoria.map(function (c) { return { categoria: c.categoria, valores: c.valores.slice() }; })
   });
-  while (bytesDe(app) > BYTES_MAX_RESUMO_APP && app.meses.length > 1) {
+  var cabe = function () { return bytesDe(app) <= BYTES_MAX_RESUMO_APP; };
+  while (!cabe() && app.meses.length > 1) {
     app.meses.pop();
     app.por_categoria.forEach(function (c) { c.valores.pop(); });
     app.por_categoria = app.por_categoria.filter(function (c) { return c.valores.some(function (v) { return v !== 0; }); });
   }
-  return JSON.stringify(app);
+  if (!cabe() && app.dias.length > 14) app.dias = app.dias.slice(-14);
+  if (!cabe()) {
+    var soma = function (c) { return c.valores.reduce(function (t, v) { return t + v; }, 0); };
+    var ordem = app.por_categoria.slice().sort(function (a, b) {
+      return b.valores[0] - a.valores[0] || soma(b) - soma(a) || (a.categoria < b.categoria ? -1 : a.categoria > b.categoria ? 1 : 0);
+    });
+    var outras = { categoria: 'Outras categorias', valores: app.meses.map(function () { return 0; }) };
+    while (ordem.length > 1 && !cabe()) {
+      var menor = ordem.pop();
+      menor.valores.forEach(function (v, i) { outras.valores[i] += v; });
+      app.por_categoria = ordem.concat([outras]);
+    }
+  }
+  return cabe() ? JSON.stringify(app) : null;
 }
 
 /** Últimos movimentos, só com o que importa no celular: [data, valor, descrição, categoria, meio], do mais novo ao mais velho. */

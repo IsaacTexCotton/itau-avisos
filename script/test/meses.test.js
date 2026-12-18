@@ -185,3 +185,14 @@ test('Salário parado há meses: a lista de dias é limitada e o resumo continua
   assert.ok(Buffer.byteLength(P.textoDoResumoApp(r), 'utf8') < 6144);
   assert.strictEqual(r.meses[0].gastei, 90000, 'os totais não perdem nada');
 });
+
+test('lançamento só com o dia (meio-dia) de hoje conta nos dias mesmo de manhã, como já conta no gastei', () => {
+  const lista = [salario('2027-01-07'), mov('2027-01-10', -2000, { categoria: 'Mercado' })]; // 12:00 de hoje
+  const r = P.montarMeses(comMes(lista), aj(), ms('2027-01-10T09:00:00-03:00'));
+  assert.strictEqual(r.meses[0].gastei, 2000);
+  assert.strictEqual(r.dias.reduce((t, d) => t + d.v, 0), 2000, 'os dias somam o gastei');
+  assert.strictEqual(r.dias[r.dias.length - 1].v, 2000);
+  // O que é de amanhã continua fora dos dias.
+  const amanha = P.montarMeses(comMes(lista.concat([mov('2027-01-11', -500, { categoria: 'Mercado' })])), aj(), ms('2027-01-10T09:00:00-03:00'));
+  assert.strictEqual(amanha.dias.reduce((t, d) => t + d.v, 0), 2000);
+});

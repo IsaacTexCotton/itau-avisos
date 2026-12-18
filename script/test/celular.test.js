@@ -490,3 +490,26 @@ test('mesesFinanceiros: com um só Salário, antigo, o mês anterior é o perío
   const tarde = M.movimento({ id: 't', categoria: 'Salário', tipo: M.TIPO.ENTRADA, valor: 350000, dataMs: ms('2027-03-07T10:00:00-03:00') });
   assert.deepStrictEqual(puro(P.mesesFinanceiros([tarde], { diaSalario: 5 }, ms('2027-03-20T12:00:00-03:00'))), ['2027-03', '2027-02']);
 });
+
+test('textoDoResumoApp: com categorias demais para 1 mês, os dias encolhem e as menores viram "Outras categorias" sem perder valor', () => {
+  const nomes = Array.from({ length: 90 }, (_, i) => 'Categoria longa de teste ' + i + ' ' + 'x'.repeat(40));
+  const app = {
+    formato: 1, gerado_em: '2027-01-10T15:00:00-03:00', mes_atual: '2027-01', inicio_mes_atual: '2027-01-07', dias_decorridos: 4,
+    meses: [{ mes: '2027-01', inicio: '2027-01-07', recebi: 1, salario: 1, outras: 0, rendimento: 0, gastei: 1, sobrou: 0, sem_categoria: 0 }],
+    por_categoria: nomes.map((c, i) => ({ categoria: c, valores: [100000 - i * 10] })),
+    dias: Array.from({ length: 45 }, (_, i) => ({ d: '2027-01-' + String(i % 28 + 1).padStart(2, '0'), v: 123456 })),
+    a_classificar: 0, sem_salario_ha_dias: null
+  };
+  const total = (a) => a.por_categoria.reduce((t, c) => t + c.valores[0], 0);
+  const t = P.textoDoResumoApp(app);
+  const lido = JSON.parse(t);
+  assert.ok(Buffer.byteLength(t, 'utf8') <= 6144, 'bytes: ' + Buffer.byteLength(t, 'utf8'));
+  assert.strictEqual(total(lido), total(app), 'nenhum valor se perde: o que sai vira "Outras categorias"');
+  assert.strictEqual(lido.por_categoria[0].categoria, nomes[0], 'as maiores ficam como estavam');
+  assert.strictEqual(lido.por_categoria[lido.por_categoria.length - 1].categoria, 'Outras categorias');
+  assert.ok(lido.dias.length <= 14);
+  assert.strictEqual(app.por_categoria.length, 90, 'o objeto recebido não é alterado');
+  // Nem assim cabe (um nome gigante): não grava nada, em vez de estourar a Propriedade.
+  const absurdo = Object.assign({}, app, { por_categoria: [{ categoria: 'x'.repeat(20000), valores: [1] }] });
+  assert.strictEqual(P.textoDoResumoApp(absurdo), null);
+});

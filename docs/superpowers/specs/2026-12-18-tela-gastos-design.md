@@ -85,6 +85,16 @@ Quando: ▂▁▁▅▁▂▁▁█▁▁▃
 Meses:  jan 1.050 · dez 1.200 · nov 800 ...  (sobrou)
 ```
 
+**Mudança na regra do mês financeiro (afeta a planilha inteira)**
+- Hoje o mês começa num dia fixo ("Dia do salário", em Ajustes). O Isaac é CLT e o pagamento cai por volta do 5º dia útil, que muda
+  todo mês (se o 5º dia útil é sábado, cai na sexta). Um dia fixo erra.
+- Nova regra: **o mês financeiro começa no dia em que o Salário cai** (movimento OK com categoria Salário) e vai até a véspera do
+  próximo. Sem nenhum Salário classificado ainda, vale o dia de Ajustes. O rótulo do mês é o ano-mês da data desse Salário.
+- Só o pagamento principal é Salário. Vale, adiantamento, 13º, férias e extras são "Outras entradas" (contam em Recebi, não abrem mês).
+- Muda `mesFinanceiro`/`inicioDoMes` e, por isso, a coluna Mês de Movimentos, o Painel, o Resumo e a tela. A coluna Mês é refeita
+  a cada passada, então não há migração manual. Testes novos cobrem a virada de mês, o sábado, o Salário classificado depois
+  e o caso sem Salário.
+
 ## Restrições que continuam valendo
 
 - Nenhuma chave, senha ou número de cartão/conta em código, teste, commit ou log. A resposta da consulta nunca vai para o log.
@@ -102,7 +112,7 @@ guardados em vez de cortar tipos.
 
 ## Calls que eu fiz (o Isaac pode trocar)
 
-- 6 meses (atual + 5) e o mês começando no dia do salário de Ajustes.
+- 6 meses (atual + 5), cada mês começando no dia em que o Salário cai (dia de Ajustes só como reserva).
 - A consulta não toca em `ULTIMO_CONTATO` nem na trava.
 - Resumo guardado pela passada em vez de lido da planilha a cada pedido.
 - Sem biblioteca de gráficos.

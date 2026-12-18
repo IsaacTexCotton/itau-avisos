@@ -28,3 +28,11 @@ _Avoid_: transferência
 **Gasto do mês**:
 A soma das saídas do mês financeiro por categoria. Compra à vista conta no dia da compra; compra parcelada conta a parcela no mês do vencimento da fatura, não o valor total.
 _Avoid_: despesa, compras do mês
+
+**Salário**:
+A categoria do pagamento principal do mês (cai por volta do 5º dia útil). Vale, adiantamento, 13º, férias e extras são "Outras entradas": contam em Recebi, mas não abrem mês novo.
+_Avoid_: pagamento, holerite
+
+**Mês financeiro**:
+O período entre dois Salários: começa no dia em que o Salário cai e termina na véspera do próximo. Antes do primeiro Salário classificado, vale o "Dia do salário" de Ajustes.
+_Avoid_: mês fiscal, ciclo, mês (quando se quer dizer o do calendário)

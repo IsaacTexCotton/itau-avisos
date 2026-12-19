@@ -27,6 +27,8 @@ Segue o formato Keep a Changelog e versões SemVer.
 - **Lançamento só com o dia** (meio-dia) de hoje, consultado de manhã, agora aparece nos dias da tela Gastos, como já aparecia no total.
 - **Muitas categorias**: se o resumo passar de 6 KB mesmo com 1 mês, os dias encolhem para 14 e as menores categorias viram
   "Outras categorias" (nenhum valor se perde). Se nem assim couber, a passada não grava o resumo, em vez de estourar a Propriedade.
+- **Trocar a planilha ligada** (por exemplo, da de teste para a de verdade) apaga o resumo guardado da anterior: a consulta responde
+  `sem_dados` até a primeira passada da planilha nova, em vez de devolver os totais da antiga.
 - Uma categoria sua chamada "Outras categorias" não vira duas linhas quando o resumo precisa juntar categorias: a soma vai para a sua.
 - `docs/contrato.md` agora diz que a lista de dias traz no máximo os últimos 45 (ou 14) e como o app percebe o corte
   (`dias.length` menor que `dias_decorridos`).

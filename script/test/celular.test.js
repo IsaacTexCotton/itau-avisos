@@ -188,7 +188,7 @@ function comGastos() {
   const pl = nova();
   const estado = P.estadoNovo();
   const lancamentos = [['100', 'Mercado', '03/01/2027'], ['40', 'Mercado', '04/01/2027'], ['30', 'Lazer', '05/01/2027'], ['15', 'Casa', '06/01/2027'],
-    ['10', 'Saúde', '07/01/2027'], ['9', 'Outros', '08/01/2027'], ['8', 'Transporte', '08/01/2027'], ['7', 'Restaurante', '09/01/2027'], ['2000', 'Salário', '05/01/2027']];
+    ['10', 'Saúde', '07/01/2027'], ['9', 'Outros', '08/01/2027'], ['8', 'Transporte', '08/01/2027'], ['7', 'Restaurante', '09/01/2027'], ['2000', 'Salário', '01/01/2027']]; // o Salário cai antes de todos os gastos: o ciclo de janeiro começa em 01/01
   lancamentos.forEach(([v, c, d]) => { lancar(pl, { valor: v, cat: c, data: d }); passar(pl, estado); });
   return { pl, estado };
 }
@@ -393,7 +393,144 @@ test('atualizarPlanilha não mexe numa aba sua com o nome de Resumo e acrescenta
   assert.match(amb.registro.join('\n'), /Abas acrescentadas: Recentes, Lançar/);
 });
 
-test('o script informa a versão 0.7.0', () => {
+test('o script informa a versão 0.8.0', () => {
   const amb = ambiente();
-  assert.strictEqual(amb.ctx.VERSAO_SCRIPT, '0.7.0');
+  assert.strictEqual(amb.ctx.VERSAO_SCRIPT, '0.8.0');
+});
+
+/* ---------- Tarefa 1 do plano da tela Gastos: o "mês anterior" é o ciclo anterior ---------- */
+
+test('mês anterior é o ciclo de Salário anterior, não "a data menos um mês"', () => {
+  const sal = (iso) => M.movimento({ id: 's' + iso, categoria: 'Salário', tipo: M.TIPO.ENTRADA, valor: 350000, dataMs: ms(iso) });
+  const movs = [sal('2027-01-07T10:00:00-03:00'), sal('2027-02-05T10:00:00-03:00'), sal('2027-03-09T10:00:00-03:00')];
+  const mes = (iso) => puro(P.mesesFinanceiros(movs, { diaSalario: 5 }, ms(iso)));
+  assert.deepStrictEqual(mes('2027-02-10T12:00:00-03:00'), ['2027-02', '2027-01']);
+  assert.deepStrictEqual(mes('2027-03-08T12:00:00-03:00'), ['2027-02', '2027-01'], 'dia 8 de março ainda é o ciclo de fevereiro');
+  assert.deepStrictEqual(mes('2027-03-09T12:00:00-03:00'), ['2027-03', '2027-02']);
+  // Ciclo curto no fim: o anterior é o ciclo que veio antes, mesmo que "um mês atrás" caia mais longe.
+  const curto = [sal('2027-01-07T10:00:00-03:00'), sal('2027-02-05T10:00:00-03:00'), sal('2027-02-28T10:00:00-03:00')];
+  assert.deepStrictEqual(puro(P.mesesFinanceiros(curto, { diaSalario: 5 }, ms('2027-03-03T12:00:00-03:00'))), ['2027-03', '2027-02']);
+  // No primeiro ciclo (nada antes dele): o anterior vem do dia de Ajustes.
+  assert.deepStrictEqual(mes('2027-01-20T12:00:00-03:00'), ['2027-01', '2026-12']);
+  // Sem Salário nenhum: tudo pelo dia de Ajustes, como antes.
+  assert.deepStrictEqual(puro(P.mesesFinanceiros([], { diaSalario: 5 }, ms('2027-03-20T12:00:00-03:00'))), ['2027-03', '2027-02']);
+});
+
+/* ---------- Tarefa 2 do plano da tela Gastos: aviso de Salário sem classificar ---------- */
+
+test('diasSemSalario: só passa de 40 dias sem Salário vira número; antes disso e sem nenhum Salário, nada', () => {
+  const sal = (iso, extra) => M.movimento(Object.assign({ id: 's' + iso, categoria: 'Salário', tipo: M.TIPO.ENTRADA, valor: 350000, dataMs: ms(iso) }, extra));
+  const lista = [sal('2027-01-07T10:00:00-03:00')];
+  const em = (iso, l) => M.diasSemSalario(l || lista, ms(iso));
+  assert.strictEqual(em('2027-02-16T12:00:00-03:00'), null, '40 dias exatos ainda não avisa');
+  assert.strictEqual(em('2027-02-17T12:00:00-03:00'), 41);
+  assert.strictEqual(em('2027-03-01T12:00:00-03:00'), 53);
+  assert.strictEqual(em('2027-03-01T12:00:00-03:00', []), null, 'sem nenhum Salário classificado não há de onde contar');
+  // Conta o Salário mais recente; Salário cancelado não vale; vale ("Outras entradas") não é Salário.
+  const novo = sal('2027-02-10T10:00:00-03:00');
+  assert.strictEqual(em('2027-03-01T12:00:00-03:00', lista.concat([novo])), null);
+  const cancelado = sal('2027-02-10T10:00:00-03:00', { situacao: M.SITUACAO.CANCELADA });
+  assert.strictEqual(em('2027-03-01T12:00:00-03:00', lista.concat([cancelado])), 53);
+  const vale = M.movimento({ id: 'v', categoria: 'Outras entradas', tipo: M.TIPO.ENTRADA, valor: 90000, dataMs: ms('2027-02-20T10:00:00-03:00') });
+  assert.strictEqual(em('2027-03-01T12:00:00-03:00', lista.concat([vale])), 53);
+});
+
+test('Resumo: mais de 40 dias sem Salário traz o aviso "Salário do mês ainda sem classificar" no alto', () => {
+  const sal = (iso) => M.movimento({ id: 's' + iso, categoria: 'Salário', tipo: M.TIPO.ENTRADA, valor: 350000, dataMs: ms(iso) });
+  const velho = P.montarResumo([sal('2026-11-30T10:00:00-03:00')], aj(), P.estadoNovo(), HOJE);
+  assert.deepStrictEqual(velho[1], ['ATENÇÃO', 'Salário do mês ainda sem classificar (há 41 dias)']);
+  assert.strictEqual(velho[0][0], 'Resumo');
+  // Dentro do prazo, o Resumo não muda.
+  const sem = P.montarResumo([sal('2027-01-05T10:00:00-03:00')], aj(), P.estadoNovo(), HOJE);
+  assert.ok(!sem.some((l) => /Salário do mês ainda sem classificar/.test(l[1])));
+  assert.strictEqual(sem[1][0], 'Gastei hoje');
+});
+
+/* ---------- Tarefa 4 do plano da tela Gastos: o que a passada guarda para o app ---------- */
+
+test('passada: resumoApp só vem quando muda, e de 6 em 6 horas para mostrar que o script está vivo', () => {
+  const pl = nova();
+  const estado = P.estadoNovo();
+  const r1 = passar(pl, estado);
+  assert.strictEqual(typeof r1.resumoApp, 'string');
+  assert.strictEqual(JSON.parse(r1.resumoApp).formato, 1);
+  assert.strictEqual(passar(pl, estado, [], HOJE + 60000).resumoApp, null, 'nada mudou');
+  lancar(pl, { valor: '10', cat: 'Mercado' });
+  const r3 = passar(pl, estado, [], HOJE + 120000);
+  assert.strictEqual(JSON.parse(r3.resumoApp).meses[0].gastei, 1000);
+  assert.strictEqual(passar(pl, estado, [], HOJE + 180000).resumoApp, null);
+  assert.strictEqual(typeof passar(pl, estado, [], HOJE + 7 * 3600000).resumoApp, 'string', 'passaram mais de 6 horas');
+});
+
+test('textoDoResumoApp: passou de 6 KB, saem os meses mais velhos e as categorias que ficaram zeradas, nunca categorias com gasto', () => {
+  const nomes = Array.from({ length: 80 }, (_, i) => 'Categoria de teste número ' + i);
+  const app = {
+    formato: 1, gerado_em: '2027-01-10T15:00:00-03:00', mes_atual: '2027-01', inicio_mes_atual: '2027-01-07', dias_decorridos: 4,
+    meses: ['2027-01', '2026-12', '2026-11', '2026-10', '2026-09', '2026-08'].map((mes) => ({ mes: mes, inicio: mes + '-05', recebi: 1234567, salario: 1234567, outras: 0, rendimento: 0, gastei: 7654321, sobrou: 1, sem_categoria: 1 })),
+    por_categoria: nomes.map((c, i) => ({ categoria: c, valores: [123456 + i, 654321, 111111, 222222, 333333, i === 0 ? 5 : 0] })),
+    dias: [], a_classificar: 0, sem_salario_ha_dias: null
+  };
+  const t = P.textoDoResumoApp(app);
+  const lido = JSON.parse(t);
+  assert.ok(Buffer.byteLength(t, 'utf8') <= 6144, 'bytes: ' + Buffer.byteLength(t, 'utf8'));
+  assert.ok(lido.meses.length >= 1 && lido.meses.length < 6);
+  assert.strictEqual(lido.meses[0].mes, '2027-01', 'o mês atual fica');
+  assert.strictEqual(lido.por_categoria.length, 80, 'nenhuma categoria com gasto foi cortada');
+  lido.por_categoria.forEach((c) => assert.strictEqual(c.valores.length, lido.meses.length));
+  // Cabendo, não mexe em nada.
+  const pequeno = Object.assign({}, app, { por_categoria: app.por_categoria.slice(0, 3) });
+  assert.strictEqual(JSON.parse(P.textoDoResumoApp(pequeno)).meses.length, 6);
+});
+
+test('mesesFinanceiros: com um só Salário, antigo, o mês anterior é o período antes dele, nunca o mesmo mês duas vezes', () => {
+  const sal = M.movimento({ id: 's', categoria: 'Salário', tipo: M.TIPO.ENTRADA, valor: 350000, dataMs: ms('2027-01-07T10:00:00-03:00') });
+  assert.deepStrictEqual(puro(P.mesesFinanceiros([sal], { diaSalario: 5 }, ms('2027-05-20T12:00:00-03:00'))), ['2027-01', '2026-12']);
+  assert.deepStrictEqual(puro(P.mesesFinanceiros([sal], { diaSalario: 5 }, ms('2027-01-20T12:00:00-03:00'))), ['2027-01', '2026-12']);
+  // Primeiro Salário depois do dia de Ajustes no mesmo mês (07/03, Ajustes 5): o anterior é fevereiro.
+  const tarde = M.movimento({ id: 't', categoria: 'Salário', tipo: M.TIPO.ENTRADA, valor: 350000, dataMs: ms('2027-03-07T10:00:00-03:00') });
+  assert.deepStrictEqual(puro(P.mesesFinanceiros([tarde], { diaSalario: 5 }, ms('2027-03-20T12:00:00-03:00'))), ['2027-03', '2027-02']);
+});
+
+test('textoDoResumoApp: com categorias demais para 1 mês, os dias encolhem e as menores viram "Outras categorias" sem perder valor', () => {
+  const nomes = Array.from({ length: 90 }, (_, i) => 'Categoria longa de teste ' + i + ' ' + 'x'.repeat(40));
+  const app = {
+    formato: 1, gerado_em: '2027-01-10T15:00:00-03:00', mes_atual: '2027-01', inicio_mes_atual: '2027-01-07', dias_decorridos: 4,
+    meses: [{ mes: '2027-01', inicio: '2027-01-07', recebi: 1, salario: 1, outras: 0, rendimento: 0, gastei: 1, sobrou: 0, sem_categoria: 0 }],
+    por_categoria: nomes.map((c, i) => ({ categoria: c, valores: [100000 - i * 10] })),
+    dias: Array.from({ length: 45 }, (_, i) => ({ d: '2027-01-' + String(i % 28 + 1).padStart(2, '0'), v: 123456 })),
+    a_classificar: 0, sem_salario_ha_dias: null
+  };
+  const total = (a) => a.por_categoria.reduce((t, c) => t + c.valores[0], 0);
+  const t = P.textoDoResumoApp(app);
+  const lido = JSON.parse(t);
+  assert.ok(Buffer.byteLength(t, 'utf8') <= 6144, 'bytes: ' + Buffer.byteLength(t, 'utf8'));
+  assert.strictEqual(total(lido), total(app), 'nenhum valor se perde: o que sai vira "Outras categorias"');
+  assert.strictEqual(lido.por_categoria[0].categoria, nomes[0], 'as maiores ficam como estavam');
+  assert.strictEqual(lido.por_categoria[lido.por_categoria.length - 1].categoria, 'Outras categorias');
+  assert.ok(lido.dias.length <= 14);
+  assert.strictEqual(app.por_categoria.length, 90, 'o objeto recebido não é alterado');
+  // Um nome gigante sozinho também é juntado em "Outras categorias" e cabe.
+  const gigante = Object.assign({}, app, { por_categoria: [{ categoria: 'x'.repeat(20000), valores: [1] }] });
+  assert.ok(Buffer.byteLength(P.textoDoResumoApp(gigante), 'utf8') <= 6144);
+  // Nem assim cabe (um campo fixo absurdo): não grava nada, em vez de estourar a Propriedade.
+  const absurdo = Object.assign({}, app, { mes_atual: 'x'.repeat(20000) });
+  assert.strictEqual(P.textoDoResumoApp(absurdo), null);
+});
+
+test('textoDoResumoApp: uma categoria real chamada "Outras categorias" não vira duas linhas com o mesmo nome', () => {
+  const nomes = Array.from({ length: 90 }, (_, i) => 'Categoria longa de teste ' + i + ' ' + 'x'.repeat(40));
+  nomes.push('Outras categorias');
+  const app = {
+    formato: 1, gerado_em: '2027-01-10T15:00:00-03:00', mes_atual: '2027-01', inicio_mes_atual: '2027-01-07', dias_decorridos: 4,
+    meses: [{ mes: '2027-01', inicio: '2027-01-07', recebi: 1, salario: 1, outras: 0, rendimento: 0, gastei: 1, sobrou: 0, sem_categoria: 0 }],
+    por_categoria: nomes.map((c, i) => ({ categoria: c, valores: [c === 'Outras categorias' ? 9999999 : 100000 - i * 10] })),
+    dias: [], a_classificar: 0, sem_salario_ha_dias: null
+  };
+  const lido = JSON.parse(P.textoDoResumoApp(app));
+  const iguais = lido.por_categoria.filter((c) => c.categoria === 'Outras categorias');
+  assert.strictEqual(iguais.length, 1, 'um nome, uma linha');
+  const total = (a) => a.por_categoria.reduce((t, c) => t + c.valores[0], 0);
+  assert.strictEqual(total(lido), total(app), 'nenhum valor se perde');
+  assert.ok(iguais[0].valores[0] > 9999999, 'o que foi juntado somou na linha que já existia');
+  assert.ok(new Set(lido.por_categoria.map((c) => c.categoria)).size === lido.por_categoria.length, 'nomes únicos');
 });

@@ -1,0 +1,38 @@
+# Avisos Itaú
+
+App que lê os avisos do Itaú no celular do Isaac e os transforma em e-mail, planilha e (em breve) uma tela de gastos.
+Este arquivo é só o vocabulário; o resto está em `CLAUDE.md` e em `docs/`.
+
+## Language
+
+**Aviso**:
+Uma notificação do app do Itaú, lida no celular, mascarada e entregue ao script como e-mail.
+_Avoid_: notificação (quando já virou registro), alerta (alerta é outra coisa: um e-mail do sistema sobre falha)
+
+**Movimento**:
+Uma linha da aba Movimentos: dinheiro que entrou ou saiu de um meio (conta, cartão, cofrinho). Um aviso gera zero ou mais movimentos.
+_Avoid_: transação, lançamento (lançamento é o que se faz à mão, na aba Lançar)
+
+**Categoria**:
+Onde o dinheiro foi (Mercado, Lazer, Transporte...) ou de onde veio (Salário, Outras entradas). O Isaac escolhe uma por movimento. É o que ele chama de "tipo".
+_Avoid_: tipo, classe
+
+**Tipo**:
+O sentido do movimento: Saída, Entrada, Passagem, Inicial, Não explicado ou desconhecido. Não é a categoria.
+_Avoid_: categoria, natureza
+
+**Passagem**:
+Dinheiro que muda de lugar entre contas do próprio Isaac (conta, cofrinho, pagamento de fatura). Não é gasto nem entrada.
+_Avoid_: transferência
+
+**Gasto do mês**:
+A soma das saídas do mês financeiro por categoria. Compra à vista conta no dia da compra; compra parcelada conta a parcela no mês do vencimento da fatura, não o valor total.
+_Avoid_: despesa, compras do mês
+
+**Salário**:
+A categoria do pagamento principal do mês (cai por volta do 5º dia útil). Vale, adiantamento, 13º, férias e extras são "Outras entradas": contam em Recebi, mas não abrem mês novo. Um segundo Salário a menos de 20 dias do anterior também não abre mês.
+_Avoid_: pagamento, holerite
+
+**Mês financeiro**:
+O período entre dois Salários: começa no dia em que o Salário cai e termina na véspera do próximo. Antes do primeiro Salário classificado, vale o "Dia do salário" de Ajustes.
+_Avoid_: mês fiscal, ciclo, mês (quando se quer dizer o do calendário)

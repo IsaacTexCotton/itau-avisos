@@ -21,9 +21,10 @@ O script só enxerga a planilha que ele mesmo criou (permissão `drive.file`, de
 
 - **Resumo**: uma tela só, para abrir e ver. Em cima, a hora do último gasto registrado (se parou de chegar, você vê
   aqui). Depois: quanto gastei hoje, nos últimos 7 dias e no mês, quanto recebi, quanto gastei no mês anterior, o saldo da
-  conta e as 6 maiores categorias (o resto vira "Outras categorias"). O que chegou do Itaú e ainda não tem categoria já
+  conta (o "Recebi" é Salário e outras entradas; o Rendimento dos cofrinhos não entra) e as 6 maiores categorias (o resto vira "Outras categorias"). O que chegou do Itaú e ainda não tem categoria já
   conta no gasto, e aparece em "Sem categoria ainda". Só quando existe, mais embaixo: itens a classificar (a escolha é na aba
-  Conferência), conferência atrasada, conta no limite. É refeito pelo script; não precisa mexer.
+  Conferência), conferência atrasada, conta no limite. Se passaram mais de 40 dias desde o último Salário classificado, a linha "ATENÇÃO: Salário do mês ainda sem
+  classificar" aparece logo no alto (classifique o Salário na aba Conferência para o mês virar). É refeito pelo script; não precisa mexer.
 - **Recentes**: os 60 últimos movimentos em 5 colunas (data, valor, descrição, categoria, meio), do mais novo ao mais
   velho, sem passagens, canceladas nem parcelas futuras. É só para olhar: para corrigir, use Movimentos.
 - **Lançar**: formulário para o que não tem aviso (dinheiro, um gasto que o Itaú não avisou). Preencha **Valor**, **O que
@@ -74,8 +75,10 @@ O script só enxerga a planilha que ele mesmo criou (permissão `drive.file`, de
 - **Limite da Conta**: o aviso de entrada liga o marcador "No limite desde" e manda um alerta. Ele desliga quando
   o saldo calculado volta a ficar positivo ou quando uma conferência mostra a conta positiva. Com os dias sem juros
   preenchidos em Ajustes, chega um alerta quando faltam 2 ou menos no mês do calendário.
-- **Mês financeiro**: com o dia do salário em Ajustes, o mês começa nesse dia, ou no dia em que o Salário cair, se
-  cair até 5 dias antes.
+- **Mês financeiro**: começa no dia em que o **Salário** cai e vai até a véspera do próximo (decisão em `docs/adr/0001-mes-comeca-no-salario.md`).
+  Só o pagamento principal é Salário; vale, 13º, férias e extras são "Outras entradas" e não abrem mês. Um segundo Salário a menos de
+  20 dias do anterior também não abre mês. O "Dia do salário" de Ajustes só vale antes do primeiro Salário classificado. Se o Salário
+  do mês não for classificado, o mês não vira.
 - **Reembolso**: um Pix recebido classificado como Reembolso desconta do gasto da categoria em "Reembolso de" e não
   conta como entrada.
 
@@ -113,3 +116,14 @@ Planilha nova (`criarPlanilha`) já vem com as três.
 
 Voltar atrás: editar a implantação e escolher a versão anterior, colar de volta os arquivos da 0.4.0 e rodar o
 `instalarGatilhos` dela (os gatilhos usam o código salvo no editor, não a versão publicada). Os e-mails continuam.
+
+## Script 0.8.0: mês pelo Salário e consulta da tela Gastos
+
+1. Cole **todos** os arquivos de `script/src` (`Regras.js`, `Movimentos.js`, `Extrato.js`, `Planilha.js` e `Codigo.js`) no editor e salve.
+   Não precisa rodar `atualizarPlanilha` nem `instalarGatilhos`.
+2. Implantar → nova versão (a mesma implantação; o endereço não muda).
+3. Em até 5 minutos a passada refaz a coluna Mês de Movimentos (agora pelo dia do Salário) e guarda o resumo da tela Gastos. Antes
+   disso, a consulta responde `sem_dados`.
+4. **Confira antes de instalar o app novo**: abra o Resumo e o Painel e veja se os meses fazem sentido. Os números dos meses antigos
+   podem mudar (o mês agora começa no dia do Salário, não num dia fixo). Se o Salário de um mês não estiver classificado, classifique-o
+   na aba Conferência; sem isso o mês não vira, e depois de 40 dias o Resumo avisa.

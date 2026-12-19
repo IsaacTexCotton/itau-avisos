@@ -1,4 +1,4 @@
-# Contrato do envio (formato_envio 4)
+# Contrato do envio (formato_envio 4) e da consulta dos gastos (formato_consulta 1)
 
 O app envia por POST, em JSON, para o endereço do script publicado como app da Web
 (executa como o Isaac; acesso: qualquer pessoa, protegido pela chave).
@@ -137,3 +137,57 @@ na fila e o envio é tentado de novo mais tarde.
 | `lote_grande` | mais de 50 avisos | divide o lote ao meio e tenta de novo |
 | `ocupado` | outro envio está em andamento há mais de 30 segundos | tenta de novo mais tarde |
 | `falha_gmail` | o Gmail recusou a criação, ou outra falha interrompeu o lote; `resultados` traz o que já foi criado | marca os criados e tenta o resto depois |
+
+## Consulta dos gastos (formato_consulta 1, script 0.8.0)
+
+A tela "Gastos" do app pergunta ao script pelos totais do mês. É um pedido à parte, no mesmo endereço, e **não é um envio**: não
+traz avisos, não cria e-mail e não muda nada.
+
+```json
+{ "formato_consulta": 1, "consulta": "gastos", "chave": "<chave do script>" }
+```
+
+Exemplo comum aos dois lados: `exemplos/consulta-app.json` (o app precisa montar o pedido igual a ele; a chave do exemplo é só de teste).
+
+Resposta:
+
+```json
+{ "ok": true, "formato_consulta": 1, "gastos": { "...": "o resumo guardado pela passada" } }
+```
+
+`gastos` é o JSON que a passada do script grava na Propriedade `RESUMO_APP` (até 6 KB). Todos os valores são **centavos inteiros**.
+Campos: `formato` (1), `gerado_em`, `mes_atual`, `inicio_mes_atual`, `dias_decorridos`, `meses` (do mais novo ao mais velho, até 6;
+cada um com `mes`, `inicio`, `recebi`, `salario`, `outras`, `rendimento`, `gastei`, `sobrou`, `sem_categoria` e, nos meses que não são o
+atual, `gastei_ate_o_mesmo_ponto`), `por_categoria` (cada `valores` na mesma ordem de `meses`), `dias` (o gasto de cada dia do mês atual,
+do início até hoje), `a_classificar` e `sem_salario_ha_dias` (número só quando passaram mais de 40 dias sem Salário; senão `null`).
+`dias` traz, no máximo, os **últimos 45 dias** do mês atual (e só os últimos 14 se o resumo precisar encolher, ver abaixo): num mês aberto
+há muito tempo (Salário sem classificar) ele não vai do início do mês. Para saber se veio completo, compare `dias.length` com
+`dias_decorridos`; se for menor, a lista está cortada e o app deve dizer que mostra só os últimos dias.
+`recebi` é `salario` + `outras`; o `rendimento` dos cofrinhos fica à parte. Não há descrição, loja nem texto de aviso.
+Exemplo completo: `exemplos/resposta-consulta.json`.
+
+| erro | quando | o que o app faz |
+|---|---|---|
+| `chave_invalida` | chave ausente, errada ou não configurada | mostra o problema; mantém a última cópia |
+| `formato_invalido` | `formato_consulta` não é 1, ou `consulta` não é `gastos`, ou o corpo não é um objeto | "atualize o script" (um script antigo responde assim a qualquer consulta) |
+| `sem_planilha` | o script não tem planilha ligada | diz que falta ligar a planilha |
+| `sem_dados` | a planilha existe, mas a passada ainda não guardou o resumo (até 5 minutos depois de publicar) | diz para tentar de novo em alguns minutos |
+
+O resumo guardado tem no máximo 6 KB. Passando disso, saem primeiro os meses mais velhos (nunca o atual), depois sobram só os últimos
+14 dias e, por fim, as menores categorias viram uma só, **"Outras categorias"**, que soma os valores (se você já tem uma categoria com
+esse nome, a soma vai para a linha dela: nomes nunca se repetem). Nenhum valor se perde. Se nem assim couber, o script não grava o resumo
+e a consulta segue devolvendo o anterior.
+
+Como o resumo é guardado pela passada e não lido na hora, o atraso é de até 5 minutos (o mesmo da classificação), e `gerado_em` diz
+de quando é. A passada regrava o resumo quando algo muda e, no mínimo, de 6 em 6 horas; um `gerado_em` com mais de 24 horas quer dizer
+que a passada parou (o app avisa em destaque).
+
+A consulta **só confere a chave**: não toma a trava do envio e **não atualiza `ULTIMO_CONTATO`**. Esse sinal é do app lendo
+notificações; quem só abriu a tela não pode calar o alerta de silêncio. A resposta nunca vai para o log nem para o diagnóstico.
+
+Versões: o pedido de envio (`formato_envio 4`) **não muda**. App antigo com script novo segue enviando como antes; app novo com
+script antigo recebe `formato_invalido` na consulta e a tela diz "atualize o script", sem afetar o envio.
+
+Decisão D14 (18/12/2026): **a chave do script passa a abrir também os totais.** Antes ela só deixava entregar avisos (escrever); agora
+quem tem a chave também lê os totais do mês (categorias e valores, sem descrição, loja nem texto de aviso). Aceito pelo Isaac: a chave
+já fica só no armazenamento do app e nas Propriedades do script, e o endereço do script continua sendo a única saída de rede do app.

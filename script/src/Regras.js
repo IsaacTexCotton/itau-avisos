@@ -44,6 +44,19 @@ function validarEnvio(corpo, chaveEsperada) {
   return { ok: true };
 }
 
+/** Pedido de consulta (tela Gastos do app): { formato_consulta: 1, consulta: 'gastos', chave }. Mesma ordem de erros do envio. */
+function ehConsulta(corpo) {
+  return !!corpo && typeof corpo === 'object' && ('formato_consulta' in corpo || 'consulta' in corpo);
+}
+
+function validarConsulta(corpo, chaveEsperada) {
+  if (!chaveEsperada || typeof corpo.chave !== 'string' || !compararSeguro(corpo.chave, chaveEsperada)) {
+    return { ok: false, erro: 'chave_invalida' };
+  }
+  if (corpo.formato_consulta !== 1 || corpo.consulta !== 'gastos') return { ok: false, erro: 'formato_invalido' };
+  return { ok: true };
+}
+
 function avisoValido(a) {
   return !!a && typeof a === 'object' &&
     typeof a.id === 'string' && PADRAO_ID.test(a.id) &&
@@ -617,7 +630,7 @@ function diaBrasil(ms) { return horaBrasilIso(ms).substr(0, 10); }
 if (typeof module !== 'undefined') {
   module.exports = {
     FORMATO_ENVIO: FORMATO_ENVIO, LOTE_MAXIMO: LOTE_MAXIMO,
-    validarEnvio: validarEnvio, horaBrasilIso: horaBrasilIso, horaBrasilCurta: horaBrasilCurta,
+    validarEnvio: validarEnvio, ehConsulta: ehConsulta, validarConsulta: validarConsulta, horaBrasilIso: horaBrasilIso, horaBrasilCurta: horaBrasilCurta,
     montarEmailAviso: montarEmailAviso, montarEmailSilencio: montarEmailSilencio,
     montarMime: montarMime, limparIdsAntigos: limparIdsAntigos, caberNoBalde: caberNoBalde, chaveCurta: chaveCurta, emSilencio: emSilencio,
     umaLinha: umaLinha, mascarar: mascarar,

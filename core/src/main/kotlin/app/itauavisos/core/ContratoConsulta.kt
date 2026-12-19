@@ -60,6 +60,31 @@ object ContratoConsulta {
             "\"chave\":" + Json.texto(chave),
         ).joinToString(",") + "}"
 
+    /**
+     * O resumo reescrito no mesmo formato da resposta do script (ok, formato_consulta, gastos), para guardar a última cópia e
+     * ler de novo com [lerResposta]. Só totais e nomes de categoria: nunca a chave nem texto de aviso.
+     */
+    fun paraTexto(g: Gastos): String {
+        fun mes(m: MesGasto) = "{" + listOfNotNull(
+            "\"mes\":" + Json.texto(m.mes), "\"inicio\":" + Json.texto(m.inicio),
+            "\"recebi\":${m.recebi}", "\"salario\":${m.salario}", "\"outras\":${m.outras}", "\"rendimento\":${m.rendimento}",
+            "\"gastei\":${m.gastei}", "\"sobrou\":${m.sobrou}", "\"sem_categoria\":${m.semCategoria}",
+            m.gasteiAteOMesmoPonto?.let { "\"gastei_ate_o_mesmo_ponto\":$it" },
+        ).joinToString(",") + "}"
+        val meses = g.meses.joinToString(",", "[", "]") { mes(it) }
+        val categorias = g.porCategoria.joinToString(",", "[", "]") {
+            "{\"categoria\":" + Json.texto(it.categoria) + ",\"valores\":" + it.valores.joinToString(",", "[", "]") + "}"
+        }
+        val dias = g.dias.joinToString(",", "[", "]") { "{\"d\":" + Json.texto(it.dia) + ",\"v\":${it.valor}}" }
+        val gastos = "{" + listOf(
+            "\"formato\":$FORMATO_GASTOS", "\"gerado_em\":" + Json.texto(Horas.isoBrasil(g.geradoEmMs)),
+            "\"mes_atual\":" + Json.texto(g.mesAtual), "\"inicio_mes_atual\":" + Json.texto(g.inicioMesAtual),
+            "\"dias_decorridos\":${g.diasDecorridos}", "\"meses\":$meses", "\"por_categoria\":$categorias", "\"dias\":$dias",
+            "\"a_classificar\":${g.aClassificar}", "\"sem_salario_ha_dias\":${g.semSalarioHaDias ?: "null"}",
+        ).joinToString(",") + "}"
+        return "{\"ok\":true,\"formato_consulta\":$FORMATO_CONSULTA,\"gastos\":$gastos}"
+    }
+
     sealed class Resposta {
         data class Ok(val gastos: Gastos) : Resposta()
         data class Erro(val codigo: String) : Resposta()

@@ -115,3 +115,14 @@ test('exemplos/resposta-consulta.json fecha as contas, como o script faz', () =>
   assert.strictEqual(g.dias.reduce((t, d) => t + d.v, 0), g.meses[0].gastei, 'os dias somam o gasto do mês atual (nenhum gasto marcado para depois de hoje)');
   assert.ok(g.meses[1].gastei_ate_o_mesmo_ponto <= g.meses[1].gastei);
 });
+
+test('trocar a planilha ligada apaga o resumo da anterior: a consulta responde sem_dados até a primeira passada da nova', () => {
+  const amb = ambiente();
+  amb.ctx.criarPlanilhaTeste();
+  amb.ctx.processar();
+  assert.strictEqual(amb.post(pedido()).ok, true, 'o resumo da planilha de teste existe');
+  amb.ctx.criarPlanilha(); // troca a de teste pela de verdade
+  assert.deepStrictEqual(amb.post(pedido()), { ok: false, erro: 'sem_dados' });
+  amb.ctx.processar();
+  assert.strictEqual(amb.post(pedido()).ok, true, 'a primeira passada da planilha nova guarda o resumo dela');
+});

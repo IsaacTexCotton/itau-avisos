@@ -697,7 +697,8 @@ function montarPlanilha(titulo, teste) {
 
   var estado = estadoNovo();
   estado.opcoesAssinatura = hashCurto(JSON.stringify(opcoes));
-  var saida = { PLANILHA_ID: id, PLANILHA_TESTE: teste ? '1' : '0', PLANILHA_OK: String(Date.now()), ESTADO_PLANILHA: JSON.stringify(estado), FILA_FORA: '0' };
+  var saida = { PLANILHA_ID: id, PLANILHA_TESTE: teste ? '1' : '0', PLANILHA_OK: String(Date.now()), ESTADO_PLANILHA: JSON.stringify(estado), FILA_FORA: '0',
+    RESUMO_APP: '' }; // o resumo da planilha anterior (a de teste, por exemplo) não pode responder pela nova
   for (var k = 0; k < FILA_BALDES; k++) saida['FILA_PLANILHA_' + k] = '[]';
   props.setProperties(saida, false);
   Logger.log('Planilha criada: ' + linkDaPlanilha(id) + '. Rode instalarGatilhos se ainda não rodou nesta versão.');

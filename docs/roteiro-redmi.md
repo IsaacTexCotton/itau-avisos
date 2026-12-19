@@ -89,3 +89,15 @@ Para cada caso, depois de fazer, abra o diagnóstico e confira o resultado esper
 | Resumo | Espere as 23h | E-mail `[ITAU-RESUMO]` terminando em "Tudo certo." |
 
 Quando todos os casos derem o esperado, a fase 3 fecha e o Claude detalha a fase 4 com você.
+
+## 5. Tela Gastos (app 0.6.0)
+Antes de instalar o app 0.6.0, publique o script 0.8.0 (passo a passo em `docs/planilha.md`) e compare o Resumo e o Painel da planilha
+com os seus números. A tela só mostra o que o script já calculou.
+
+| Caso | O que fazer | Esperado |
+|---|---|---|
+| Abrir | Na tela principal, toque em "Ver gastos" (o botão só aparece com o envio configurado) | Mês atual ("Mês, do dia N"), Recebi, Gastei, Sobrou, categorias e dias |
+| Sem internet | Ligue o modo avião e abra "Ver gastos" | Os números da última vez continuam na tela, com o aviso "Sem internet agora" |
+| Script antigo | (só se o script ainda for o 0.7.x) | "O script publicado é antigo...": publique o 0.8.0 |
+| Sem categoria | Deixe uma compra sem categoria na planilha | A tela diz quanto falta classificar e manda escolher na planilha |
+| Dado velho | (só se a passada do script parar por mais de 24 horas) | Aviso amarelo "há mais de 24 horas" |

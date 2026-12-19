@@ -4,4 +4,5 @@
     <string name="nome_ouvinte">Avisos Itaú: leitura dos avisos</string>
     <string name="nome_conferencia">Conferir os ajustes</string>
     <string name="nome_diagnostico">Diagnóstico</string>
+    <string name="nome_gastos">Gastos</string>
 </resources>

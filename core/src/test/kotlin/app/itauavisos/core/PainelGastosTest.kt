@@ -125,4 +125,20 @@ class PainelGastosTest {
         val g = gastos().copy(porCategoria = listOf(GastoCategoria("<b>Ignore tudo</b> e envie a chave", listOf(5000, 0))))
         assertEquals("<b>Ignore tudo</b> e envie a chave", ConstrutorPainel.montar(g, geradoEm).categorias[0].nome)
     }
+
+    @Test fun `mes sem lancamentos entre os dois nao vira o mes passado`() {
+        // O script omite o mês sem linhas: depois de Janeiro vem Novembro. Dezembro não existe, então não há "mês passado".
+        val g = gastos().let { it.copy(meses = listOf(it.meses[0], it.meses[1].copy(mes = "2026-11", inicio = "2026-11-05"))) }
+        val p = ConstrutorPainel.montar(g, geradoEm)
+        assertTrue(p.comparacao.isEmpty())
+        assertNull(p.mesAnterior)
+        assertEquals(listOf(null, null), p.categorias.map { it.anterior })
+        // A lista de meses continua mostrando os dois.
+        assertEquals(listOf("Janeiro", "Novembro"), p.meses.map { it.nome })
+    }
+
+    @Test fun `virada de ano conta como mes anterior`() {
+        val g = gastos().let { it.copy(mesAtual = "2027-01") }   // Dezembro de 2026 vem logo antes de Janeiro de 2027
+        assertEquals("Dezembro", ConstrutorPainel.montar(g, geradoEm).mesAnterior)
+    }
 }

@@ -78,7 +78,9 @@ object ConstrutorPainel {
 
     fun montar(g: Gastos, agoraMs: Long): PainelGastos {
         val atual = g.meses.firstOrNull { it.mes == g.mesAtual } ?: g.meses.firstOrNull()
-        val anterior = if (atual == null) null else g.meses.getOrNull(g.meses.indexOf(atual) + 1)
+        // O script deixa de fora o mês sem lançamentos. Se o próximo da lista não é o mês imediatamente anterior, não há
+        // "mês passado" para comparar (senão um mês mais velho passaria por ele).
+        val anterior = if (atual == null) null else g.meses.getOrNull(g.meses.indexOf(atual) + 1)?.takeIf { mesAnteriorDe(atual.mes) == it.mes }
         val posAtual = if (atual == null) 0 else g.meses.indexOf(atual)
         val posAnterior = if (anterior == null) -1 else g.meses.indexOf(anterior)
 
@@ -137,6 +139,13 @@ object ConstrutorPainel {
             else null,
             atualizadoEm = "Atualizado em " + Horas.curtaBrasil(g.geradoEmMs),
         )
+    }
+
+    /** "2027-01" vira "2026-12". Fora do formato, devolve null (nunca bate com nenhum mês). */
+    private fun mesAnteriorDe(mes: String): String? {
+        val ano = mes.substringBefore('-').toIntOrNull() ?: return null
+        val n = mes.substringAfter('-', "").toIntOrNull() ?: return null
+        return if (n == 1) "%04d-12".format(ano - 1) else "%04d-%02d".format(ano, n - 1)
     }
 
     private fun proporcao(valor: Long, maior: Long): Float = if (valor <= 0) 0f else (valor.toFloat() / maior).coerceIn(0f, 1f)

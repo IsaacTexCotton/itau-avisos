@@ -84,6 +84,8 @@ Segue o formato Keep a Changelog e versões SemVer.
 - A cópia dos gastos é gravada com uma trava só para o app todo: se a tela for recriada (por exemplo, ao girar o celular) com uma busca em
   andamento, duas gravações não usam mais o mesmo arquivo temporário ao mesmo tempo.
 - A tela separa o valor sem categoria do mês atual da contagem de lançamentos de todos os meses (antes estavam na mesma frase).
+- A comparação com o "mês passado" só aparece quando o mês anterior da lista é mesmo o mês imediatamente anterior. Se um mês ficou sem
+  lançamentos (o script o deixa de fora), a tela não compara com um mês mais velho como se fosse o passado.
 - Nada disso muda a fila, o envio nem o diagnóstico, e a resposta da consulta nunca vai para log, diagnóstico nem e-mail.
 
 ## [0.5.1] - 2026-12-18

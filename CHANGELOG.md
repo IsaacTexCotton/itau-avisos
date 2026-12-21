@@ -4,6 +4,51 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Alterado (script 0.8.0, tela Gastos, tarefa 1)
+- **O mês financeiro começa no dia em que o Salário cai** (ADR 0001), e não mais num dia fixo. Quem recebe no 5º dia útil não precisa
+  acertar o dia todo mês. O "Dia do salário" de Ajustes só vale antes do primeiro Salário. Um segundo Salário a menos de 20 dias do
+  anterior não abre mês; Salário em situação Histórico também conta. O "mês anterior" do Painel é o ciclo anterior. A coluna Mês é
+  refeita sozinha na próxima passada, e os números dos meses antigos podem mudar.
+
+### Adicionado (script 0.8.0, tela Gastos, tarefa 2)
+- **Aviso no Resumo**: se passaram mais de 40 dias desde o último Salário classificado, a segunda linha do Resumo diz
+  "ATENÇÃO: Salário do mês ainda sem classificar (há N dias)". Sem nenhum Salário classificado ainda, não há aviso (vale o dia de Ajustes).
+
+### Adicionado (script 0.8.0, tela Gastos, tarefa 3)
+- **`montarMeses`** (ainda sem uso na planilha): o resumo em centavos que a tela Gastos vai ler. Mês atual e até 5 anteriores (só com
+  linhas), recebi (Salário + outras entradas), gastei, sobrou, sem categoria, gasto por categoria, gasto de cada dia do mês atual e o
+  gasto do mês anterior "até o mesmo dia". Usa a mesma regra do Resumo (`efeitoDaLinha`).
+
+### Corrigido (script 0.8.0, tela Gastos, revisão do PR 1)
+- **Dias antes do primeiro Salário** não ganham mais o rótulo do primeiro ciclo: com o primeiro Salário em 07/03 e o dia de Ajustes
+  em 5, os dias 5 e 6 de março são do período anterior (fevereiro), e não se misturam com o ciclo de março.
+- **Mês anterior** com um só Salário (antigo): é o período antes dele, e não o mesmo mês duas vezes.
+- **Lista de dias** da tela Gastos limitada aos últimos 45 dias: um Salário sem classificar por meses não estoura os 6 KB do resumo.
+- **Lançamento só com o dia** (meio-dia) de hoje, consultado de manhã, agora aparece nos dias da tela Gastos, como já aparecia no total.
+- **Muitas categorias**: se o resumo passar de 6 KB mesmo com 1 mês, os dias encolhem para 14 e as menores categorias viram
+  "Outras categorias" (nenhum valor se perde). Se nem assim couber, a passada não grava o resumo, em vez de estourar a Propriedade.
+- **Trocar a planilha ligada** (por exemplo, da de teste para a de verdade) apaga o resumo guardado da anterior: a consulta responde
+  `sem_dados` até a primeira passada da planilha nova, em vez de devolver os totais da antiga.
+- Uma categoria sua chamada "Outras categorias" não vira duas linhas quando o resumo precisa juntar categorias: a soma vai para a sua.
+- `docs/contrato.md` agora diz que a lista de dias traz no máximo os últimos 45 (ou 14) e como o app percebe o corte
+  (`dias.length` menor que `dias_decorridos`).
+- O exemplo `exemplos/resposta-consulta.json` agora fecha as contas (gastei = categorias + sem categoria), e um teste confere isso.
+
+### Adicionado (script 0.8.0, tela Gastos, tarefa 5)
+- Documentação da consulta em `docs/contrato.md` (pedido, resposta, erros) e **decisão D14: a chave do script passa a abrir também os
+  totais**. Exemplos comuns aos dois lados: `exemplos/consulta-app.json` e `exemplos/resposta-consulta.json`.
+
+### Adicionado (script 0.8.0, tela Gastos, tarefa 4)
+- **Consulta "gastos"** no `doPost` (`formato_consulta` 1): devolve o resumo que a passada guardou na Propriedade `RESUMO_APP` (até 6 KB;
+  passando disso, saem os meses mais velhos, nunca categorias com gasto). A passada regrava só quando algo mudou ou de 6 em 6 horas.
+  A consulta só confere a chave: **não toma a trava e não muda `ULTIMO_CONTATO`**, então quem só abriu a tela não cala o alerta de
+  silêncio. Erros: `chave_invalida`, `formato_invalido`, `sem_planilha`, `sem_dados`. O pedido de envio (`formato_envio` 4) não mudou.
+- O script informa a versão 0.8.0.
+
+### Alterado (script 0.8.0, tela Gastos, tarefa 3)
+- **"Recebi no mês" do Resumo não conta mais o Rendimento dos cofrinhos** (Salário e outras entradas apenas), para bater com a tela Gastos.
+  O Painel continua somando o Rendimento em "Entradas".
+
 ### Adicionado (script 0.7.0, planilha para o celular)
 - **Aba Lançar**: formulário (valor, o que foi, categoria, meio, data) para gastos sem aviso. Marcar a caixa Lançar cria a
   linha em Movimentos (fonte Manual) já com categoria, limpa o formulário e escreve o resultado ou o erro. Entra na Conta,

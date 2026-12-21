@@ -95,7 +95,10 @@ class PainelGastosTest {
     @Test fun `sem categoria mostra o valor e a dica da planilha`() {
         val p = ConstrutorPainel.montar(gastos(), geradoEm)
         val texto = assertNotNull(p.semCategoria)
-        assertTrue("R$ 65,00" in texto && "2 lançamento(s)" in texto && "planilha" in texto, texto)
+        assertTrue("neste mês: R$ 65,00" in texto && "Ao todo, 2 lançamento(s)" in texto && "planilha" in texto, texto)
+        // Só a contagem global (o mês atual não tem valor sem categoria): não inventa valor.
+        val soContagem = ConstrutorPainel.montar(gastos().copy(meses = gastos().meses.map { it.copy(semCategoria = 0) }), geradoEm).semCategoria
+        assertTrue("R$" !in soContagem!! && "Ao todo, 2 lançamento(s)" in soContagem, soContagem)
         val limpo = gastos().copy(aClassificar = 0, meses = gastos().meses.map { it.copy(semCategoria = 0) })
         assertNull(ConstrutorPainel.montar(limpo, geradoEm).semCategoria)
     }

@@ -110,10 +110,13 @@ object ConstrutorPainel {
         val dias = g.dias.map { LinhaDia(TextosGastos.diaDoMes(it.dia).toString(), it.valor, proporcao(it.valor, maiorDia)) }
         val cortados = if (g.dias.size < g.diasDecorridos) "Mostrando só os últimos ${g.dias.size} dias do mês." else null
 
-        val semCategoria = atual?.semCategoria?.takeIf { it != 0L }?.let { valor ->
-            "Sem categoria: " + TextosGastos.reais(valor) + (if (g.aClassificar > 0) " em ${g.aClassificar} lançamento(s)" else "") +
-                ". Escolha a categoria na planilha."
-        } ?: if (g.aClassificar > 0) "${g.aClassificar} lançamento(s) sem categoria. Escolha a categoria na planilha." else null
+        // O valor é do mês atual; a contagem do script é de todos os meses. Por isso não ficam na mesma frase.
+        val valorSem = atual?.semCategoria?.takeIf { it != 0L }
+        val semCategoria = if (valorSem == null && g.aClassificar == 0) null else listOfNotNull(
+            valorSem?.let { "Sem categoria neste mês: " + TextosGastos.reais(it) + "." },
+            if (g.aClassificar > 0) "Ao todo, ${g.aClassificar} lançamento(s) esperam categoria (de todos os meses)." else null,
+            "Escolha a categoria na planilha.",
+        ).joinToString(" ")
 
         return PainelGastos(
             cabecalho = if (atual == null) "Sem meses ainda" else TextosGastos.mes(atual.mes) + ", do dia " + TextosGastos.diaDoMes(atual.inicio),

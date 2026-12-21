@@ -4,6 +4,8 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+## [0.6.0] - 2026-12-19
+
 ### Alterado (script 0.8.0, tela Gastos, tarefa 1)
 - **O mês financeiro começa no dia em que o Salário cai** (ADR 0001), e não mais num dia fixo. Quem recebe no 5º dia útil não precisa
   acertar o dia todo mês. O "Dia do salário" de Ajustes só vale antes do primeiro Salário. Um segundo Salário a menos de 20 dias do
@@ -18,6 +20,10 @@ Segue o formato Keep a Changelog e versões SemVer.
 - **`montarMeses`** (ainda sem uso na planilha): o resumo em centavos que a tela Gastos vai ler. Mês atual e até 5 anteriores (só com
   linhas), recebi (Salário + outras entradas), gastei, sobrou, sem categoria, gasto por categoria, gasto de cada dia do mês atual e o
   gasto do mês anterior "até o mesmo dia". Usa a mesma regra do Resumo (`efeitoDaLinha`).
+
+### Adicionado (app 0.6.0, tela Gastos, tarefa 6)
+- **`ContratoConsulta`** no `core` (ainda sem tela): monta o pedido da consulta e lê a resposta (centavos como `Long`). Resposta com erro,
+  página de login do Google, JSON quebrado, campo fora do formato ou `formato` desconhecido não derruba nada; nome de categoria é só texto.
 
 ### Corrigido (script 0.8.0, tela Gastos, revisão do PR 1)
 - **Dias antes do primeiro Salário** não ganham mais o rótulo do primeiro ciclo: com o primeiro Salário em 07/03 e o dia de Ajustes
@@ -63,6 +69,24 @@ Segue o formato Keep a Changelog e versões SemVer.
   `atualizarPlanilha` avisa e a deixa quieta); o script informa a versão 0.7.0.
 - `atualizarPlanilha` (rodar uma vez no editor) acrescenta as três abas a uma planilha antiga; planilha nova já vem com elas.
   Sem as abas, a passada não muda nada.
+
+### Adicionado (app 0.6.0, tela Gastos, tarefas 7 a 9)
+- **Tela Gastos** (botão "Ver gastos" na tela principal, só com o envio configurado): só leitura. Mostra o mês atual ("Janeiro, do dia 7"),
+  quanto você recebeu, gastou e quanto sobrou, a comparação com o mês anterior (no mês todo e até o mesmo dia), o gasto por categoria
+  (com o mês passado ao lado e barras), o gasto de cada dia, a lista dos últimos 6 meses e os lançamentos sem categoria, com a dica de
+  escolher a categoria na planilha.
+- Ela abre na hora com a **última cópia guardada no aparelho** (arquivo privado, fora do backup) e pergunta ao script em segundo plano.
+  Sem internet, a cópia continua na tela com um aviso. Números com mais de 24 horas e "Salário do mês ainda sem classificar" aparecem
+  em destaque. Erros viram frases simples ("o script publicado é antigo", "o script recusou a chave"...).
+- **`BuscaGastos`** e **`GuardaGastos`** no `core`: a busca atravessa o redirecionamento do Google como o envio (a única saída de rede
+  continua sendo o endereço do script) e a cópia é gravada de forma atômica.
+- O texto que vem do script (nome de categoria) é só exibido: nunca vira link nem formatação.
+- A cópia dos gastos é gravada com uma trava só para o app todo: se a tela for recriada (por exemplo, ao girar o celular) com uma busca em
+  andamento, duas gravações não usam mais o mesmo arquivo temporário ao mesmo tempo.
+- A tela separa o valor sem categoria do mês atual da contagem de lançamentos de todos os meses (antes estavam na mesma frase).
+- A comparação com o "mês passado" só aparece quando o mês anterior da lista é mesmo o mês imediatamente anterior. Se um mês ficou sem
+  lançamentos (o script o deixa de fora), a tela não compara com um mês mais velho como se fosse o passado.
+- Nada disso muda a fila, o envio nem o diagnóstico, e a resposta da consulta nunca vai para log, diagnóstico nem e-mail.
 
 ## [0.5.1] - 2026-12-18
 

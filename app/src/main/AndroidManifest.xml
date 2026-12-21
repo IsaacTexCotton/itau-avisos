@@ -43,6 +43,10 @@
             android:name=".TelaDiagnostico"
             android:exported="false"
             android:label="@string/nome_diagnostico" />
+        <activity
+            android:name=".TelaGastos"
+            android:exported="false"
+            android:label="@string/nome_gastos" />
 
         <service
             android:name=".OuvinteItau"

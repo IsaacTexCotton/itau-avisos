@@ -64,6 +64,7 @@ class TelaAvisos : Activity() {
         }
         botao("Atualizar") { desenhar() }
         botao("Ver o diagnóstico") { startActivity(Intent(this, TelaDiagnostico::class.java)) }
+        if (Configuracao.configurado(this)) botao("Ver gastos") { startActivity(Intent(this, TelaGastos::class.java)) }
 
         desenharProtecao(registro)
         desenharEnvio(registro)

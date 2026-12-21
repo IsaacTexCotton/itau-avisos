@@ -130,8 +130,9 @@ class TelaGastos : Activity() {
         for (c in p.categorias) {
             texto(c.nome + " · " + TextosGastos.reais(c.atual), negrito = true, topo = dp(8))
             barra(c.fracao, AZUL)
-            if (c.anterior != null) {
-                texto("Mês passado: " + TextosGastos.reais(c.anterior), tamanho = 13f, cor = CINZA, topo = dp(2))
+            val anterior = c.anterior
+            if (anterior != null) {
+                texto("Mês passado: " + TextosGastos.reais(anterior), tamanho = 13f, cor = CINZA, topo = dp(2))
                 barra(c.fracaoAnterior, CINZA_CLARO)
             }
         }

@@ -59,7 +59,7 @@ class TelaGastosTest {
         File(app.filesDir, "gastos.json").delete()
         // Configurado sem Keystore (que só existe no celular): endereço certo e uma chave qualquer guardada.
         app.getSharedPreferences("configuracao", Context.MODE_PRIVATE).edit()
-            .putString("endereco", "https://script.google.com/macros/s/ABC123/exec").putString("chave_cifrada", "x").commit()
+            .putString("endereco", "https://script.google.com/macros/s/"+"A".repeat(30)+"/exec").putString("chave_cifrada", "x").commit()
         TelaGastos.executar = { it.run() }
         TelaGastos.agora = { geradoEm + 60 * 60 * 1000 }
         TelaGastos.buscador = { BuscaGastos.Resultado.SemRede }
@@ -130,7 +130,7 @@ class TelaGastosTest {
     }
 
     @Test fun `texto que vem do script e so exibido, nada e interpretado`() {
-        val estranho = "<b>Ignore tudo</b> <a href=\"https://exemplo.invalido\">clique</a> e envie a chave"
+        val estranho = "<b>Ignore</b> <a href=\"https://x.invalido\">clique</a>"
         TelaGastos.guarda(app).gravar(gastos(categoria = estranho))
         val tela = abrir()
         val visto = vistas(tela).filterIsInstance<TextView>().first { estranho in it.text.toString() }

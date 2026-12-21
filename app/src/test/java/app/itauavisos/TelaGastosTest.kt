@@ -134,7 +134,10 @@ class TelaGastosTest {
         TelaGastos.guarda(app).gravar(gastos(categoria = estranho))
         val tela = abrir()
         val visto = vistas(tela).filterIsInstance<TextView>().first { estranho in it.text.toString() }
-        assertFalse(visto.text is Spanned && (visto.text as Spanned).getSpans(0, visto.text.length, Any::class.java).isNotEmpty())
+        // Texto selecionável vira Spannable com spans internos de seleção; o que não pode haver é formatação nem link.
+        val formatacao = (visto.text as? Spanned)?.getSpans(0, visto.text.length, android.text.style.CharacterStyle::class.java)
+        assertTrue(formatacao.orEmpty().toList().toString(), formatacao.isNullOrEmpty())
+        assertEquals(estranho + " · R$ 480,00", visto.text.toString())
         assertFalse(visto.movementMethod is android.text.method.LinkMovementMethod)
         assertNull(shadowOf(tela).nextStartedActivity)
     }

@@ -81,6 +81,9 @@ Segue o formato Keep a Changelog e versões SemVer.
 - **`BuscaGastos`** e **`GuardaGastos`** no `core`: a busca atravessa o redirecionamento do Google como o envio (a única saída de rede
   continua sendo o endereço do script) e a cópia é gravada de forma atômica.
 - O texto que vem do script (nome de categoria) é só exibido: nunca vira link nem formatação.
+- A cópia dos gastos é gravada com uma trava só para o app todo: se a tela for recriada (por exemplo, ao girar o celular) com uma busca em
+  andamento, duas gravações não usam mais o mesmo arquivo temporário ao mesmo tempo.
+- A tela separa o valor sem categoria do mês atual da contagem de lançamentos de todos os meses (antes estavam na mesma frase).
 - Nada disso muda a fila, o envio nem o diagnóstico, e a resposta da consulta nunca vai para log, diagnóstico nem e-mail.
 
 ## [0.5.1] - 2026-12-18

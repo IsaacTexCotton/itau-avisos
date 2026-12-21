@@ -12,7 +12,13 @@ import java.nio.file.StandardCopyOption
  * Arquivo ausente, cortado ou fora do formato é ignorado: o app segue sem cópia e a próxima busca conserta.
  */
 class GuardaGastos(private val arquivo: File) {
-    private val trava = Any()
+    private companion object {
+        /**
+         * Uma trava só para todos os objetos: a tela cria um [GuardaGastos] novo a cada uso (e pode ser recriada, por exemplo ao girar
+         * o celular, com uma busca ainda em andamento). Com uma trava por objeto, duas gravações usariam o mesmo arquivo temporário ao mesmo tempo.
+         */
+        val trava = Any()
+    }
 
     fun ler(): Gastos? = synchronized(trava) {
         val texto = try {

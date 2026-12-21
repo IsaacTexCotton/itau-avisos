@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class GuardaGastosTest {
     private val pasta: File = Files.createTempDirectory("gastos").toFile()
@@ -62,5 +63,22 @@ class GuardaGastosTest {
         GuardaGastos(arquivo).gravar(gastos())
         val t = arquivo.readText()
         listOf("chave", "descricao", "texto", "titulo", "quem").forEach { assertFalse(t.contains("\"$it\""), it) }
+    }
+
+    @Test fun `varios objetos gravando o mesmo arquivo ao mesmo tempo nao se atrapalham`() {
+        val a = gastos()
+        val b = gastos().copy(aClassificar = 7)
+        val resultados = java.util.concurrent.ConcurrentLinkedQueue<Boolean>()
+        val fila = java.util.concurrent.Executors.newFixedThreadPool(8)
+        repeat(200) { i ->
+            fila.execute { resultados.add(GuardaGastos(arquivo).gravar(if (i % 2 == 0) a else b)) }
+        }
+        fila.shutdown()
+        assertTrue(fila.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(200, resultados.size)
+        assertTrue(resultados.all { it }, "nenhuma gravação pode falhar")
+        val lido = GuardaGastos(arquivo).ler()
+        assertTrue(lido == a || lido == b, "o arquivo fica com uma cópia inteira, de um dos dois")
+        assertFalse(File(pasta, "gastos.json.tmp").exists())
     }
 }

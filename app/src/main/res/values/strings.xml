@@ -7,6 +7,7 @@
     <string name="nome_gastos">Gastos</string>
     <string name="nome_cards">Organizar gastos</string>
     <string name="nome_lista">Lista de gastos</string>
+    <string name="nome_extrato">Colocar o extrato</string>
     <string name="widget_nome">Avisos Itaú</string>
     <string name="widget_descricao">Mostra se a leitura dos avisos está funcionando e os 3 últimos movimentos.</string>
     <string name="widget_carregando">Avisos Itaú: carregando…</string>

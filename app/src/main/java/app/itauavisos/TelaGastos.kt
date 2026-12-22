@@ -294,7 +294,7 @@ class TelaGastos : Activity() {
 internal fun explicarBusca(r: BuscaGastos.Resultado): String = when (r) {
     is BuscaGastos.Resultado.Novo -> ""
     BuscaGastos.Resultado.SemRede -> "Sem internet agora. Mostrando a última cópia; toque em Atualizar quando a internet voltar."
-    BuscaGastos.Resultado.ScriptAntigo -> "O script publicado é antigo e não conhece esta tela. Publique o script 0.10.0 (passo a passo em docs/planilha.md) e toque em Atualizar."
+    BuscaGastos.Resultado.ScriptAntigo -> "O script publicado é antigo e não conhece esta tela. Publique o script 0.11.0 (passo a passo em docs/planilha.md) e toque em Atualizar."
     BuscaGastos.Resultado.AppAntigo -> "O script é mais novo que este app. Atualize o app."
     BuscaGastos.Resultado.Ilegivel -> "O endereço respondeu algo que não é o script. Confira se a implantação está com acesso \"Qualquer pessoa\"."
     is BuscaGastos.Resultado.ErroDoScript -> when (r.codigo) {

@@ -305,7 +305,7 @@ class CategoriasNoAppTest {
 
     @Test fun `script antigo aparece em destaque na lista`() {
         Livro.guarda(app).mudar { it.anotarErro("formato_invalido") }
-        assertTrue(textos(lista()).any { "Publique o script 0.10.0" in it })
+        assertTrue(textos(lista()).any { "Publique o script 0.11.0" in it })
         assertNull(explicarErroEscolhas("rede"))
     }
 

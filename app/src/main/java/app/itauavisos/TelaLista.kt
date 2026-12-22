@@ -3,6 +3,7 @@ package app.itauavisos
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DatePickerDialog
+import android.content.Intent
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.method.DigitsKeyListener
@@ -30,7 +31,7 @@ import java.security.SecureRandom
 import java.time.LocalDate
 
 /**
- * Lista de gastos: os últimos 60 dias, por dia, com a categoria de cada um. Aqui se confere o que o app pôs sozinho e se corrige
+ * Lista de gastos: os últimos 60 dias (e o que entrou por um extrato), por dia, com a categoria de cada um. Aqui se confere o que o app pôs sozinho e se corrige
  * qualquer um: só aquele, aquele e os próximos do mesmo lugar, ou "perguntar sempre" para o lugar que vende de tudo.
  */
 class TelaLista : Activity() {
@@ -71,6 +72,7 @@ class TelaLista : Activity() {
         botao(if (lugares.isEmpty()) "Lugares que o app lembra: nenhum ainda" else "Lugares que o app lembra (${lugares.size})") { mostrarLugares() }
             .isEnabled = lugares.isNotEmpty()
         botao("O salário caiu e o Itaú não avisou") { pedirSalario() }
+        botao("Colocar o extrato (PDF)") { startActivity(Intent(this, TelaExtrato::class.java)) }
 
         val todos = livro.todos
         if (todos.isEmpty()) texto("Ainda não há gastos aqui. Eles aparecem quando o Itaú avisar.", 15f, topo = dp(16))
@@ -299,7 +301,7 @@ class TelaLista : Activity() {
 /** O que dizer quando o script não aceitou as escolhas. Null quando não há nada para o Isaac fazer: elas vão sozinhas. */
 internal fun explicarErroEscolhas(codigo: String): String? = when (codigo) {
     // O script antigo não conhece o pedido das escolhas.
-    "formato_invalido" -> "Suas escolhas estão guardadas no celular, mas o script publicado ainda não sabe recebê-las. Publique o script 0.10.0 e elas vão sozinhas."
+    "formato_invalido" -> "Suas escolhas estão guardadas no celular, mas o script publicado ainda não sabe recebê-las. Publique o script 0.11.0 e elas vão sozinhas."
     "chave_invalida", "chave_ilegivel" -> "Suas escolhas estão guardadas no celular, mas o script recusou a chave. Na tela principal, cole a chave de novo e toque em Salvar."
     "sem_planilha" -> "Suas escolhas estão guardadas no celular, mas o script não está ligado a uma planilha."
     else -> null

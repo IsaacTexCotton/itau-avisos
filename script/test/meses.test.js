@@ -144,9 +144,9 @@ test('por_categoria: valores na ordem dos meses, maiores do mês atual primeiro,
   ]);
   const r = montar(lista);
   assert.deepStrictEqual(puro(r.por_categoria), [
-    { categoria: 'Mercado', valores: [45000, 3000] },
-    { categoria: 'Lazer', valores: [9900, 0] },
-    { categoria: 'Transporte', valores: [0, 9000] }
+    { categoria: 'Mercado', valores: [45000, 3000], ate_hoje: 45000, ate_o_mesmo_ponto: 0 },
+    { categoria: 'Lazer', valores: [9900, 0], ate_hoje: 9900, ate_o_mesmo_ponto: 0 },
+    { categoria: 'Transporte', valores: [0, 9000], ate_hoje: 0, ate_o_mesmo_ponto: 0 }
   ]);
   assert.deepStrictEqual(r.meses.map((m) => m.mes), ['2027-01', '2026-12']);
 });
@@ -195,4 +195,71 @@ test('lançamento só com o dia (meio-dia) de hoje conta nos dias mesmo de manh�
   // O que é de amanhã continua fora dos dias.
   const amanha = P.montarMeses(comMes(lista.concat([mov('2027-01-11', -500, { categoria: 'Mercado' })])), aj(), ms('2027-01-10T09:00:00-03:00'));
   assert.strictEqual(amanha.dias.reduce((t, d) => t + d.v, 0), 2000);
+});
+
+// ---------- o ritmo do mês (script 0.9.0): comparar até o mesmo dia ----------
+
+test('dias_do_mes_anterior: do início dele à véspera do atual, e soma o gastei dele', () => {
+  const lista = base().concat([
+    mov('2026-12-05', -1000, { categoria: 'Mercado' }), mov('2026-12-06', 300, { categoria: 'Mercado', tipo: M.TIPO.SAIDA }), // estorno
+    mov('2027-01-06', -4000, { categoria: 'Lazer' })
+  ]);
+  const r = montar(lista);
+  assert.strictEqual(r.dias_do_mes_anterior.length, 33, '05/12 a 06/01');
+  assert.deepStrictEqual(puro(r.dias_do_mes_anterior.slice(0, 3)), [1000, -300, 0]);
+  assert.strictEqual(r.dias_do_mes_anterior[32], 4000);
+  assert.strictEqual(r.dias_do_mes_anterior.reduce((t, v) => t + v, 0), r.meses[1].gastei);
+  assert.strictEqual(r.dias_do_mes_anterior.slice(0, r.dias_decorridos).reduce((t, v) => t + v, 0), r.meses[1].gastei_ate_o_mesmo_ponto);
+});
+
+test('sem mês anterior, com um mês vazio no meio ou longo demais, não há dias para comparar', () => {
+  const um = montar([salario('2027-01-07'), mov('2027-01-08', -100, { categoria: 'Mercado' })]);
+  assert.deepStrictEqual(puro(um.dias_do_mes_anterior), []);
+  assert.ok(!('ate_o_mesmo_ponto' in um.por_categoria[0]));
+  // Só novembro e janeiro têm linhas: dezembro não existe, então novembro não é o "mês passado".
+  const lista = [mov('2026-11-10', -500, { categoria: 'Mercado' }), mov('2027-01-08', -100, { categoria: 'Mercado' })];
+  const buraco = montar(lista);
+  assert.deepStrictEqual(buraco.meses.map((m) => m.mes), ['2027-01', '2026-11']);
+  assert.deepStrictEqual(puro(buraco.dias_do_mes_anterior), []);
+  assert.ok(!('ate_o_mesmo_ponto' in buraco.por_categoria[0]));
+  // Salário em 01/12 e o seguinte em 20/01: mais de 45 dias.
+  const longo = montar([salario('2026-12-01'), mov('2026-12-02', -500, { categoria: 'Mercado' }), salario('2027-01-20')], ms('2027-01-22T15:00:00-03:00'));
+  assert.deepStrictEqual(puro(longo.dias_do_mes_anterior), []);
+  assert.strictEqual(longo.por_categoria[0].ate_o_mesmo_ponto, 500, 'a comparação por categoria continua');
+});
+
+test('parcela que vence depois de hoje fica fora do até hoje, mas continua no gastei', () => {
+  const lista = base().concat([
+    mov('2026-12-20', -10000, { categoria: 'Lazer', parcela: '1/2', meio: 'Cartão Roxo' }),
+    mov('2027-01-20', -10000, { categoria: 'Lazer', parcela: '2/2', meio: 'Cartão Roxo' }),
+    mov('2026-12-07', -2500, { categoria: 'Lazer' })
+  ]);
+  const r = montar(lista), lazer = r.por_categoria.find((c) => c.categoria === 'Lazer');
+  assert.deepStrictEqual(puro(lazer.valores), [10000, 12500]);
+  assert.strictEqual(lazer.ate_hoje, 0, 'Lazer 20 menos o estorno de 20');
+  assert.strictEqual(lazer.ate_o_mesmo_ponto, 2500);
+  assert.strictEqual(r.meses[0].gastei - r.dias.reduce((t, d) => t + d.v, 0), 10000, 'o que ainda vence');
+});
+
+test('até hoje: categorias + sem categoria = soma dos dias; no mês anterior também', () => {
+  const lista = base().concat([mov('2026-12-06', -900, { categoria: 'Casa' }), mov('2026-12-07', -100), mov('2027-01-25', -700, { categoria: 'Casa' })]);
+  const r = montar(lista);
+  const soma = (k) => r.por_categoria.reduce((t, c) => t + c[k], 0);
+  assert.strictEqual(soma('ate_hoje') + r.meses[0].sem_categoria, r.dias.reduce((t, d) => t + d.v, 0));
+  assert.strictEqual(soma('ate_o_mesmo_ponto') + r.meses[1].sem_categoria, r.meses[1].gastei_ate_o_mesmo_ponto);
+});
+
+test('resumo grande demais: sem o mês anterior some a comparação; juntando categorias, os totais até hoje não se perdem', () => {
+  const cats = []; for (let i = 0; i < 70; i++) cats.push('Categoria com um nome bem comprido número ' + i);
+  const lista = [salario('2026-12-05'), salario('2027-01-07')];
+  cats.forEach((c, i) => { lista.push(mov('2026-12-06', -(200000 + i), { categoria: c })); lista.push(mov('2027-01-08', -(100000 + i), { categoria: c })); });
+  const r = P.montarMeses(comMes(lista), aj({ categoriasSaida: cats }), AGORA);
+  const total = r.por_categoria.reduce((t, c) => t + c.ate_hoje, 0);
+  const curto = JSON.parse(P.textoDoResumoApp(r));
+  assert.strictEqual(curto.meses.length, 1);
+  assert.deepStrictEqual(curto.dias_do_mes_anterior, []);
+  assert.ok(curto.por_categoria.every((c) => !('ate_o_mesmo_ponto' in c)));
+  assert.strictEqual(curto.por_categoria.reduce((t, c) => t + c.ate_hoje, 0), total);
+  assert.strictEqual(r.por_categoria.length, 70, 'o objeto recebido não muda');
+  assert.ok('ate_o_mesmo_ponto' in r.por_categoria[0]);
 });

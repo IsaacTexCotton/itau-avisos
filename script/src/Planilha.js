@@ -956,9 +956,34 @@ function montarMeses(movs, aj, agora) {
   }).filter(function (c) {
     return c.valores.some(function (v) { return v !== 0; });
   });
+  // Até o mesmo dia, para comparar de forma justa: o valor do mês inclui parcela que ainda vai vencer (o app soma os dias).
+  var temAnterior = lista.length > 1 && lista[1] === mesAnterior(mesAtual);
+  var ateODia = function (mes, inicio) {
+    var r = {};
+    movs.forEach(function (x) {
+      if (x.mes !== mes || !x.dataMs || diasEntre(textoDia(partesBrasil(x.dataMs)), inicio) >= decorridos) return;
+      var e = efeitoDaLinha(x, aj);
+      if (e && e.k === 'saida') r[e.cat] = (r[e.cat] || 0) + e.v;
+    });
+    return r;
+  };
+  var ateHoje = ateODia(mesAtual, inicioAtual), ateLa = temAnterior ? ateODia(lista[1], meses[1].inicio) : null;
+  porCategoria.forEach(function (c) {
+    c.ate_hoje = ateHoje[c.categoria] || 0;
+    if (ateLa) c.ate_o_mesmo_ponto = ateLa[c.categoria] || 0;
+  });
   var soma = function (c) { return c.valores.reduce(function (t, v) { return t + v; }, 0); };
   porCategoria.sort(function (a, b) {
     return b.valores[0] - a.valores[0] || soma(b) - soma(a) || (a.categoria < b.categoria ? -1 : a.categoria > b.categoria ? 1 : 0);
+  });
+  // O gasto de cada dia do mês anterior, do início dele à véspera do atual (a linha cinza da tela). Longo demais: não vai.
+  var diasAntes = temAnterior ? diasDe(meses[1].inicio, inicioAtual).slice(0, -1) : [];
+  if (diasAntes.length > DIAS_NA_TELA) diasAntes = [];
+  var porDiaAntes = {};
+  if (diasAntes.length) movs.forEach(function (x) {
+    if (x.mes !== lista[1] || !x.dataMs) return;
+    var d = textoDia(partesBrasil(x.dataMs));
+    porDiaAntes[d] = (porDiaAntes[d] || 0) + gastoDaLinha(x, aj);
   });
   var porDia = {};
   movs.forEach(function (x) {
@@ -972,6 +997,7 @@ function montarMeses(movs, aj, agora) {
     meses: meses, por_categoria: porCategoria,
     // Um mês aberto há muito tempo (Salário sem classificar) não enche o resumo: só os últimos dias.
     dias: diasDe(inicioAtual, hoje).slice(-DIAS_NA_TELA).map(function (d) { return { d: d, v: porDia[d] || 0 }; }),
+    dias_do_mes_anterior: diasAntes.map(function (d) { return porDiaAntes[d] || 0; }),
     a_classificar: movs.filter(precisaClassificar).length, sem_salario_ha_dias: diasSemSalario(movs, agora)
   };
 }
@@ -984,12 +1010,17 @@ function montarMeses(movs, aj, agora) {
 function textoDoResumoApp(original) {
   var app = Object.assign({}, original, {
     meses: original.meses.slice(),
-    por_categoria: original.por_categoria.map(function (c) { return { categoria: c.categoria, valores: c.valores.slice() }; })
+    por_categoria: original.por_categoria.map(function (c) { return Object.assign({}, c, { valores: c.valores.slice() }); })
   });
   var cabe = function () { return bytesDe(app) <= BYTES_MAX_RESUMO_APP; };
   while (!cabe() && app.meses.length > 1) {
     app.meses.pop();
     app.por_categoria.forEach(function (c) { c.valores.pop(); });
+    if (app.meses.length === 1) {
+      // Sem o mês anterior na resposta, não há com o que comparar.
+      app.dias_do_mes_anterior = [];
+      app.por_categoria.forEach(function (c) { delete c.ate_o_mesmo_ponto; });
+    }
     app.por_categoria = app.por_categoria.filter(function (c) { return c.valores.some(function (v) { return v !== 0; }); });
   }
   if (!cabe() && app.dias.length > 14) app.dias = app.dias.slice(-14);
@@ -1001,10 +1032,11 @@ function textoDoResumoApp(original) {
     // Se você mesmo tem uma categoria com esse nome, a soma vai para a linha dela (nunca duas linhas com o mesmo nome).
     var existente = ordem.filter(function (c) { return c.categoria === 'Outras categorias'; })[0];
     if (existente) ordem.splice(ordem.indexOf(existente), 1);
-    var outras = existente || { categoria: 'Outras categorias', valores: app.meses.map(function () { return 0; }) };
+    var outras = existente || { categoria: 'Outras categorias', valores: app.meses.map(function () { return 0; }), ate_hoje: 0 };
     while (ordem.length > 0 && !cabe()) {
       var menor = ordem.pop();
       menor.valores.forEach(function (v, i) { outras.valores[i] += v; });
+      ['ate_hoje', 'ate_o_mesmo_ponto'].forEach(function (k) { if (k in menor) outras[k] = (outras[k] || 0) + menor[k]; });
       app.por_categoria = ordem.concat([outras]);
     }
   }

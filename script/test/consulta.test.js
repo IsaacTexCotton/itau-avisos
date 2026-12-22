@@ -114,6 +114,9 @@ test('exemplos/resposta-consulta.json fecha as contas, como o script faz', () =>
   });
   assert.strictEqual(g.dias.reduce((t, d) => t + d.v, 0), g.meses[0].gastei, 'os dias somam o gasto do mês atual (nenhum gasto marcado para depois de hoje)');
   assert.ok(g.meses[1].gastei_ate_o_mesmo_ponto <= g.meses[1].gastei);
+  assert.strictEqual(g.dias_do_mes_anterior.reduce((t, v) => t + v, 0), g.meses[1].gastei, 'os dias do mês anterior somam o gastei dele');
+  assert.strictEqual(g.por_categoria.reduce((t, c) => t + c.ate_hoje, 0) + g.meses[0].sem_categoria, g.dias.reduce((t, d) => t + d.v, 0));
+  assert.strictEqual(g.por_categoria.reduce((t, c) => t + c.ate_o_mesmo_ponto, 0) + g.meses[1].sem_categoria, g.meses[1].gastei_ate_o_mesmo_ponto);
 });
 
 test('trocar a planilha ligada apaga o resumo da anterior: a consulta responde sem_dados até a primeira passada da nova', () => {

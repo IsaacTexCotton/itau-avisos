@@ -138,7 +138,7 @@ na fila e o envio é tentado de novo mais tarde.
 | `ocupado` | outro envio está em andamento há mais de 30 segundos | tenta de novo mais tarde |
 | `falha_gmail` | o Gmail recusou a criação, ou outra falha interrompeu o lote; `resultados` traz o que já foi criado | marca os criados e tenta o resto depois |
 
-## Consulta dos gastos (formato_consulta 1, script 0.8.0)
+## Consulta dos gastos (formato_consulta 1, script 0.8.0; campos a mais no 0.9.0)
 
 A tela "Gastos" do app pergunta ao script pelos totais do mês. É um pedido à parte, no mesmo endereço, e **não é um envio**: não
 traz avisos, não cria e-mail e não muda nada.
@@ -163,6 +163,11 @@ do início até hoje), `a_classificar` e `sem_salario_ha_dias` (número só quan
 `dias` traz, no máximo, os **últimos 45 dias** do mês atual (e só os últimos 14 se o resumo precisar encolher, ver abaixo): num mês aberto
 há muito tempo (Salário sem classificar) ele não vai do início do mês. Para saber se veio completo, compare `dias.length` com
 `dias_decorridos`; se for menor, a lista está cortada e o app deve dizer que mostra só os últimos dias.
+Desde o script 0.9.0, para a comparação "até o mesmo dia" (o app 0.6.0 e o 0.7.0 ignoram esses campos, e o app 0.8.0 funciona sem eles):
+`dias_do_mes_anterior` é a lista de centavos de cada dia do mês **imediatamente anterior**, do início dele à véspera do atual (`[]` se
+esse mês não tem linhas ou passa de 45 dias), e soma o `gastei` dele; em cada item de `por_categoria`, `ate_hoje` é o gasto do mês atual
+até hoje e `ate_o_mesmo_ponto`, só quando existe o mês anterior, o gasto dele até o mesmo número de dias.
+O `gastei` e os `valores` do mês atual incluem a parcela que ainda vai vencer neste mês; `dias` e `ate_hoje` não. A diferença é o que ainda vence.
 `recebi` é `salario` + `outras`; o `rendimento` dos cofrinhos fica à parte. Não há descrição, loja nem texto de aviso.
 Exemplo completo: `exemplos/resposta-consulta.json`.
 
@@ -173,7 +178,8 @@ Exemplo completo: `exemplos/resposta-consulta.json`.
 | `sem_planilha` | o script não tem planilha ligada | diz que falta ligar a planilha |
 | `sem_dados` | a planilha existe, mas a passada ainda não guardou o resumo (até 5 minutos depois de publicar) | diz para tentar de novo em alguns minutos |
 
-O resumo guardado tem no máximo 6 KB. Passando disso, saem primeiro os meses mais velhos (nunca o atual), depois sobram só os últimos
+O resumo guardado tem no máximo 6 KB. Passando disso, saem primeiro os meses mais velhos (nunca o atual; se sair o mês anterior, saem junto
+os dias dele e o `ate_o_mesmo_ponto`), depois sobram só os últimos
 14 dias e, por fim, as menores categorias viram uma só, **"Outras categorias"**, que soma os valores (se você já tem uma categoria com
 esse nome, a soma vai para a linha dela: nomes nunca se repetem). Nenhum valor se perde. Se nem assim couber, o script não grava o resumo
 e a consulta segue devolvendo o anterior.

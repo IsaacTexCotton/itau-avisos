@@ -131,6 +131,7 @@ Publique o script 0.10.0 (`docs/planilha.md`) antes ou depois; sem ele as escolh
 | Letra grande | Aumente a letra nos Ajustes | Nada cortado; se não couber, a tela rola e o toque continua funcionando |
 | Lugar conhecido | Compre de novo num lugar já escolhido | Entra sozinho, sem notificação, e aparece "posta pelo app" na lista |
 | Lugar novo | Compre num lugar novo | Notificação sem som com dois palpites e "Outra"; um toque resolve |
-| Tela bloqueada | Olhe a pergunta com o celular bloqueado | Sem valor e sem nome |
+| Tela bloqueada | Bloqueie o celular e receba um gasto de lugar novo | A pergunta do app não aparece na tela bloqueada; aparece ao desbloquear |
+| Leitor de tela | (opcional) Ligue o TalkBack e organize um gasto só tocando | Card e categoria são lidos como botões; não é preciso arrastar |
 | Noite | Deixe um gasto sem categoria até 20h30 | Um lembrete só, sem som, até 20h45 |
 | Chegou ao script | Espere 5 minutos e toque em Atualizar na tela Gastos | A categoria aparece em "Onde foi" |

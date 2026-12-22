@@ -27,7 +27,9 @@ gasto; então o app lembra o que já sabe e pergunta só o resto.
   juntar dois lugares diferentes. Cartão, Pix enviado e Pix recebido são memórias separadas.
 - O que ele escolheu com a mão o app nunca troca. "Este e os próximos" arruma só os que o app tinha posto.
 - Salário e Reembolso nunca são lembrados (a mesma empresa paga vale e 13º, que não abrem mês).
-- Estorno acompanha a compra e não vira card.
+- Estorno acompanha a compra e não vira card; a categoria dele também é mandada ao script.
+- Desfazer nunca apaga uma correção feita depois em outra tela.
+- Com leitor de tela, ou letra tão grande que a tela precise rolar, só o toque vale: arrastar atrapalharia a rolagem.
 - Uma escolha que ainda não chegou ao script nunca é apagada do celular.
 - O caderno começa no dia da instalação, ou no primeiro gasto que a planilha já tem.
 

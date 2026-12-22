@@ -13,8 +13,8 @@ Segue o formato Keep a Changelog e versões SemVer.
   sempre pergunta.
 - **Lista de gastos** dos últimos 60 dias, por dia. Tocar num gasto troca a categoria: só dele, dele e dos próximos do mesmo lugar, ou
   "perguntar sempre" para o lugar que vende de tudo. Também mostra os lugares lembrados, para esquecer um.
-- **Pergunta na hora do gasto, sem som**, com dois palpites e "Outra". Com a tela bloqueada não aparecem valor nem nome. Às 20h30, um
-  só lembrete, se sobrou gasto sem categoria.
+- **Pergunta na hora do gasto, sem som**, com dois palpites e "Outra". Com o celular bloqueado ela não aparece. Às 20h30, um só lembrete,
+  se sobrou gasto sem categoria (só a quantidade).
 - Dinheiro que entrou mostra Salário, Outras entradas e Reembolso (que pergunta de qual gasto desconta). "É meu" e "Ignorar" ficam numa
   fileira menor.
 - Se o salário caiu e o Itaú não avisou, dá para lançá-lo na Lista de gastos.

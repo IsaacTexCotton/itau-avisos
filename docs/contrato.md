@@ -211,7 +211,7 @@ O app manda a categoria que o Isaac escolheu para cada aviso. É um pedido à pa
 ```json
 { "formato_escolhas": 1, "chave": "<chave do script>",
   "categorias": ["Mercado", "..."],
-  "escolhas": [ { "id": "<id do aviso>", "categoria": "Mercado", "reembolso_de": "", "sinal": "saida" } ] }
+  "escolhas": [ { "id": "<id do aviso>", "categoria": "Mercado", "reembolso_de": "", "sinal": "saida", "vez": 1798000000000 } ] }
 ```
 
 Exemplo comum aos dois lados: `exemplos/escolhas-app.json`.
@@ -219,7 +219,9 @@ Exemplo comum aos dois lados: `exemplos/escolhas-app.json`.
 - `categorias`: as de saída que o app conhece. O script acrescenta em Ajustes as que faltarem; nunca apaga nem renomeia.
 - `id`: o mesmo do aviso (64 caracteres hexadecimais). `categoria` vazia devolve o movimento para "sem categoria".
 - `reembolso_de`: só com `categoria` igual a `Reembolso`; é a categoria de saída que ele desconta.
-- `sinal`: `saida`, `entrada` ou `nenhum`, como o app leu. O script usa quando ele mesmo não soube ler.
+- `sinal`: `saida` ou `entrada`, como o app leu no aviso ou como o Isaac disse; o script segue. `nenhum`: a categoria decide.
+- `vez`: inteiro que cresce a cada escolha no celular. Se dois pedidos chegam trocados, fica a escolha de `vez` maior.
+- O estorno de uma compra vai com a sua própria escolha, igual à da compra: os dois lados nem sempre ligam um ao outro.
 - `lancar` (opcional): `{ "centavos", "hora", "descricao" }`, para o salário que o Itaú não avisou. O `id` é sorteado pelo app.
 - No máximo 50 escolhas por pedido. **Loja, pessoa e texto do aviso nunca vão**: o script já tem o aviso.
 

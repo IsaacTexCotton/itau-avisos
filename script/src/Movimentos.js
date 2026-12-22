@@ -318,6 +318,21 @@ function mesFinanceiro(ms, diaSalario, diasDeSalario) {
   return mes;
 }
 
+/**
+ * Mês financeiro de uma linha. Igual a mesFinanceiro, menos para o que ainda vai vencer (parcela com data depois de hoje): o próximo
+ * Salário é esperado um mês depois do último, e o que vence dele em diante já é dos meses seguintes. Sem isso, o ciclo em aberto
+ * juntaria todas as parcelas futuras. Quando o dia chega e o Salário não caiu, a linha volta ao mês em aberto (ADR 0001).
+ */
+function mesDaLinha(ms, diaSalario, diasDeSalario, agora) {
+  var mes = mesFinanceiro(ms, diaSalario, diasDeSalario);
+  var dia = textoDia(partesBrasil(ms));
+  var ultimo = ciclosDeSalario(diasDeSalario).pop();
+  if (!ultimo || dia <= textoDia(partesBrasil(agora)) || dia < ultimo.inicio) return mes;
+  var i = ultimo.inicio.split('-');
+  for (var k = 1; textoDia(partesBrasil(meioDiaBrasil(Number(i[0]), Number(i[1]) + k, Number(i[2])))) <= dia; k++) mes = proximoMes(mes);
+  return mes;
+}
+
 /** Datas 'AAAA-MM-DD' das linhas de Salário que contam (OK ou Histórico; as canceladas e ignoradas não). */
 function diasDeSalario(movs) {
   return movs.filter(function (x) {
@@ -528,8 +543,8 @@ if (typeof module !== 'undefined') {
     normalizar: normalizar, primeiroValor: primeiroValor, nomeDepois: nomeDepois, limparDocumento: limparDocumento,
     partesBrasil: partesBrasil, meioDiaBrasil: meioDiaBrasil, textoDia: textoDia, movimento: movimento,
     cartaoDoApelido: cartaoDoApelido, lerAviso: lerAviso, dataDaParcela: dataDaParcela, parcelar: parcelar,
-    inicioDoMes: inicioDoMes, mesFinanceiro: mesFinanceiro, diasDeSalario: diasDeSalario, diasSemSalario: diasSemSalario, diasEntre: diasEntre,
-    iniciosDeMes: iniciosDeMes, ciclosDeSalario: ciclosDeSalario, posicaoDoCiclo: posicaoDoCiclo, DIAS_ENTRE_SALARIOS: DIAS_ENTRE_SALARIOS,
+    inicioDoMes: inicioDoMes, mesFinanceiro: mesFinanceiro, mesDaLinha: mesDaLinha, diasDeSalario: diasDeSalario, diasSemSalario: diasSemSalario, diasEntre: diasEntre,
+    iniciosDeMes: iniciosDeMes, ciclosDeSalario: ciclosDeSalario, posicaoDoCiclo: posicaoDoCiclo, mesAnterior: mesAnterior, DIAS_ENTRE_SALARIOS: DIAS_ENTRE_SALARIOS,
     contaNoSaldo: contaNoSaldo, saldosPorMeio: saldosPorMeio, fecharConferencia: fecharConferencia,
     encaixarAtrasado: encaixarAtrasado, precisaClassificar: precisaClassificar, classificar: classificar,
     acharCompraDoEstorno: acharCompraDoEstorno, totalDaCompra: totalDaCompra, dataEfetiva: dataEfetiva, dataCurta: dataCurta, DIAS_ESTORNO: DIAS_ESTORNO

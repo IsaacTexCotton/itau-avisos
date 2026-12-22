@@ -4,6 +4,36 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+## [0.8.0] - 2026-12-22
+
+### Alterado (app 0.8.0, tela Gastos nova)
+- A tela abre com **quanto gastei até hoje** e a diferença para o mês passado até o mesmo dia, em palavras, e uma linha que soma os
+  gastos do mês com o mês passado em cinza.
+- **Onde foi**: a categoria que mais subiu, barras com um traço no valor do mês passado até o mesmo dia, e "Sem categoria" em cinza.
+- **Em que dias**: um calendário com o valor de cada dia e o total da semana, no lugar da lista de barras, e os últimos 7 dias
+  contra os 7 anteriores.
+- **Meses**: barra do que gastei com um traço no que recebi, e "sobrou" ou "faltou".
+- "Sobrou" virou "Sobra até agora", sem destaque, e só aparece quando há entrada no mês. Saiu a frase que comparava o mês pela metade
+  com o mês passado inteiro.
+- Com o script 0.8.0 a tela funciona, mas mostra barras no lugar da linha e as categorias sem o traço.
+
+### Corrigido (app 0.8.0)
+- Uma parcela que ainda vai vencer neste mês não conta mais na comparação "até o mesmo dia". Antes a tela podia dizer "a mais" sem
+  você ter gasto nada a mais. Ela aparece à parte, em "Ainda vence neste mês".
+- Mês passado registrado só a partir do meio não entra em nenhuma comparação: a tela diz desde que dia ele foi registrado.
+- Quando este mês já tem mais dias que o passado, a tela compara com o mês passado inteiro e diz isso.
+
+### Adicionado (script 0.9.0)
+- O resumo da tela Gastos ganhou os dias do mês anterior e, por categoria, o gasto até hoje e o do mês anterior até o mesmo dia
+  (docs/contrato.md). Nenhuma descrição, loja ou texto de aviso. Publique o script para a tela mostrar tudo.
+- Também manda o nome do mês anterior, o dia do primeiro gasto registrado e o total até hoje.
+
+### Corrigido (script 0.9.0)
+- As parcelas que vencem depois do próximo Salário não contam mais no mês atual. Antes, uma compra em 12 vezes somava as 12 no mês em
+  aberto, no Resumo, no Painel e na tela Gastos.
+- Uma categoria em que compra e estorno se anulam no mês não some mais da comparação.
+- Sem Salário classificado e com o dia 29, 30 ou 31 em Ajustes, o "mês anterior" do Resumo podia ser o de dois meses antes.
+
 ## [0.7.0] - 2026-12-22
 
 ### Adicionado (app 0.7.0, widget da tela inicial)

@@ -12,7 +12,8 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
 - `app/`: app Android (minSdk 26, targetSdk 36, compileSdk 37). Lê os avisos, guarda a fila num arquivo privado e envia
   pelo WorkManager ao script. A única saída de rede é o endereço do script (só `script.google.com/.../exec`).
   Tela Gastos (`TelaGastos`, só leitura): abre com a última cópia (`GuardaGastos`, `filesDir/gastos.json`), busca o resumo no script
-  (`BuscaGastos`, consulta `gastos` com a mesma chave, `docs/contrato.md`) e mostra números, categorias e dias. As contas e os textos
+  (`BuscaGastos`, consulta `gastos` com a mesma chave, `docs/contrato.md`) e mostra o ritmo do mês, categorias, calendário e meses (desenho em
+  `docs/superpowers/specs/2026-12-22-tela-gastos-ritmo-design.md`; as vistas desenhadas ficam em `VistasGastos.kt`). As contas e os textos
   da tela ficam em `core` (`PainelGastos.kt`), para testar sem Android. A resposta da consulta nunca vai para log nem diagnóstico.
 - `script/`: script do Google. `src/Regras.js`, `src/Movimentos.js`, `src/Extrato.js` e `src/Planilha.js` são puros e rodam no Node; `src/Codigo.js` usa os serviços do Google (Gmail, Sheets, Propriedades).
 - `ferramentas/checagens.js`: trava de número de cartão e de segredos. `ferramentas/versao.js`: checagem de versão.

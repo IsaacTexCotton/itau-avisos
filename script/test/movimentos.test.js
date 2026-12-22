@@ -328,3 +328,16 @@ test('primeiro Salário depois do dia de Ajustes, no mesmo mês: os dias antes d
   // Salário antes do dia de Ajustes: o fallback já era de outro mês.
   assert.strictEqual(M.mesFinanceiro(ms('2027-03-02T12:00:00-03:00'), 5, ['2027-03-03']), '2027-02');
 });
+
+test('mês da linha: só o que ainda vai vencer olha o próximo Salário esperado', () => {
+  const agora = ms('2027-02-05T15:00:00-03:00'), sal = ['2027-01-04', '2027-01-31'];
+  const mes = (iso, quando) => M.mesDaLinha(ms(iso + 'T12:00:00-03:00'), 5, sal, quando || agora);
+  assert.strictEqual(mes('2027-01-10'), '2027-01', 'o passado não muda');
+  assert.strictEqual(mes('2027-02-27'), '2027-02', 'véspera do Salário esperado');
+  assert.strictEqual(mes('2027-02-28'), '2027-03', 'recebeu em 31/01: o próximo é esperado no fim de fevereiro');
+  assert.strictEqual(mes('2027-03-30'), '2027-03');
+  assert.strictEqual(mes('2028-01-31'), '2028-02', 'a virada do ano');
+  // O dia chegou e o Salário não caiu: a linha fica no mês em aberto, como antes.
+  assert.strictEqual(mes('2027-02-28', ms('2027-03-02T15:00:00-03:00')), '2027-02');
+  assert.strictEqual(M.mesDaLinha(ms('2027-04-10T12:00:00-03:00'), 5, [], agora), '2027-04', 'sem Salário vale o dia de Ajustes');
+});

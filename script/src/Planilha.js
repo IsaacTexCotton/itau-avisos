@@ -628,7 +628,7 @@ function passadaPura(dados, estadoAntigo, fila, agora) {
   // 6. Mês financeiro de todas as linhas (muda quando um Salário é classificado).
   var salarios = diasDeSalario(todos());
   todos().forEach(function (x) {
-    var m = x.dataMs ? mesFinanceiro(x.dataMs, aj.diaSalario, salarios) : '';
+    var m = x.dataMs ? mesDaLinha(x.dataMs, aj.diaSalario, salarios, agora) : '';
     if (x.mes !== m) { x.mes = m; marcar(x); }
   });
 
@@ -854,10 +854,7 @@ function mesesFinanceiros(movs, aj, agora) {
     var antes = mesFinanceiro(meioDiaBrasil(Number(i[0]), Number(i[1]), Number(i[2])) - DIA_MS, aj.diaSalario, salarios);
     return [mesAtual, antes];
   }
-  var p = partesBrasil(agora);
-  var umMesAntes = mesFinanceiro(meioDiaBrasil(p.y, p.m - 1, Math.min(p.d, 28)), aj.diaSalario, salarios);
-  if (umMesAntes === mesAtual) umMesAntes = mesFinanceiro(meioDiaBrasil(p.y, p.m - 2, Math.min(p.d, 28)), aj.diaSalario, salarios);
-  return [mesAtual, umMesAntes];
+  return [mesAtual, mesAnterior(mesAtual)]; // sem Salário, os meses seguem o dia de Ajustes, um por mês do calendário
 }
 
 /** 'AAAA-MM' para 'MM/AAAA'. */
@@ -916,6 +913,11 @@ function diasDe(inicio, fim) {
   return lista;
 }
 
+/** A categoria tem algum valor a mostrar? Compra e estorno que se anulam no mês ainda contam na comparação até o mesmo dia. */
+function categoriaComValor(c) {
+  return !!c.ate_hoje || !!c.ate_o_mesmo_ponto || c.valores.some(function (v) { return v !== 0; });
+}
+
 /**
  * O resumo que o app lê (tela Gastos), em centavos inteiros: o mês financeiro de agora e até 5 anteriores (só os que têm linhas),
  * o gasto por categoria, o gasto de cada dia do mês atual e o que pede atenção. Não leva descrição, loja nem texto de aviso.
@@ -923,7 +925,7 @@ function diasDe(inicio, fim) {
  */
 function montarMeses(movs, aj, agora) {
   var ciclos = ciclosDeSalario(diasDeSalario(movs));
-  var mesAtual = mesesFinanceiros(movs, aj, agora)[0];
+  var financeiros = mesesFinanceiros(movs, aj, agora), mesAtual = financeiros[0];
   var hoje = textoDia(partesBrasil(agora));
   var inicioDe = function (mes) {
     for (var i = 0; i < ciclos.length; i++) if (ciclos[i].mes === mes) return ciclos[i].inicio;
@@ -953,25 +955,54 @@ function montarMeses(movs, aj, agora) {
   somas.forEach(function (s) { Object.keys(s.saidas).forEach(function (c) { nomes[c] = true; }); });
   var porCategoria = Object.keys(nomes).map(function (c) {
     return { categoria: c, valores: somas.map(function (s) { return s.saidas[c] || 0; }) };
-  }).filter(function (c) {
-    return c.valores.some(function (v) { return v !== 0; });
   });
+  // Até o mesmo dia, para comparar de forma justa: o valor do mês inclui parcela que ainda vai vencer (o app soma os dias).
+  var temAnterior = lista.length > 1 && lista[1] === financeiros[1];
+  var ateODia = function (mes, inicio) {
+    var r = {};
+    movs.forEach(function (x) {
+      if (x.mes !== mes || !x.dataMs || diasEntre(textoDia(partesBrasil(x.dataMs)), inicio) >= decorridos) return;
+      var e = efeitoDaLinha(x, aj);
+      if (e && e.k === 'saida') r[e.cat] = (r[e.cat] || 0) + e.v;
+    });
+    return r;
+  };
+  var ateHoje = ateODia(mesAtual, inicioAtual), ateLa = temAnterior ? ateODia(lista[1], meses[1].inicio) : null;
+  porCategoria.forEach(function (c) {
+    c.ate_hoje = ateHoje[c.categoria] || 0;
+    if (ateLa) c.ate_o_mesmo_ponto = ateLa[c.categoria] || 0;
+  });
+  porCategoria = porCategoria.filter(categoriaComValor);
   var soma = function (c) { return c.valores.reduce(function (t, v) { return t + v; }, 0); };
   porCategoria.sort(function (a, b) {
     return b.valores[0] - a.valores[0] || soma(b) - soma(a) || (a.categoria < b.categoria ? -1 : a.categoria > b.categoria ? 1 : 0);
   });
-  var porDia = {};
-  movs.forEach(function (x) {
-    if (x.mes !== mesAtual || !x.dataMs) return;
+  // O gasto de cada dia do mês anterior, do início dele à véspera do atual (a linha cinza da tela). Longo demais: não vai.
+  var diasAntes = temAnterior ? diasDe(meses[1].inicio, inicioAtual).slice(0, -1) : [];
+  if (diasAntes.length > DIAS_NA_TELA) diasAntes = [];
+  var porDiaAntes = {};
+  if (diasAntes.length) movs.forEach(function (x) {
+    if (x.mes !== lista[1] || !x.dataMs) return;
     var d = textoDia(partesBrasil(x.dataMs));
-    if (d > hoje) return; // vale o dia do calendário: lançamento só com o dia (meio-dia) de hoje já conta de manhã, como no gastei
+    porDiaAntes[d] = (porDiaAntes[d] || 0) + gastoDaLinha(x, aj);
+  });
+  var porDia = {}, gasteiAteHoje = 0, primeiroGasto = null;
+  movs.forEach(function (x) {
+    if (!x.dataMs) return;
+    var d = textoDia(partesBrasil(x.dataMs));
+    // Desde quando há registro: Salário e parcela não contam, porque podem ter sido lançados depois, com data de antes.
+    if (!x.parcela && gastoDaLinha(x, aj) > 0 && (primeiroGasto === null || d < primeiroGasto)) primeiroGasto = d;
+    if (x.mes !== mesAtual || d > hoje) return; // vale o dia do calendário: lançamento só com o dia (meio-dia) de hoje já conta de manhã, como no gastei
     porDia[d] = (porDia[d] || 0) + gastoDaLinha(x, aj);
+    gasteiAteHoje += gastoDaLinha(x, aj);
   });
   return {
     formato: 1, gerado_em: horaBrasilIso(agora), mes_atual: mesAtual, inicio_mes_atual: inicioAtual, dias_decorridos: decorridos,
+    mes_anterior: financeiros[1], primeiro_gasto: primeiroGasto, gastei_ate_hoje: gasteiAteHoje,
     meses: meses, por_categoria: porCategoria,
     // Um mês aberto há muito tempo (Salário sem classificar) não enche o resumo: só os últimos dias.
     dias: diasDe(inicioAtual, hoje).slice(-DIAS_NA_TELA).map(function (d) { return { d: d, v: porDia[d] || 0 }; }),
+    dias_do_mes_anterior: diasAntes.map(function (d) { return porDiaAntes[d] || 0; }),
     a_classificar: movs.filter(precisaClassificar).length, sem_salario_ha_dias: diasSemSalario(movs, agora)
   };
 }
@@ -984,13 +1015,18 @@ function montarMeses(movs, aj, agora) {
 function textoDoResumoApp(original) {
   var app = Object.assign({}, original, {
     meses: original.meses.slice(),
-    por_categoria: original.por_categoria.map(function (c) { return { categoria: c.categoria, valores: c.valores.slice() }; })
+    por_categoria: original.por_categoria.map(function (c) { return Object.assign({}, c, { valores: c.valores.slice() }); })
   });
   var cabe = function () { return bytesDe(app) <= BYTES_MAX_RESUMO_APP; };
   while (!cabe() && app.meses.length > 1) {
     app.meses.pop();
     app.por_categoria.forEach(function (c) { c.valores.pop(); });
-    app.por_categoria = app.por_categoria.filter(function (c) { return c.valores.some(function (v) { return v !== 0; }); });
+    if (app.meses.length === 1) {
+      // Sem o mês anterior na resposta, não há com o que comparar.
+      app.dias_do_mes_anterior = [];
+      app.por_categoria.forEach(function (c) { delete c.ate_o_mesmo_ponto; });
+    }
+    app.por_categoria = app.por_categoria.filter(categoriaComValor);
   }
   if (!cabe() && app.dias.length > 14) app.dias = app.dias.slice(-14);
   if (!cabe()) {
@@ -1001,10 +1037,11 @@ function textoDoResumoApp(original) {
     // Se você mesmo tem uma categoria com esse nome, a soma vai para a linha dela (nunca duas linhas com o mesmo nome).
     var existente = ordem.filter(function (c) { return c.categoria === 'Outras categorias'; })[0];
     if (existente) ordem.splice(ordem.indexOf(existente), 1);
-    var outras = existente || { categoria: 'Outras categorias', valores: app.meses.map(function () { return 0; }) };
+    var outras = existente || { categoria: 'Outras categorias', valores: app.meses.map(function () { return 0; }), ate_hoje: 0 };
     while (ordem.length > 0 && !cabe()) {
       var menor = ordem.pop();
       menor.valores.forEach(function (v, i) { outras.valores[i] += v; });
+      ['ate_hoje', 'ate_o_mesmo_ponto'].forEach(function (k) { if (k in menor) outras[k] = (outras[k] || 0) + menor[k]; });
       app.por_categoria = ordem.concat([outras]);
     }
   }

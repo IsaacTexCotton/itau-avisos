@@ -127,3 +127,12 @@ Voltar atrás: editar a implantação e escolher a versão anterior, colar de vo
 4. **Confira antes de instalar o app novo**: abra o Resumo e o Painel e veja se os meses fazem sentido. Os números dos meses antigos
    podem mudar (o mês agora começa no dia do Salário, não num dia fixo). Se o Salário de um mês não estiver classificado, classifique-o
    na aba Conferência; sem isso o mês não vira, e depois de 40 dias o Resumo avisa.
+
+## Script 0.9.0: comparação até o mesmo dia na tela Gastos
+
+1. Cole **todos** os arquivos de `script/src` no editor e salve. Não precisa rodar nenhuma função.
+2. Implantar → nova versão (a mesma implantação; o endereço não muda).
+3. Em até 5 minutos a passada guarda o resumo com os campos novos. Na planilha, só muda a coluna Mês das parcelas que vencem depois do
+   próximo Salário: elas saem do mês atual e vão para o mês em que vencem (o Resumo e o Painel acompanham). O app 0.6.0 e o 0.7.0 continuam funcionando.
+
+A ordem entre script e app não importa: com o script antigo, o app 0.8.0 mostra barras no lugar da linha.

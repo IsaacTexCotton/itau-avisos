@@ -123,6 +123,14 @@ jobs:
           name: app-debug
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
+      - name: Guardar as fotos da tela Gastos (valores inventados)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fotos-gastos
+          path: app/build/fotos-gastos/*.png
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Guardar relatórios quando algo falhar
         if: failure()
         uses: actions/upload-artifact@v7

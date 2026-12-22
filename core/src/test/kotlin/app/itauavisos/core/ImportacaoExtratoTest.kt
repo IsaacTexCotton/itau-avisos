@@ -77,6 +77,15 @@ class ImportacaoExtratoTest {
         assertEquals("", plano(compra("2026-12-05", "RESGATE COFRINHO BAR", 1000)).itens.single().gasto.categoria)
     }
 
+    @Test fun `conta de consumo em debito automatico pergunta, em vez de virar E meu`() {
+        plano(
+            l("2026-12-05", "DEBITO AUTOMATICO FATURA", "OPERADORA EXEMPLO", -5000), l("2026-12-05", "PAGAMENTO BOLETO INVESTCRED", "", -100),
+            l("2026-12-05", "PAGAMENTO CARTORIO", "", -200), l("2026-12-05", "DEBITO APLICATIVO", "", -300),
+        ).itens.forEach { assertEquals("", it.gasto.categoria, it.gasto.quem) }
+        plano(l("2026-12-05", "FATURA PAGA ITAUCARD", "", -1), l("2026-12-05", "PAGTO CARTAO CREDITO", "", -2), l("2026-12-05", "APLICACAO CDB", "", -3))
+            .itens.forEach { assertEquals(Categorias.E_MEU, it.gasto.categoria, it.gasto.quem) }
+    }
+
     @Test fun `rendimento e outra entrada, sem perguntar`() {
         plano(l("2026-12-05", "REND PAGO APLIC AUT MAIS", "", 12)).guardarMarcados()
         assertEquals(Categorias.OUTRAS_ENTRADAS, livro.todos.single().categoria)
@@ -102,13 +111,14 @@ class ImportacaoExtratoTest {
         assertTrue(p.itens.none { it.marcado })
     }
 
-    @Test fun `compra do fim de semana cai no extrato ate 4 dias depois, pix ate 2`() {
+    @Test fun `compra do fim de semana ou o pix do feriado cai no extrato ate 4 dias depois`() {
         avisoCompra("Padaria Exemplo", "10,00", "2026-12-04T20:00:00-03:00")
         avisoPix("Marina Exemplo", "20,00", "2026-12-04T20:00:00-03:00")
         assertEquals(
-            listOf(SituacaoItem.JA_AVISADO, SituacaoItem.NOVO),
-            plano(compra("2026-12-08", "PADARIA EXEMPLO", 1000), l("2026-12-07", "PIX ENVIADO", "MARINA EXEMPLO", -2000)).situacoes(),
+            listOf(SituacaoItem.JA_AVISADO, SituacaoItem.JA_AVISADO),
+            plano(compra("2026-12-08", "PADARIA EXEMPLO", 1000), l("2026-12-08", "PIX ENVIADO", "MARINA EXEMPLO", -2000)).situacoes(),
         )
+        assertEquals(listOf(SituacaoItem.NOVO), plano(compra("2026-12-09", "PADARIA EXEMPLO", 1000)).situacoes())
     }
 
     @Test fun `aviso de depois da linha nunca e o mesmo gasto`() {
@@ -220,6 +230,20 @@ class ImportacaoExtratoTest {
 
     // ---------- 60 dias ----------
 
+    @Test fun `aviso que a lista ja esqueceu ainda evita a repeticao`() {
+        livro.escolher(avisoCompra("Padaria Exemplo", "10,00", "2026-12-05T08:00:00-03:00").id, "Mercado")
+        livro.marcarEnviadas(livro.paraEnviar(50))
+        val depois = agora + 70 * dia
+        livro.limpar(depois)
+        assertEquals(0, livro.todos.size)
+        val lido = LivroCategorias.deTexto(livro.paraTexto())
+        assertFalse("Padaria" in livro.paraTexto() && lido.lugares.isEmpty())
+        for (l in listOf(livro, lido)) {
+            val p = PlanoExtrato.montar(Extrato(listOf(compra("2026-12-06", "PADARIA EXEMPLO", 1000), compra("2026-12-06", "PADARIA EXEMPLO", 1000)), emptyMap(), 0), l, depois)
+            assertEquals(listOf(SituacaoItem.JA_AVISADO, SituacaoItem.NOVO), p.situacoes())
+        }
+    }
+
     @Test fun `gasto antigo do extrato fica 60 dias a partir da importacao`() {
         plano(compra("2026-09-01", "PADARIA EXEMPLO", 1000)).guardarMarcados()
         livro.marcarEnviadas(livro.paraEnviar(50))
@@ -237,7 +261,38 @@ class ImportacaoExtratoTest {
         assertEquals(agora, novo.inicioMs)
     }
 
+    // ---------- aviso que chega depois do extrato ----------
+
+    @Test fun `aviso de antes da importacao que so foi lido depois nao conta de novo`() {
+        plano(l("2026-12-22", "PIX ENVIADO", "MARINA EXEMPLO", -2000)).guardarMarcados()
+        livro.marcarEnviadas(livro.paraEnviar(50))
+        val a = avisoPix("Marina Exemplo", "20,00", "2026-12-22T16:00:00-03:00")
+        assertEquals(Categorias.IGNORAR to Origem.APP, a.categoria to a.origem)
+        // Vai ao script, porque o aviso também chega lá.
+        assertEquals(listOf(a.id), livro.paraEnviar(50).map { it.id })
+        // Um segundo aviso igual não tem par: é outro gasto.
+        assertEquals("", avisoPix("Marina Exemplo", "20,00", "2026-12-22T16:30:00-03:00").categoria)
+        // E o aviso repetido não serve de par para outra linha do extrato.
+        val lido = LivroCategorias.deTexto(livro.paraTexto())
+        assertEquals(livro.paraTexto(), lido.paraTexto())
+    }
+
+    @Test fun `aviso de depois da importacao e um gasto novo`() {
+        plano(l("2026-12-22", "PIX ENVIADO", "MARINA EXEMPLO", -2000)).guardarMarcados()
+        assertEquals("", avisoPix("Marina Exemplo", "20,00", "2026-12-22T19:00:00-03:00").categoria)
+    }
+
     // ---------- saldo ----------
+
+    @Test fun `linha com data de amanha espera o proximo extrato, mas conta na soma`() {
+        val p = plano(
+            compra("2026-12-23", "PADARIA EXEMPLO", 1000), compra("2026-12-22", "BAR EXEMPLO", 500),
+            saldos = mapOf("2026-12-23" to 8500L, "2026-12-21" to 10000L),
+        )
+        assertEquals(listOf("BAR EXEMPLO"), p.itens.map { it.gasto.quem })
+        assertEquals(1, p.futuros)
+        assertEquals(emptyList(), p.conferido.naoFecham)
+    }
 
     @Test fun `linhas de um dia que nao fecha comecam desmarcadas`() {
         val p = plano(

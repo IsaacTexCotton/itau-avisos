@@ -128,6 +128,51 @@ class LeitorExtratoTest {
         assertEquals(LinhaExtrato("2026-12-05", "COMPRA DÉBITO", "PADARIA EXEMPLO", -1100), lido(dobradas).linhas.single())
     }
 
+    @Test fun `dinheiro escrito na descricao e hifen no fim do nome nao mudam o valor`() {
+        val e = lido(ExtratoFalso.simples {
+            linha("05/12/2026", "COMPRA DÉBITO", "TUDO POR 10,00", "-25,00")
+            linha("05/12/2026", "PIX RECEBIDO", "MARIA EXEMPLO -", "26,00")
+        })
+        assertEquals(listOf(-2500L, 2600L), e.linhas.map { it.centavos })
+        assertEquals("TUDO POR 10,00", e.linhas.first().descricao)
+        assertEquals(emptyMap(), e.saldos)
+    }
+
+    @Test fun `valor so na coluna do saldo e saldo, seja qual for o texto`() {
+        val e = lido(ExtratoFalso.simples {
+            linha("05/12/2026", "COMPRA DÉBITO", "A LOJA", "-10,00")
+            linha("05/12/2026", "SDO CTA/APL AUTOMATICAS", "", "", "2.000,00")
+        })
+        assertEquals(1, e.linhas.size)
+        assertEquals(mapOf("2026-12-05" to 200000L), e.saldos)
+    }
+
+    @Test fun `linha de valor zero nao e lancamento`() {
+        val e = lido(ExtratoFalso.simples { linha("05/12/2026", "TARIFA ISENTA", "", "0,00"); linha("05/12/2026", "COMPRA DÉBITO", "A LOJA", "-10,00") })
+        assertEquals(listOf(-1000L), e.linhas.map { it.centavos })
+    }
+
+    @Test fun `aviso no rodape sobre lancamentos futuros nao esconde as linhas seguintes`() {
+        val e = lido(ExtratoFalso.simples {
+            linha("05/12/2026", "COMPRA DÉBITO", "A LOJA", "-10,00")
+            y += 30f; titulo("Os lançamentos futuros podem mudar até a data.")
+            titulo("Lançamentos futuros são previsões e podem ser alterados até o dia do débito.")
+            novaPagina(); cabecalho()
+            linha("04/12/2026", "COMPRA DÉBITO", "B LOJA", "-11,00")
+        })
+        assertEquals(listOf("A LOJA", "B LOJA"), e.linhas.map { it.descricao })
+        assertEquals(0, e.futuros)
+    }
+
+    @Test fun `sobra da descricao de cima no meio do caminho nao vai para a linha de baixo`() {
+        val e = lido(ExtratoFalso.simples {
+            linha("06/12/2026", "COMPRA DÉBITO", "MERCADO CENTRAL", "-1,00")
+            y -= 6f; escrever("DA VILA", ExtratoFalso.DESCRICAO); y += 10f
+            linha("05/12/2026", "COMPRA DÉBITO", "PADARIA", "-10,00")
+        })
+        assertEquals(listOf("MERCADO CENTRAL DA VILA", "PADARIA"), e.linhas.map { it.descricao })
+    }
+
     @Test fun `documento e numero longo na descricao sao escondidos na leitura`() {
         val cpf = listOf("123", "456", "789").joinToString(".") + "-09"
         val e = lido(ExtratoFalso.simples { linha("05/12/2026", "PIX ENVIADO", "JOAO $cpf 99887766", "-10,00") })

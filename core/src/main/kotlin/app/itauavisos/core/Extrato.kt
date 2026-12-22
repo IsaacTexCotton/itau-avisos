@@ -28,7 +28,8 @@ object LeitorExtrato {
     private val reData = Regex("""^(\d{2})/(\d{2})/(\d{4})$""")
     private val reValor = Regex("""^([-−–]?)(?:R\$)?(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})([-−–]?)$""")
     private val reMenos = Regex("^[-−–]$")
-    private val reFuturos = Regex("(lancamentos|saidas|entradas)futur[ao]s")
+    /** O título da parte, sozinho na linha: uma frase de rodapé sobre lançamentos futuros não esconde o que vem depois. */
+    private val reFuturos = Regex("^(lancamentos|saidas|entradas)futur[ao]s.{0,12}$")
 
     /** Tipos vistos no extrato, sem espaço nem acento, do mais comprido ao mais curto. */
     private val TIPOS = listOf(
@@ -38,44 +39,46 @@ object LeitorExtrato {
     private class Palavra(val letras: List<Letra>) {
         val texto = letras.joinToString("") { it.texto }
         val x get() = letras.first().x
+        val fim get() = letras.last().let { it.x + it.largura }
     }
     private class Fila(val pagina: Int, val y: Float, val tamanho: Float, val palavras: List<Palavra>) {
         /** Tudo junto, sem acento, para reconhecer títulos mesmo que o espaço entre letras engane. */
         val junto = LeituraAviso.normalizar(palavras.joinToString("") { it.texto }).replace(" ", "")
     }
+    /** Onde o cabeçalho põe cada coluna. O dinheiro é alinhado pelo fim. */
+    private class Colunas(val descricao: Float?, val valor: Float?, val saldo: Float?)
+    private class Dinheiro(val centavos: Long, val fim: Float)
     private class Achada(val fila: Fila, val dia: LocalDate, val tipo: String, val descricao: String, val valor: Long?, val saldo: Long?, val futura: Boolean)
 
     fun ler(letras: List<Letra>): Resultado {
         val visiveis = letras.filter { it.texto.isNotBlank() }
         if (visiveis.size < LETRAS_MINIMAS) return Resultado.Erro(Motivo.SEM_TEXTO)
         val filas = montarFilas(visiveis)
-        var colunaDescricao: Float? = null
-        var temCabecalho = false
+        var colunas: Colunas? = null
         var futura = false
         val achadas = ArrayList<Achada>()
         val soltas = ArrayList<Fila>()
         for (f in filas) {
             val valores = f.palavras.any { reValor.matches(it.texto) }
             if (!valores && "data" in f.junto && "valor" in f.junto && "lancamentos" in f.junto) {
-                temCabecalho = true
-                colunaDescricao = f.palavras.firstOrNull { LeituraAviso.normalizar(it.texto).startsWith("descri") }?.x
+                colunas = colunas(f)
                 continue
             }
             if (!valores && reFuturos.containsMatchIn(f.junto)) { futura = true; continue }
             if (!valores && f.junto.startsWith("lancamentos")) { futura = false; continue }
-            val a = entender(f, colunaDescricao, futura)
+            val a = entender(f, colunas, futura)
             if (a == null) { soltas.add(f); continue }
             // Só a parte dos lançamentos já feitos tem saldo por dia.
             if (a.valor == null) futura = false
             achadas.add(a)
         }
-        if (!temCabecalho && (achadas.isEmpty() || filas.none { "extrato" in it.junto })) return Resultado.Erro(Motivo.NAO_E_EXTRATO)
+        if (colunas == null && (achadas.isEmpty() || filas.none { "extrato" in it.junto })) return Resultado.Erro(Motivo.NAO_E_EXTRATO)
 
         val linhas = ArrayList<LinhaExtrato>()
         val saldos = LinkedHashMap<String, Long>()
         for (a in achadas) {
             if (a.valor == null || !a.futura) a.saldo?.let { saldos.putIfAbsent(a.dia.toString(), it) }
-            if (a.valor == null || a.futura) continue
+            if (a.valor == null || a.valor == 0L || a.futura) continue
             val (tipo, descricao) = completar(a, soltas, achadas)
             linhas.add(LinhaExtrato(a.dia.toString(), esconder(tipo), esconder(descricao), a.valor))
         }
@@ -84,27 +87,44 @@ object LeitorExtrato {
     }
 
     /** Data no começo e dinheiro no fim. Null se a linha é outra coisa. */
-    private fun entender(f: Fila, colunaDescricao: Float?, futura: Boolean): Achada? {
+    private fun entender(f: Fila, colunas: Colunas?, futura: Boolean): Achada? {
         val dia = f.palavras.firstOrNull()?.let { data(it.texto) } ?: return null
         val resto = f.palavras.drop(1).toMutableList()
-        val dinheiro = ArrayDeque<Long>()
+        val dinheiro = ArrayDeque<Dinheiro>()
         while (resto.isNotEmpty() && dinheiro.size < 2) {
-            val v = valor(resto.last().texto) ?: break
+            val p = resto.last()
+            val v = valor(p.texto) ?: break
+            // Um preço no meio da descrição ("TUDO POR 10,00") não está embaixo de Valor nem de Saldo.
+            if (colunas?.valor != null && colunas.saldo != null && minOf(abs(p.fim - colunas.valor), abs(p.fim - colunas.saldo)) > (colunas.saldo - colunas.valor) / 2) break
             resto.removeAt(resto.lastIndex)
-            val negativo = resto.isNotEmpty() && reMenos.matches(resto.last().texto)
-            if (negativo) resto.removeAt(resto.lastIndex)
-            dinheiro.addFirst(if (negativo) -abs(v) else v)
+            val menos = resto.lastOrNull()?.takeIf { reMenos.matches(it.texto) && p.x - it.fim <= f.tamanho * MENOS_PERTO }
+            if (menos != null) resto.removeAt(resto.lastIndex)
+            dinheiro.addFirst(Dinheiro(if (menos != null) -abs(v) else v, p.fim))
         }
         if (dinheiro.isEmpty()) return null
         val junto = LeituraAviso.normalizar(resto.joinToString("") { it.texto })
+        val soSaldo = dinheiro.size == 1 && colunas?.valor != null && colunas.saldo != null &&
+            abs(dinheiro.first().fim - colunas.saldo) < abs(dinheiro.first().fim - colunas.valor)
         return when {
-            resto.isEmpty() || junto.startsWith("saldo") ->
-                Achada(f, if ("anterior" in junto) dia.minusDays(1) else dia, "", "", null, dinheiro.last(), futura)
+            resto.isEmpty() || soSaldo || junto.startsWith("saldo") ->
+                Achada(f, if ("anterior" in junto) dia.minusDays(1) else dia, "", "", null, dinheiro.last().centavos, futura)
             else -> {
-                val (tipo, descricao) = separar(resto, colunaDescricao)
-                Achada(f, dia, tipo, descricao, dinheiro.first(), dinheiro.getOrNull(1), futura)
+                val (tipo, descricao) = separar(resto, colunas?.descricao)
+                Achada(f, dia, tipo, descricao, dinheiro.first().centavos, dinheiro.getOrNull(1)?.centavos, futura)
             }
         }
+    }
+
+    private fun colunas(f: Fila): Colunas {
+        fun onde(nome: String) = f.palavras.indexOfFirst { LeituraAviso.normalizar(it.texto).startsWith(nome) }
+        val valor = onde("valor")
+        val saldo = onde("saldo")
+        return Colunas(
+            descricao = f.palavras.getOrNull(onde("descri"))?.x,
+            // "Valor (R$)" são duas palavras: a coluna termina antes de Saldo.
+            valor = if (valor in 0 until saldo) f.palavras[saldo - 1].fim else null,
+            saldo = if (valor in 0 until saldo) f.palavras.last().fim else null,
+        )
     }
 
     private fun separar(palavras: List<Palavra>, coluna: Float?): Pair<String, String> {
@@ -126,12 +146,18 @@ object LeitorExtrato {
 
     private fun texto(p: List<Palavra>) = p.joinToString(" ") { it.texto }
 
-    /** Uma descrição comprida ocupa duas linhas, com a data e o valor no meio ou na primeira: junta as soltas que estão coladas nela. */
+    /**
+     * Uma descrição comprida ocupa duas linhas, com a data e o valor na primeira ou no meio: junta as soltas que estão coladas nela. A que
+     * fica no meio do caminho entre dois lançamentos é o resto do de cima.
+     */
     private fun completar(a: Achada, soltas: List<Fila>, achadas: List<Achada>): Pair<String, String> {
         val perto = soltas.filter { s ->
             val d = abs(s.y - a.fila.y)
             s.pagina == a.fila.pagina && d <= a.fila.tamanho * 1.3f && s.palavras.first().x > a.fila.palavras.first().x + a.fila.tamanho &&
-                achadas.none { it !== a && it.fila.pagina == s.pagina && abs(it.fila.y - s.y) < d }
+                achadas.none {
+                    val outra = abs(it.fila.y - s.y)
+                    it !== a && it.fila.pagina == s.pagina && (outra < d - EMPATE || (outra <= d + EMPATE && it.fila.y < a.fila.y))
+                }
         }
         if (perto.isEmpty()) return a.tipo to a.descricao
         val antes = perto.filter { it.y < a.fila.y }.joinToString(" ") { texto(it.palavras) }
@@ -193,6 +219,8 @@ object LeitorExtrato {
     private const val MESMA_LINHA = 0.35f
     private const val ENTRE_PALAVRAS = 0.15f
     private const val FOLGA_COLUNA = 1f
+    private const val MENOS_PERTO = 1f
+    private const val EMPATE = 0.5f
     private const val REAIS_MAXIMO = 1_000_000_000L
 }
 

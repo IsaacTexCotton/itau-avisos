@@ -147,4 +147,4 @@ Publique o script 0.11.0 antes. Use um extrato baixado no dia. Se algo der errad
 | Repetidos | Procure um gasto que chegou por aviso | Está desmarcado, com "já chegou por aviso" |
 | Guardar | Toque em "Guardar" e depois em "Organizar gastos" | Os sem categoria viram cards, só com o dia |
 | De novo | Coloque o mesmo PDF outra vez | "já tinham entrado por um extrato", e nada para guardar |
-| Total | Espere uns 15 minutos e toque em Atualizar na tela Gastos | Os meses do extrato aparecem em "Meses" |
+| Total | Espere cerca de uma hora (centenas de linhas vão em partes) e toque em Atualizar na tela Gastos | Os meses do extrato aparecem em "Meses" |

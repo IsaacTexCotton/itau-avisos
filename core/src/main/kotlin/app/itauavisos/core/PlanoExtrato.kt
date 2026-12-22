@@ -32,20 +32,23 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
     companion object {
         private const val MEIO_DIA_MS = 12 * 3_600_000L
         private const val TAMANHO_QUEM = 60
-        /** A compra no débito pode cair no extrato só no próximo dia útil. */
-        private const val DIAS_COMPRA = 4L
-        private const val DIAS_OUTROS = 2L
+        /** O que acontece num fim de semana ou feriado pode cair no extrato só no próximo dia útil. */
+        private const val DIAS_DE_FOLGA = 4L
         private const val LETRAS_DE_UM_NOME = 5
         private const val LETRAS_NA_CHAVE = 10
-        private val reMeu = Regex("cofrinho|aplic|resgate|cdb|invest")
-        private val reFatura = Regex("fatura|pagtocart|pagcartao|pagamentocartao|cartaocredito|itaucard")
+        private val reMeu = Regex("cofrinho|^(saida|entrada)?aplic(acao|aut|$)|^resgate|cdb$|^invest")
+        /** Só a do cartão: "fatura" sozinha pode ser a da luz ou a do telefone, que são gasto. */
+        private val reFatura = Regex("itaucard|cartao(de)?credito|(fatura|pagto|pagamento|pag).*(cartao|cart$)")
 
         fun montar(extrato: Extrato, livro: LivroCategorias, agoraMs: Long): PlanoExtrato {
             val vezes = HashMap<String, Int>()
-            val gastos = extrato.linhas.map { gasto(it, agoraMs, vezes) }
+            val hoje = Horas.dia(agoraMs)
+            // A linha com data de amanhã ainda pode mudar: vem no próximo extrato.
+            val (deHoje, futuras) = extrato.linhas.partition { it.dia <= hoje }
+            val gastos = deHoje.map { gasto(it, agoraMs, vezes) }
             val conferido = ConferenciaExtrato.conferir(extrato)
             // A linha que já entrou continua dona do aviso dela; só a que virou gasto próprio não tem aviso.
-            val pares = casar(gastos.filter { livro.gasto(it.id) == null }, livro.todos)
+            val pares = casar(gastos.filter { livro.gasto(it.id) == null }, livro.avisosParaCasar())
             val itens = gastos.map { g ->
                 val marca = livro.marcaDoExtrato(g.id)
                 val (situacao, par) = when {
@@ -58,7 +61,7 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
                 val fecha = if (dia in conferido.fecham) true else if (conferido.naoFecham.any { dia in it.de..it.ate }) false else null
                 ItemExtrato(g, situacao, par, fecha)
             }
-            return PlanoExtrato(itens, conferido, extrato.futuros)
+            return PlanoExtrato(itens, conferido, extrato.futuros + futuras.size)
         }
 
         // ---------- linha do extrato em gasto ----------
@@ -100,22 +103,24 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
         // ---------- extrato e avisos ----------
 
         /** Cada aviso casa com uma linha só. Primeiro os do mesmo dia, depois os de 1 dia antes, e assim por diante; por fim, os parecidos. */
-        private fun casar(linhas: List<Gasto>, doLivro: List<Gasto>): Map<String, Pair<SituacaoItem, Gasto>> {
-            val avisos = doLivro.filter { it.importadoMs == 0L && it.parcelas == 1 }
+        private fun casar(linhas: List<Gasto>, avisos: List<Gasto>): Map<String, Pair<SituacaoItem, Gasto>> {
             val usados = HashSet<String>()
             val pares = HashMap<String, Pair<SituacaoItem, Gasto>>()
-            for (certo in listOf(true, false)) for (dias in 0..DIAS_COMPRA) for (l in linhas) {
-                if (l.id in pares || dias > if (l.especie == Especie.COMPRA) DIAS_COMPRA else DIAS_OUTROS) continue
-                val a = avisos.firstOrNull {
-                    it.id !in usados && it.centavos == l.centavos && diasAntes(it, l) == dias &&
-                        (it.sinalCerto == l.sinal || it.sinalCerto == ResumoAviso.Sinal.NENHUM) &&
-                        (!certo || (it.especie == l.especie && l.especie != Especie.OUTRO && nomesCombinam(it.quem, l.quem)))
-                } ?: continue
+            for (certo in listOf(true, false)) for (dias in 0..DIAS_DE_FOLGA) for (l in linhas) {
+                if (l.id in pares) continue
+                val a = avisos.firstOrNull { it.id !in usados && diasAntes(it, l) == dias && if (certo) mesmoGasto(it, l) else mesmoValor(it, l) } ?: continue
                 usados.add(a.id)
                 pares[l.id] = (if (certo) SituacaoItem.JA_AVISADO else SituacaoItem.PARECE) to a
             }
             return pares
         }
+
+        private fun mesmoValor(aviso: Gasto, linha: Gasto) = aviso.centavos == linha.centavos && diasAntes(aviso, linha) in 0..DIAS_DE_FOLGA &&
+            (aviso.sinalCerto == linha.sinal || aviso.sinalCerto == ResumoAviso.Sinal.NENHUM)
+
+        /** O aviso e a linha do extrato contam o mesmo gasto. */
+        internal fun mesmoGasto(aviso: Gasto, linha: Gasto) = mesmoValor(aviso, linha) && aviso.parcelas == 1 &&
+            aviso.especie == linha.especie && linha.especie != Especie.OUTRO && nomesCombinam(aviso.quem, linha.quem)
 
         private fun diasAntes(aviso: Gasto, linha: Gasto) =
             ChronoUnit.DAYS.between(LocalDate.parse(Horas.dia(aviso.ms)), LocalDate.parse(Horas.dia(linha.ms)))

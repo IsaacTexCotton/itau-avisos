@@ -18,7 +18,7 @@ letras na mesma altura viram linha; o espaço entre letras, comparado com o norm
 
 - PdfBox-Android 2.0.27.0 (licença Apache 2.0), sem o BouncyCastle, que só serve para PDF protegido por certificado. O leitor de PDF do
   próprio Android só entrega texto a partir do Android 15; o celular do Isaac é Android 14.
-- "Lançamentos futuros" fica de fora. Linha só com data e valor é o saldo do dia.
+- "Lançamentos futuros" fica de fora, e também a linha com data depois de hoje. Linha só com data e valor é o saldo do dia.
 - PDF com senha, sem texto (foto) ou que não é extrato: a tela diz qual dos casos é, e nada muda.
 
 ## Conferir pelo saldo
@@ -31,19 +31,21 @@ O modelo do extrato não deixa claro se o saldo do dia é o do fim ou o do come�
 
 | Situação | Como o app decide | Caixa |
 |---|---|---|
-| já tinha chegado por aviso | mesmo valor e sentido, mesmo tipo, nome que combina, aviso no mesmo dia ou até 4 dias antes (compra) ou 2 (resto) | desmarcada |
+| já tinha chegado por aviso | mesmo valor e sentido, mesmo tipo, nome que combina, aviso no mesmo dia ou até 4 dias antes (fim de semana e feriado) | desmarcada |
 | parece com um aviso | mesmo valor e sentido nesses dias, mas o nome ou o tipo não combina | desmarcada, mostrando com qual parece |
 | já entrou por outro extrato | a mesma linha (dia, valor, tipo, começo da descrição e a vez dela no dia) | nem aparece, só é contada |
 | deixada de fora antes | idem, mas ele desmarcou | desmarcada |
 | nova | o resto | marcada |
 
-Cada aviso casa com uma linha só, e o mais próximo no dia vem primeiro. Duas compras iguais no mesmo dia são duas compras.
+Cada aviso casa com uma linha só, e o mais próximo no dia vem primeiro. Quando um aviso sai da lista aos 60 dias, o app guarda só o dia, o
+valor e o tipo dele, para um extrato antigo não contá-lo de novo. E o aviso que o app só consegue ler depois da importação (a leitura tinha
+caído) entra como Ignorar, porque o extrato já trouxe aquele gasto. Duas compras iguais no mesmo dia são duas compras.
 
 ## O que cada linha vira
 
 - Compra no débito e Pix: iguais aos do aviso. Lugar conhecido entra sozinho; Pix pergunta.
 - Estorno acompanha a compra de mesmo valor e mesmo lugar, até 90 dias antes.
-- Cofrinho, aplicação, resgate e pagamento de fatura: "É meu", posto pelo app. Não é gasto (decisões de 15/12) e não vai ao script.
+- Cofrinho, aplicação, resgate e pagamento da fatura do cartão: "É meu", posto pelo app. Não é gasto (decisões de 15/12) e não vai ao script.
 - Salário: card, porque a mesma empresa paga vale e 13º.
 - Compra no crédito não vem no extrato da conta.
 

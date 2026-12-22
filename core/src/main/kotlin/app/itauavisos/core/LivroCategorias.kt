@@ -106,6 +106,10 @@ class LivroCategorias {
     private val memoria = LinkedHashMap<String, Lugar>()
     /** As linhas de extrato que ele já viu, pelo começo do código: true se entrou (ou já estava), false se deixou de fora. */
     private val doExtrato = LinkedHashMap<String, Boolean>()
+    /** Avisos que já saíram do celular, só com dia, valor e tipo (sem nome): um extrato antigo não pode contá-los de novo. */
+    private val esquecidos = ArrayList<Gasto>()
+    /** Aviso lido depois que o extrato já tinha trazido o gasto: código do aviso e o da linha do extrato. */
+    private val repetidos = LinkedHashMap<String, String>()
     private var ultimaVez = 0L
 
     /** Só os testes trocam. */
@@ -151,9 +155,23 @@ class LivroCategorias {
     private fun registrar(a: Aviso): Gasto? {
         val l = LeituraAviso.de(a.titulo, a.texto) ?: return null
         val lido = Gasto(a.id, a.horaItauMs, l.especie, l.sinal, l.centavos, l.quem.take(TAMANHO_QUEM), l.parcelas, l.total, l.cartao)
+        val doExtrato = linhaQueJaTrouxe(lido)
+        if (doExtrato != null) {
+            repetidos[lido.id] = doExtrato.id
+            gastos[lido.id] = mudou(lido.copy(categoria = Categorias.IGNORAR, origem = Origem.APP))
+            return gastos[lido.id]
+        }
         val g = categorizar(lido, if (l.especie == Especie.ESTORNO) compraDoEstorno(lido) else null)
         gastos[g.id] = if (g.categoria.isNotEmpty()) mudou(g) else g
         return gastos[g.id]
+    }
+
+    /**
+     * O aviso de antes da importação que o app só leu agora (a leitura tinha caído): o extrato já trouxe este gasto. O aviso fica como
+     * Ignorar, aqui e no script, que também o recebe.
+     */
+    private fun linhaQueJaTrouxe(aviso: Gasto): Gasto? = gastos.values.firstOrNull {
+        it.importadoMs > aviso.ms && it.id !in repetidos.values && PlanoExtrato.mesmoGasto(aviso, it)
     }
 
     /** A categoria que o app sabe pôr sozinho: a da compra, num estorno, ou a do lugar lembrado. */
@@ -179,6 +197,10 @@ class LivroCategorias {
 
     /** O que ele decidiu sobre esta linha do extrato: true entrou, false deixou de fora, null nunca viu. */
     fun marcaDoExtrato(id: String): Boolean? = if (id in gastos) true else doExtrato[id.take(TAMANHO_MARCA)]
+
+    /** Os gastos que vieram de aviso (ou à mão), inclusive os que a lista já esqueceu, para comparar com o extrato. */
+    internal fun avisosParaCasar(): List<Gasto> =
+        todos.filter { it.importadoMs == 0L && it.parcelas == 1 && it.id !in repetidos } + esquecidos
 
     /**
      * Põe no caderno as linhas que o Isaac deixou marcadas e anota as outras, para o próximo extrato não perguntar de novo.
@@ -377,7 +399,11 @@ class LivroCategorias {
      */
     fun limpar(agoraMs: Long) {
         val corte = agoraMs - DIAS_NO_CELULAR * DIA_MS
-        gastos.values.removeIf { maxOf(it.ms, it.importadoMs) < corte && it.enviada }
+        gastos.values.filter { maxOf(it.ms, it.importadoMs) < corte && it.enviada }.forEach { g ->
+            gastos.remove(g.id)
+            if (g.importadoMs == 0L && g.parcelas == 1 && g.id !in repetidos) esquecidos.add(esquecido(esquecidos.size, g.ms, g.especie, g.sinalCerto, g.centavos))
+        }
+        repetidos.keys.retainAll(gastos.keys)
     }
 
     // ---------- arquivo ----------
@@ -390,6 +416,8 @@ class LivroCategorias {
         if (erro.isNotEmpty()) appendLine("erro\t$erro")
         memoria.values.forEach { appendLine(listOf("lugar", b64(it.chave), b64(it.nome), b64(it.categoria), it.sempre).joinToString("\t")) }
         doExtrato.forEach { (marca, entrou) -> appendLine("extrato\t$marca\t$entrou") }
+        repetidos.forEach { (aviso, linha) -> appendLine("repetido\t$aviso\t$linha") }
+        esquecidos.forEach { appendLine(listOf("esquecido", it.ms, it.especie, it.sinal, it.centavos).joinToString("\t")) }
         gastos.values.forEach { g ->
             appendLine(
                 listOf(
@@ -422,6 +450,9 @@ class LivroCategorias {
             return if (n.isEmpty()) "" else g.especie.name.lowercase() + ":" + n
         }
 
+        private fun esquecido(n: Int, ms: Long, especie: Especie, sinal: ResumoAviso.Sinal, centavos: Long) =
+            Gasto("esquecido$n", ms, especie, sinal, centavos, quem = "")
+
         private fun b64(s: String): String = Base64.getEncoder().encodeToString(s.toByteArray(Charsets.UTF_8))
         private fun de64(s: String): String = String(Base64.getDecoder().decode(s), Charsets.UTF_8)
 
@@ -437,6 +468,10 @@ class LivroCategorias {
                         "erro" -> anotarErro(c[1])
                         "lugar" -> Lugar(de64(c[1]), de64(c[2]), de64(c[3]), c[4].toBooleanStrict()).let { memoria[it.chave] = it }
                         "extrato" -> doExtrato[c[1]] = c[2].toBooleanStrict()
+                        "repetido" -> repetidos[c[1]] = c[2]
+                        "esquecido" -> esquecidos.add(
+                            esquecido(esquecidos.size, c[1].toLong(), Especie.valueOf(c[2]), ResumoAviso.Sinal.valueOf(c[3]), c[4].toLong()),
+                        )
                         "gasto" -> Gasto(
                             c[1], c[2].toLong(), Especie.valueOf(c[3]), ResumoAviso.Sinal.valueOf(c[4]), c[5].toLong(), de64(c[6]), c[7].toInt(),
                             c[8].toLong(), de64(c[9]), de64(c[10]), de64(c[11]), Origem.valueOf(c[12]), c[13].toBooleanStrict(), c[14], c[15].toBooleanStrict(),

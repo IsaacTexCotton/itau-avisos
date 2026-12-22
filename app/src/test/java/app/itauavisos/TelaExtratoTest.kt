@@ -13,7 +13,10 @@ import android.widget.ListView
 import android.widget.TextView
 import androidx.work.testing.WorkManagerTestInitHelper
 import app.itauavisos.core.Aviso
+import app.itauavisos.core.Extrato
 import app.itauavisos.core.Horas
+import app.itauavisos.core.LinhaExtrato
+import app.itauavisos.core.PlanoExtrato
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -109,7 +112,7 @@ class TelaExtratoTest {
         foto("14-extrato-conferir", t)
         val tudo = textos(t).joinToString("\n")
         assertTrue(tudo, "26 lançamentos, de 11/11 a 05/12" in tudo)
-        assertTrue(tudo, "A soma fecha com o saldo do extrato" in tudo)
+        assertTrue(tudo, "A soma fecha com o saldo do extrato. 18 dias ficaram sem conferência, por falta de saldo para comparar." in tudo)
         assertTrue(tudo, "1 já tinha chegado por aviso" in tudo)
         assertTrue(tudo, "1 parece com um aviso" in tudo)
         assertTrue(tudo, "1 lançamento futuro ficou de fora" in tudo)
@@ -178,6 +181,19 @@ class TelaExtratoTest {
 
     @Test @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi", fontScale = 1.5f)
     fun `foto em celular estreito com letra grande`() { foto("18-extrato-letra-grande", comExtrato()) }
+
+    @Test fun `a lista comprida mostra os mais novos primeiro e o resto quando ele pede`() {
+        val linhas = (1..130).map { LinhaExtrato("2026-11-%02d".format(1 + it % 28), "COMPRA DÉBITO", "LOJA $it", -100L * it) }
+        Livro.guarda(app).mudar { l ->
+            val p = PlanoExtrato.montar(Extrato(linhas, emptyMap(), 0), l, agora)
+            l.importar(p.itens, p.itens.map { it.gasto.id }.toSet(), agora)
+        }
+        val l = Robolectric.buildActivity(TelaLista::class.java).setup().get()
+        fun quantos() = textos(l).count { it.startsWith("Compra em LOJA") }
+        assertEquals(100, quantos())
+        tocar(l, "Mostrar mais antigos (30)")
+        assertEquals(130, quantos())
+    }
 
     @Test fun `a lista leva ao extrato e o card do extrato mostra so o dia`() {
         tocar(comExtrato(), "Guardar")

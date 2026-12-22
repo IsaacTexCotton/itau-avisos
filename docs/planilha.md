@@ -146,12 +146,12 @@ A ordem entre script e app não importa: com o script antigo, o app 0.8.0 mostra
 
 ## Script 0.11.0: linhas do extrato em PDF
 
-1. Cole `Regras.js`, `Movimentos.js`, `Planilha.js` e `Codigo.js` no editor e salve. Não precisa rodar nenhuma função. (Vindo do script
-   0.8.0, é o mesmo passo: o 0.9.0 e o 0.10.0 já estão dentro deste.)
+1. Cole `Regras.js`, `Movimentos.js`, `Extrato.js`, `Planilha.js` e `Codigo.js` no editor e salve. Não precisa rodar nenhuma função. (Vindo
+   do script 0.8.0, é o mesmo passo: o 0.9.0 e o 0.10.0 já estão dentro deste.)
 2. Implantar → nova versão (a mesma implantação; o endereço não muda).
 
 **Publique antes de colocar o primeiro extrato**: com o 0.10.0 as linhas entram, mas a comparação com o mês passado passaria a contar meses
-que não têm as compras no crédito. Um extrato de meses pode levar algumas passadas de 5 minutos para aparecer inteiro na tela Gastos.
+que não têm as compras no crédito. Um extrato de meses vai em partes e pode levar cerca de uma hora para aparecer inteiro na tela Gastos.
 
 A ordem entre script e app não importa para as categorias: com o script antigo, o app 0.9.0 guarda as escolhas no celular e as manda quando o script novo
 for publicado. Até lá, os totais da tela Gastos não contam as escolhas.

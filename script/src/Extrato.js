@@ -87,7 +87,7 @@ function chaveExtrato(tr) {
  * Decide o que cada transação do extrato vira. movs: linhas já na planilha (com idExtrato quando vieram ou
  * casaram com o extrato). Devolve { ligar: [{ id, idExtrato }], novas: [movimento], jaExistiam, repetidos, detalhes }.
  *   - já importada (mesmo FITID ou mesma data, valor e descrição): ignora;
- *   - um aviso da Conta com o mesmo valor e até 2 dias de diferença, ainda sem extrato: só liga;
+ *   - um aviso da Conta (ou uma linha do extrato em PDF, lida no app) com o mesmo valor e até 2 dias de diferença, ainda sem extrato: só liga;
  *   - dois ou mais desses: linha nova "Possível repetido", para o Isaac decidir;
  *   - cofrinho (aplicação, resgate): "Detalhe", porque as passagens de cofrinho entram pela conferência;
  *   - pagamento de fatura com um só cartão em Ajustes: passagem Conta → cartão;
@@ -121,7 +121,7 @@ function casarExtrato(transacoes, movs, ajustes) {
     chaves[hc] = true;
     var idExt = 'ofx:' + hf + ':' + hc;
     var cands = movs.filter(function (x) {
-      return (x.fonte === FONTE.AVISO || x.fonte === FONTE.MANUAL) && x.meio === MEIO_CONTA && x.valor === tr.valor && !usados[x.id] &&
+      return (x.fonte === FONTE.AVISO || x.fonte === FONTE.MANUAL || (x.fonte === FONTE.EXTRATO && !x.idExtrato)) && x.meio === MEIO_CONTA && x.valor === tr.valor && !usados[x.id] &&
         Math.abs(x.dataMs - tr.dataMs) <= DIAS_CASAR_EXTRATO * DIA_MS && x.situacao !== SITUACAO.IGNORADO;
     });
     if (cands.length === 1) {

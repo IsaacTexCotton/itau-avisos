@@ -36,6 +36,8 @@ import java.time.LocalDate
  */
 class TelaLista : Activity() {
     private lateinit var conteudo: LinearLayout
+    /** Um extrato traz centenas de gastos: montar todos de uma vez deixaria a tela lenta. */
+    private var mostrando = DE_CADA_VEZ
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,12 +78,13 @@ class TelaLista : Activity() {
 
         val todos = livro.todos
         if (todos.isEmpty()) texto("Ainda não há gastos aqui. Eles aparecem quando o Itaú avisar.", 15f, topo = dp(16))
-        todos.groupBy { Horas.dia(it.ms) }.values.forEach { doDia ->
+        todos.take(mostrando).groupBy { Horas.dia(it.ms) }.values.forEach { doDia ->
             texto(Horas.nomeDoDia(doDia.first().ms, agora).replaceFirstChar { it.uppercase() }, 16f, forte = true, topo = dp(18)).also {
                 if (android.os.Build.VERSION.SDK_INT >= 28) it.isAccessibilityHeading = true
             }
             doDia.forEach { linhaDoGasto(it) }
         }
+        if (todos.size > mostrando) botao("Mostrar mais antigos (${todos.size - mostrando})") { mostrando += DE_CADA_VEZ; desenhar() }
     }
 
     private fun linhaDoGasto(g: Gasto) {
@@ -279,6 +282,7 @@ class TelaLista : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
+        private const val DE_CADA_VEZ = 100
         private const val MEIO_DIA_MS = 12 * 3_600_000L
 
         /** As categorias que servem para este gasto. Sem saber se entrou ou saiu, aparecem todas. */

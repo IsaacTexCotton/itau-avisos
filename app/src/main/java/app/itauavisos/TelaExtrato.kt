@@ -147,10 +147,11 @@ class TelaExtrato : Activity() {
                     "\nAs linhas desses dias estão desmarcadas. Confira com o PDF.",
             ))
             p.conferido.fecham.isEmpty() -> addView(texto("Não achei saldos no extrato para conferir a soma.", 15f))
-            else -> addView(texto(
-                "A soma fecha com o saldo do extrato." +
-                    (p.conferido.semSaldo.maxOrNull()?.let { " Até ${curto(it)} não há saldo anterior para comparar." }.orEmpty()), 15f,
-            ))
+            else -> {
+                val sem = p.conferido.semSaldo.size
+                addView(texto("A soma fecha com o saldo do extrato." + if (sem == 0) "" else
+                    " " + plural(sem, "dia ficou", "dias ficaram") + " sem conferência, por falta de saldo para comparar.", 15f))
+            }
         }
         fun quantos(s: SituacaoItem) = p.itens.count { it.situacao == s }
         listOf(

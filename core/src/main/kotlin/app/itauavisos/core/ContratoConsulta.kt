@@ -14,8 +14,11 @@ data class MesGasto(
     val gasteiAteOMesmoPonto: Long?,
 )
 
-/** O gasto de uma categoria em cada mês, na mesma ordem de [Gastos.meses]. */
-data class GastoCategoria(val categoria: String, val valores: List<Long>)
+/**
+ * O gasto de uma categoria em cada mês, na mesma ordem de [Gastos.meses]. [ateHoje] e [ateOMesmoPonto] (o mês anterior até o mesmo
+ * dia) vêm do script 0.9.0 em diante; null quando o script não mandou.
+ */
+data class GastoCategoria(val categoria: String, val valores: List<Long>, val ateHoje: Long? = null, val ateOMesmoPonto: Long? = null)
 
 /** O gasto de um dia ('AAAA-MM-DD') do mês atual. */
 data class GastoDia(val dia: String, val valor: Long)
@@ -32,6 +35,8 @@ data class Gastos(
     val aClassificar: Int,
     /** Dias sem Salário classificado, só quando passaram de 40; senão null. */
     val semSalarioHaDias: Int?,
+    /** O gasto de cada dia do mês imediatamente anterior, em centavos (script 0.9.0); vazio se não há ou se o script não mandou. */
+    val diasMesAnterior: List<Long> = emptyList(),
 )
 
 /**
@@ -73,13 +78,15 @@ object ContratoConsulta {
         ).joinToString(",") + "}"
         val meses = g.meses.joinToString(",", "[", "]") { mes(it) }
         val categorias = g.porCategoria.joinToString(",", "[", "]") {
-            "{\"categoria\":" + Json.texto(it.categoria) + ",\"valores\":" + it.valores.joinToString(",", "[", "]") + "}"
+            "{\"categoria\":" + Json.texto(it.categoria) + ",\"valores\":" + it.valores.joinToString(",", "[", "]") +
+                (it.ateHoje?.let { v -> ",\"ate_hoje\":$v" } ?: "") + (it.ateOMesmoPonto?.let { v -> ",\"ate_o_mesmo_ponto\":$v" } ?: "") + "}"
         }
         val dias = g.dias.joinToString(",", "[", "]") { "{\"d\":" + Json.texto(it.dia) + ",\"v\":${it.valor}}" }
         val gastos = "{" + listOf(
             "\"formato\":$FORMATO_GASTOS", "\"gerado_em\":" + Json.texto(Horas.isoBrasil(g.geradoEmMs)),
             "\"mes_atual\":" + Json.texto(g.mesAtual), "\"inicio_mes_atual\":" + Json.texto(g.inicioMesAtual),
             "\"dias_decorridos\":${g.diasDecorridos}", "\"meses\":$meses", "\"por_categoria\":$categorias", "\"dias\":$dias",
+            "\"dias_do_mes_anterior\":" + g.diasMesAnterior.joinToString(",", "[", "]"),
             "\"a_classificar\":${g.aClassificar}", "\"sem_salario_ha_dias\":${g.semSalarioHaDias ?: "null"}",
         ).joinToString(",") + "}"
         return "{\"ok\":true,\"formato_consulta\":$FORMATO_CONSULTA,\"gastos\":$gastos}"
@@ -114,14 +121,15 @@ object ContratoConsulta {
                 recebi = centavos(mapa["recebi"]), salario = centavos(mapa["salario"]), outras = centavos(mapa["outras"]),
                 rendimento = centavos(mapa["rendimento"]), gastei = centavos(mapa["gastei"]), sobrou = centavos(mapa["sobrou"]),
                 semCategoria = centavos(mapa["sem_categoria"]),
-                gasteiAteOMesmoPonto = if ("gastei_ate_o_mesmo_ponto" in mapa) centavos(mapa["gastei_ate_o_mesmo_ponto"]) else null,
+                gasteiAteOMesmoPonto = opcional(mapa, "gastei_ate_o_mesmo_ponto"),
             )
         }
         val categorias = lista(g["por_categoria"], CATEGORIAS_MAXIMO).map { c ->
             val mapa = c as? Map<*, *> ?: error("categoria")
             val valores = lista(mapa["valores"], MESES_MAXIMO).map { centavos(it) }
             check(valores.size == meses.size) { "um valor por mês" }
-            GastoCategoria((mapa["categoria"] as? String ?: error("nome")).take(TAMANHO_MAXIMO_DE_NOME), valores)
+            GastoCategoria((mapa["categoria"] as? String ?: error("nome")).take(TAMANHO_MAXIMO_DE_NOME), valores,
+                ateHoje = opcional(mapa, "ate_hoje"), ateOMesmoPonto = opcional(mapa, "ate_o_mesmo_ponto"))
         }
         val dias = lista(g["dias"], DIAS_MAXIMO).map { d ->
             val mapa = d as? Map<*, *> ?: error("dia")
@@ -136,6 +144,7 @@ object ContratoConsulta {
             meses = meses, porCategoria = categorias, dias = dias,
             aClassificar = naoNegativo(g["a_classificar"]),
             semSalarioHaDias = if (diasSemSalario == null) null else naoNegativo(diasSemSalario),
+            diasMesAnterior = if ("dias_do_mes_anterior" in g) lista(g["dias_do_mes_anterior"], DIAS_MAXIMO).map { centavos(it) } else emptyList(),
         )
     }
 
@@ -154,6 +163,9 @@ object ContratoConsulta {
     }
 
     private fun naoNegativo(v: Any?): Int = inteiro(v)?.takeIf { it >= 0 } ?: error("número fora do formato")
+
+    /** Campo que pode não vir. Se veio, tem que ser centavos. */
+    private fun opcional(mapa: Map<*, *>, nome: String): Long? = if (nome in mapa) centavos(mapa[nome]) else null
 
     /** Centavos inteiros (podem ser negativos: estorno maior que as compras do dia). */
     private fun centavos(v: Any?): Long {

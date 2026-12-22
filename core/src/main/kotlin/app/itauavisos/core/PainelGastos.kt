@@ -1,5 +1,7 @@
 package app.itauavisos.core
 
+import java.time.LocalDate
+
 /** Dinheiro e nomes de mês como o Isaac lê: "R$ 1.234,56", "Janeiro". Sem depender de idioma do aparelho. */
 object TextosGastos {
     private val meses = listOf(
@@ -12,6 +14,13 @@ object TextosGastos {
         val inteiro = (absoluto / 100).toString().reversed().chunked(3).joinToString(".").reversed()
         val resto = (absoluto % 100).toString().padStart(2, '0')
         return (if (centavos < 0) "-" else "") + "R$ $inteiro,$resto"
+    }
+
+    /** Reais inteiros, para caber no calendário: 123456 vira "1.235". */
+    fun inteiros(centavos: Long): String {
+        val absoluto = ((if (centavos < 0) -centavos else centavos) + 50) / 100
+        val texto = absoluto.toString().reversed().chunked(3).joinToString(".").reversed()
+        return if (centavos < 0 && absoluto > 0) "-$texto" else texto
     }
 
     /** "2027-01" vira "Janeiro". Fora do formato, devolve o próprio texto (nunca falha na tela). */
@@ -37,108 +46,248 @@ object TextosGastos {
     }
 }
 
-/** Uma categoria na tela: o gasto neste mês e, ao lado, o do mês anterior. [fracao] e [fracaoAnterior] vão de 0 a 1 (tamanho da barra). */
-data class LinhaCategoria(val nome: String, val atual: Long, val anterior: Long?, val fracao: Float, val fracaoAnterior: Float)
+/**
+ * Uma categoria na tela, até hoje. [fracao] é o tamanho da barra (0 a 1) e [marca] a posição do traço do mês passado até o mesmo dia
+ * (null se não há com o que comparar). [semCategoria] é a barra cinza do fim.
+ */
+data class LinhaCategoria(val nome: String, val valor: Long, val fracao: Float, val marca: Float?, val semCategoria: Boolean = false,
+    /** O valor do traço em palavras, para o leitor de tela. */
+    val antes: String? = null)
 
-/** Um dia do mês na tela. [fracao] vai de 0 a 1; estorno (valor negativo) vira barra vazia. */
-data class LinhaDia(val rotulo: String, val valor: Long, val fracao: Float)
+/** O gasto somado dia a dia: este mês até hoje e o mês passado inteiro. [maximo] é o topo do gráfico (sempre 1 ou mais). */
+data class Ritmo(
+    val atual: List<Long>,
+    val anterior: List<Long>,
+    val maximo: Long,
+    /** Valores redondos, em centavos, para as linhas de referência do fundo. */
+    val referencias: List<Long>,
+    val nomeAtual: String,
+    val nomeAnterior: String,
+    /** "7/1": o primeiro dia do gráfico. */
+    val inicio: String,
+    /** O gráfico em palavras, para o leitor de tela. */
+    val descricao: String,
+)
 
-/** Um mês da lista "Meses". */
-data class LinhaMes(val nome: String, val gastei: Long, val recebi: Long, val sobrou: Long)
+/** Uma barra de "até o mesmo dia de cada mês" (no lugar da linha, enquanto o script não manda os dias do mês passado). */
+data class BarraMes(val nome: String, val valor: Long, val fracao: Float)
+
+/** Um dia no calendário. [tom] vai de 0 (sem gasto) a 4 (o mais escuro); o valor está sempre escrito em [texto], em reais inteiros. */
+data class CelulaDia(val dia: Int, val texto: String, val tom: Int)
+
+/** Uma linha do calendário: sete dias de segunda a domingo (null fora do período) e o total da semana, em reais inteiros. */
+data class SemanaCalendario(val dias: List<CelulaDia?>, val total: String)
+
+/** Um mês da lista "Meses": barra do que gastei, traço no que recebi e o resultado em palavras. */
+data class LinhaMes(val nome: String, val fracao: Float, val marca: Float?, val situacao: String)
 
 /**
  * Tudo o que a tela Gastos mostra, já em texto e proporção. Só conta e formata o resumo recebido do script: nenhum texto vindo
- * do script (nome de categoria) é interpretado, só exibido.
+ * do script (nome de categoria) é interpretado, só exibido. Desenho: docs/superpowers/specs/2026-12-22-tela-gastos-ritmo-design.md.
  */
 data class PainelGastos(
+    /** "Janeiro, desde 7/1". */
     val cabecalho: String,
-    val recebi: String,
+    /** "Atualizado em 18/12 10:00". */
+    val atualizadoEm: String,
+    /** "Gastei até hoje", ou "Gastei no mês" quando a lista de dias veio cortada. */
+    val rotuloGastei: String,
     val gastei: String,
-    val sobrou: String,
-    val sobrouNegativo: Boolean,
-    /** Linhas de comparação com o mês anterior (total e "até o mesmo dia"); vazio se só há um mês. */
-    val comparacao: List<String>,
-    val mesAnterior: String?,
+    /** A comparação com o mês passado até o mesmo dia, em palavras, ou por que ela não existe. */
+    val frase: String,
+    val ritmo: Ritmo?,
+    val mesmoPonto: List<BarraMes>,
+    /** Null (os dois) quando não há entrada no mês; [semEntrada] diz por quê. */
+    val recebi: String?,
+    val sobra: String?,
+    val semEntrada: String?,
+    /** O que já está lançado para depois de hoje neste mês (parcelas); null se nada. */
+    val aindaVence: String?,
     val categorias: List<LinhaCategoria>,
-    val dias: List<LinhaDia>,
+    val fraseCategorias: String?,
+    /** O que o traço das categorias quer dizer; null se nenhuma tem traço. */
+    val legendaMarca: String?,
+    val esperamCategoria: String?,
+    val fraseSemana: String?,
+    val semanas: List<SemanaCalendario>,
     /** Quando a lista de dias veio cortada (mês aberto há muito tempo). */
     val avisoDiasCortados: String?,
+    /** Vazio enquanto só existe um mês. */
     val meses: List<LinhaMes>,
-    val semCategoria: String?,
     /** Em destaque: o Salário do mês não foi classificado. */
     val avisoSalario: String?,
     /** Em destaque: o resumo tem mais de 24 horas. */
     val avisoVelho: String?,
-    /** "Atualizado em 18/12 10:00". */
-    val atualizadoEm: String,
 )
 
 object ConstrutorPainel {
     const val VELHO_APOS_MS = 24L * 60 * 60 * 1000
+    const val SEM_CATEGORIA = "Sem categoria"
+    private const val BARRAS_DO_MESMO_PONTO = 4
 
     fun montar(g: Gastos, agoraMs: Long): PainelGastos {
         val atual = g.meses.firstOrNull { it.mes == g.mesAtual } ?: g.meses.firstOrNull()
+        val pos = if (atual == null) 0 else g.meses.indexOf(atual)
         // O script deixa de fora o mês sem lançamentos. Se o próximo da lista não é o mês imediatamente anterior, não há
         // "mês passado" para comparar (senão um mês mais velho passaria por ele).
-        val anterior = if (atual == null) null else g.meses.getOrNull(g.meses.indexOf(atual) + 1)?.takeIf { mesAnteriorDe(atual.mes) == it.mes }
-        val posAtual = if (atual == null) 0 else g.meses.indexOf(atual)
-        val posAnterior = if (anterior == null) -1 else g.meses.indexOf(anterior)
+        val anterior = if (atual == null) null else g.meses.getOrNull(pos + 1)?.takeIf { mesAnteriorDe(atual.mes) == it.mes }
 
-        val comparacao = buildList {
-            if (atual != null && anterior != null) {
-                val nome = TextosGastos.mes(anterior.mes)
-                add("No mês todo, $nome fechou em " + TextosGastos.reais(anterior.gastei) + " e este está em " +
-                    TextosGastos.reais(atual.gastei) + " (" + TextosGastos.diferenca(atual.gastei, anterior.gastei) + ").")
-                anterior.gasteiAteOMesmoPonto?.let {
-                    add("Até o mesmo dia de $nome você tinha gasto " + TextosGastos.reais(it) + ": hoje " +
-                        TextosGastos.diferenca(atual.gastei, it).let { d -> if (d == "igual") "está igual" else "está $d" } + ".")
-                }
-            }
-        }
+        // O gastei do mês inclui parcela que vence depois de hoje; os dias não. Só com a lista completa dá para separar.
+        val completo = g.dias.size >= g.diasDecorridos && g.dias.isNotEmpty()
+        val gastei = atual?.gastei ?: 0L
+        val ateHoje = if (completo) g.dias.sumOf { it.valor } else gastei
+        val recebi = atual?.recebi ?: 0L
 
-        val linhas = g.porCategoria.filter { c ->
-            (c.valores.getOrNull(posAtual) ?: 0L) != 0L || (posAnterior >= 0 && (c.valores.getOrNull(posAnterior) ?: 0L) != 0L)
-        }.sortedByDescending { it.valores.getOrNull(posAtual) ?: 0L }
-        val maiorCategoria = linhas.maxOfOrNull { c ->
-            maxOf(c.valores.getOrNull(posAtual) ?: 0L, if (posAnterior >= 0) c.valores.getOrNull(posAnterior) ?: 0L else 0L)
-        }?.coerceAtLeast(1L) ?: 1L
-        val categorias = linhas.map { c ->
-            val a = c.valores.getOrNull(posAtual) ?: 0L
-            val p = if (posAnterior >= 0) c.valores.getOrNull(posAnterior) ?: 0L else null
-            LinhaCategoria(c.categoria, a, p, proporcao(a, maiorCategoria), proporcao(p ?: 0L, maiorCategoria))
-        }
-
-        val maiorDia = g.dias.maxOfOrNull { it.valor }?.coerceAtLeast(1L) ?: 1L
-        val dias = g.dias.map { LinhaDia(TextosGastos.diaDoMes(it.dia).toString(), it.valor, proporcao(it.valor, maiorDia)) }
-        val cortados = if (g.dias.size < g.diasDecorridos) "Mostrando só os últimos ${g.dias.size} dias do mês." else null
-
-        // O valor é do mês atual; a contagem do script é de todos os meses. Por isso não ficam na mesma frase.
-        val valorSem = atual?.semCategoria?.takeIf { it != 0L }
-        val semCategoria = if (valorSem == null && g.aClassificar == 0) null else listOfNotNull(
-            valorSem?.let { "Sem categoria neste mês: " + TextosGastos.reais(it) + "." },
-            if (g.aClassificar > 0) "Ao todo, ${g.aClassificar} lançamento(s) esperam categoria (de todos os meses)." else null,
-            "Escolha a categoria na planilha.",
-        ).joinToString(" ")
-
+        val ritmo = if (atual == null || anterior == null || !completo || g.diasMesAnterior.isEmpty()) null else ritmo(g, atual, anterior)
+        val categorias = categorias(g, pos, atual, completo, anterior)
+        val temMarca = categorias.any { it.marca != null }
         return PainelGastos(
-            cabecalho = if (atual == null) "Sem meses ainda" else TextosGastos.mes(atual.mes) + ", do dia " + TextosGastos.diaDoMes(atual.inicio),
-            recebi = TextosGastos.reais(atual?.recebi ?: 0L),
-            gastei = TextosGastos.reais(atual?.gastei ?: 0L),
-            sobrou = TextosGastos.reais(atual?.sobrou ?: 0L),
-            sobrouNegativo = (atual?.sobrou ?: 0L) < 0,
-            comparacao = comparacao,
-            mesAnterior = anterior?.let { TextosGastos.mes(it.mes) },
+            cabecalho = if (atual == null) "Sem meses ainda" else TextosGastos.mes(atual.mes) + ", desde " + TextosGastos.diaCurto(atual.inicio),
+            atualizadoEm = "Atualizado em " + Horas.curtaBrasil(g.geradoEmMs),
+            rotuloGastei = if (completo) "Gastei até hoje" else "Gastei no mês",
+            gastei = TextosGastos.reais(ateHoje),
+            frase = frase(g, atual, anterior, ateHoje),
+            ritmo = ritmo,
+            mesmoPonto = if (ritmo != null || atual == null || anterior == null) emptyList() else mesmoPonto(g, atual, ateHoje),
+            recebi = if (recebi > 0) TextosGastos.reais(recebi) else null,
+            sobra = if (recebi > 0) TextosGastos.reais(recebi - gastei) else null,
+            semEntrada = if (recebi > 0) null else "Nenhuma entrada registrada neste mês ainda. Por isso não mostro a sobra.",
+            aindaVence = (gastei - ateHoje).takeIf { it > 0 }?.let { TextosGastos.reais(it) },
             categorias = categorias,
-            dias = dias,
-            avisoDiasCortados = cortados,
-            meses = g.meses.map { LinhaMes(TextosGastos.mes(it.mes), it.gastei, it.recebi, it.sobrou) },
-            semCategoria = semCategoria,
+            fraseCategorias = if (anterior == null) null else maiorAlta(g, TextosGastos.mes(anterior.mes).lowercase()),
+            legendaMarca = if (temMarca && anterior != null) TextosGastos.mes(anterior.mes) + " até o mesmo dia" else null,
+            esperamCategoria = when (g.aClassificar) {
+                0 -> null
+                1 -> "Ao todo, 1 lançamento espera categoria. Escolha na planilha."
+                else -> "Ao todo, ${g.aClassificar} lançamentos esperam categoria. Escolha na planilha."
+            },
+            fraseSemana = fraseSemana(g, completo && anterior != null),
+            semanas = calendario(g.dias),
+            avisoDiasCortados = if (g.dias.size < g.diasDecorridos) "Mostrando só os últimos ${g.dias.size} dias do mês." else null,
+            meses = if (g.meses.size < 2) emptyList() else meses(g, atual),
             avisoSalario = g.semSalarioHaDias?.let { "Salário do mês ainda sem classificar (há $it dias). Classifique o Salário na planilha." },
             avisoVelho = if (agoraMs - g.geradoEmMs > VELHO_APOS_MS)
                 "Estes números são de " + Horas.curtaBrasil(g.geradoEmMs) + ", há mais de 24 horas. O script pode ter parado: confira a planilha."
             else null,
-            atualizadoEm = "Atualizado em " + Horas.curtaBrasil(g.geradoEmMs),
         )
+    }
+
+    private fun frase(g: Gastos, atual: MesGasto?, anterior: MesGasto?, ateHoje: Long): String {
+        if (atual == null || g.meses.size < 2) return "Este é o primeiro mês. A comparação aparece quando o próximo começar."
+        val antes = anterior?.gasteiAteOMesmoPonto
+        val nome = TextosGastos.mes(anterior?.mes ?: mesAnteriorDe(atual.mes) ?: "").lowercase()
+        return when {
+            antes == null -> "Não há gastos de $nome para comparar."
+            antes == ateHoje -> "Igual a $nome até o mesmo dia."
+            else -> TextosGastos.diferenca(ateHoje, antes) + " que em $nome até o mesmo dia."
+        }
+    }
+
+    private fun ritmo(g: Gastos, atual: MesGasto, anterior: MesGasto): Ritmo {
+        val esta = acumular(g.dias.map { it.valor })
+        val passada = acumular(g.diasMesAnterior)
+        val nome = TextosGastos.mes(atual.mes)
+        val nomeAntes = TextosGastos.mes(anterior.mes)
+        return Ritmo(
+            atual = esta, anterior = passada, maximo = maxOf(esta.max(), passada.max(), 1L),
+            referencias = referencias(maxOf(esta.max(), passada.max(), 1L)),
+            nomeAtual = nome, nomeAnterior = nomeAntes, inicio = TextosGastos.diaCurto(atual.inicio),
+            descricao = "Gasto somado dia a dia. $nome está em ${TextosGastos.reais(esta.last())}. $nomeAntes estava em " +
+                "${TextosGastos.reais(passada[minOf(esta.size, passada.size) - 1])} no mesmo dia e fechou em ${TextosGastos.reais(passada.last())}.",
+        )
+    }
+
+    /** De 1 a 4 valores redondos (1, 2 ou 5 vezes 10, 100...) até [maximo]; nenhum abaixo de R$ 1. */
+    internal fun referencias(maximo: Long): List<Long> {
+        var base = 100L
+        while (true) {
+            for (m in listOf(1L, 2L, 5L)) {
+                val passo = base * m
+                if (maximo / passo <= 3) return (1..maximo / passo).map { it * passo }
+            }
+            base *= 10
+        }
+    }
+
+    private fun acumular(dias: List<Long>): List<Long> = dias.runningReduce { soma, v -> soma + v }
+
+    private fun mesmoPonto(g: Gastos, atual: MesGasto, ateHoje: Long): List<BarraMes> {
+        val valores = g.meses.mapNotNull { m ->
+            val v = if (m == atual) ateHoje else m.gasteiAteOMesmoPonto
+            if (v == null) null else TextosGastos.mes(m.mes) to v
+        }.take(BARRAS_DO_MESMO_PONTO)
+        if (valores.size < 2) return emptyList()
+        val maior = valores.maxOf { it.second }.coerceAtLeast(1L)
+        return valores.map { (nome, v) -> BarraMes(nome, v, proporcao(v, maior)) }
+    }
+
+    private fun categorias(g: Gastos, pos: Int, atual: MesGasto?, completo: Boolean, anterior: MesGasto?): List<LinhaCategoria> {
+        class Item(val nome: String, val valor: Long, val antes: Long)
+        val itens = g.porCategoria.map { c ->
+            Item(c.categoria, c.ateHoje.takeIf { completo } ?: c.valores.getOrNull(pos) ?: 0L, if (anterior != null) c.ateOMesmoPonto ?: 0L else 0L)
+        }.filter { it.valor != 0L || it.antes > 0L }.sortedByDescending { it.valor }
+        val sem = atual?.semCategoria ?: 0L
+        val maior = maxOf(itens.maxOfOrNull { maxOf(it.valor, it.antes) } ?: 0L, sem, 1L)
+        val nomeAntes = TextosGastos.mes(anterior?.mes ?: "").lowercase()
+        val linhas = itens.map {
+            LinhaCategoria(it.nome, it.valor, proporcao(it.valor, maior), if (it.antes > 0L) proporcao(it.antes, maior) else null,
+                antes = if (it.antes > 0L) TextosGastos.reais(it.antes) + " em $nomeAntes até o mesmo dia" else null)
+        }
+        return if (sem == 0L) linhas else linhas + LinhaCategoria(SEM_CATEGORIA, sem, proporcao(sem, maior), null, semCategoria = true)
+    }
+
+    /** A categoria que mais subiu até o mesmo dia; null se nenhuma subiu ou se o script não mandou a comparação. */
+    private fun maiorAlta(g: Gastos, nomeAntes: String): String? {
+        val (nome, alta) = g.porCategoria.mapNotNull { c ->
+            val hoje = c.ateHoje
+            val antes = c.ateOMesmoPonto
+            if (hoje == null || antes == null) null else c.categoria to hoje - antes
+        }.maxByOrNull { it.second } ?: return null
+        return if (alta <= 0) null else "$nome foi o que mais subiu: ${TextosGastos.reais(alta)} a mais que em $nomeAntes."
+    }
+
+    /** Os dias do mês anterior vêm logo antes dos deste mês, então as duas semanas podem atravessar a virada. */
+    private fun fraseSemana(g: Gastos, podeJuntar: Boolean): String? {
+        val dias = (if (podeJuntar) g.diasMesAnterior else emptyList()) + g.dias.map { it.valor }
+        if (dias.size < 14) return null
+        return "Últimos 7 dias: " + TextosGastos.reais(dias.takeLast(7).sum()) + ". Nos 7 anteriores: " +
+            TextosGastos.reais(dias.dropLast(7).takeLast(7).sum()) + "."
+    }
+
+    private fun calendario(dias: List<GastoDia>): List<SemanaCalendario> {
+        // O formato é conferido na leitura, mas "2027-02-31" passa por ele: um dia que não existe tira só o calendário, não a tela.
+        val datas = dias.map { d -> runCatching { LocalDate.parse(d.dia) }.getOrNull() ?: return emptyList() }
+        return dias.zip(datas).groupBy { (_, data) -> data.minusDays((data.dayOfWeek.value - 1).toLong()) }.toSortedMap().values.map { semana ->
+            val celulas = arrayOfNulls<CelulaDia>(7)
+            semana.forEach { (d, data) ->
+                celulas[data.dayOfWeek.value - 1] = CelulaDia(data.dayOfMonth, TextosGastos.inteiros(d.valor), tom(d.valor))
+            }
+            SemanaCalendario(celulas.toList(), TextosGastos.inteiros(semana.sumOf { it.first.valor }))
+        }
+    }
+
+    /** Faixas fixas (até R$ 50, 100, 200 e acima), para a mesma cor querer dizer o mesmo valor todo dia. */
+    private fun tom(centavos: Long): Int = when {
+        centavos <= 0 -> 0
+        centavos < 50_00 -> 1
+        centavos < 100_00 -> 2
+        centavos < 200_00 -> 3
+        else -> 4
+    }
+
+    private fun meses(g: Gastos, atual: MesGasto?): List<LinhaMes> {
+        val maior = g.meses.maxOf { maxOf(it.gastei, it.recebi) }.coerceAtLeast(1L)
+        return g.meses.map { m ->
+            LinhaMes(
+                nome = TextosGastos.mes(m.mes), fracao = proporcao(m.gastei, maior), marca = if (m.recebi > 0) proporcao(m.recebi, maior) else null,
+                situacao = when {
+                    m == atual -> "até agora"
+                    m.recebi <= 0 -> "sem entradas registradas"
+                    m.sobrou < 0 -> "faltou " + TextosGastos.reais(-m.sobrou)
+                    else -> "sobrou " + TextosGastos.reais(m.sobrou)
+                },
+            )
+        }
     }
 
     /** "2027-01" vira "2026-12". Fora do formato, devolve null (nunca bate com nenhum mês). */

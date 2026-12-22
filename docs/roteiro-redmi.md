@@ -90,15 +90,18 @@ Para cada caso, depois de fazer, abra o diagnóstico e confira o resultado esper
 
 Quando todos os casos derem o esperado, a fase 3 fecha e o Claude detalha a fase 4 com você.
 
-## 5. Tela Gastos (app 0.6.0)
-Antes de instalar o app 0.6.0, publique o script 0.8.0 (passo a passo em `docs/planilha.md`) e compare o Resumo e o Painel da planilha
+## 5. Tela Gastos (app 0.8.0)
+Publique antes o script 0.9.0 (passo a passo em `docs/planilha.md`) e compare o Resumo e o Painel da planilha
 com os seus números. A tela só mostra o que o script já calculou.
 
 | Caso | O que fazer | Esperado |
 |---|---|---|
-| Abrir | Na tela principal, toque em "Ver gastos" (o botão só aparece com o envio configurado) | Mês atual ("Mês, do dia N"), Recebi, Gastei, Sobrou, categorias e dias |
+| Abrir | Na tela principal, toque em "Ver gastos" (o botão só aparece com o envio configurado) | "Gastei até hoje" com a comparação em palavras, a linha do mês, "Onde foi", o calendário e os meses |
+| Letra grande | Aumente a letra do celular nos Ajustes e abra de novo | Nada cortado; os valores do calendário encolhem até caber |
+| Primeiro mês | (enquanto só houver um mês na planilha) | A tela diz que a comparação aparece quando o próximo mês começar |
+| Script 0.8.0 | Abra a tela antes de publicar o script 0.9.0 | Barras "até o mesmo dia de cada mês" no lugar da linha (se já houver dois meses) |
 | Sem internet | Ligue o modo avião e abra "Ver gastos" | Os números da última vez continuam na tela, com o aviso "Sem internet agora" |
-| Script antigo | (só se o script ainda for o 0.7.x) | "O script publicado é antigo...": publique o 0.8.0 |
+| Script antigo | (só se o script ainda for o 0.7.x) | "O script publicado é antigo...": publique o 0.9.0 |
 | Sem categoria | Deixe uma compra sem categoria na planilha | A tela diz quanto falta classificar e manda escolher na planilha |
 | Dado velho | (só se a passada do script parar por mais de 24 horas) | Aviso amarelo "há mais de 24 horas" |
 

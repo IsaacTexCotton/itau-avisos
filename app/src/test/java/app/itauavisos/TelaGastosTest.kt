@@ -81,17 +81,17 @@ class TelaGastosTest {
         val tela = abrir()
         assertEquals(1, fila.size)
         val t = textos(tela)
-        assertTrue(t.toString(), "Janeiro, do dia 7" in t)
-        assertTrue(t.toString(), "Gastei: R$ 755,00" in t)
+        assertTrue(t.toString(), "Janeiro, desde 7/1" in t)
+        assertTrue(t.toString(), "R$ 735,00" in t)
         assertTrue(t.toString(), "Atualizando..." in t)
     }
 
     @Test fun `numeros novos trocam a copia e ficam guardados`() {
         TelaGastos.guarda(app).gravar(gastos())
-        val novo = gastos().copy(meses = gastos().meses.map { it.copy(gastei = 99900) })
+        val novo = gastos().copy(dias = listOf(GastoDia("2027-01-07", 99900), GastoDia("2027-01-08", 0)))
         TelaGastos.buscador = { BuscaGastos.Resultado.Novo(novo) }
         val tela = abrir()
-        assertTrue("Gastei: R$ 999,00" in textos(tela))
+        assertTrue("R$ 999,00" in textos(tela))
         assertEquals(novo, TelaGastos.guarda(app).ler())
         assertFalse(textos(tela).any { "Sem internet" in it })
     }
@@ -100,7 +100,7 @@ class TelaGastosTest {
         TelaGastos.guarda(app).gravar(gastos())
         val tela = abrir()
         val t = textos(tela)
-        assertTrue("Gastei: R$ 755,00" in t)
+        assertTrue("R$ 735,00" in t)
         assertTrue(t.toString(), t.any { it.startsWith("Sem internet agora") })
         assertEquals(gastos(), TelaGastos.guarda(app).ler())     // a cópia não foi apagada
     }
@@ -137,7 +137,7 @@ class TelaGastosTest {
         // Texto selecionável vira Spannable com spans internos de seleção; o que não pode haver é formatação nem link.
         val formatacao = (visto.text as? Spanned)?.getSpans(0, visto.text.length, android.text.style.CharacterStyle::class.java)
         assertTrue(formatacao.orEmpty().toList().toString(), formatacao.isNullOrEmpty())
-        assertEquals(estranho + " · R$ 480,00", visto.text.toString())
+        assertEquals(estranho, visto.text.toString())
         assertFalse(visto.movementMethod is android.text.method.LinkMovementMethod)
         assertNull(shadowOf(tela).nextStartedActivity)
     }
@@ -156,7 +156,7 @@ class TelaGastosTest {
             TelaGastos.buscador = { resultado }
             val t = textos(abrir())
             assertTrue("$trecho em $t", t.any { trecho in it })
-            assertTrue("Gastei: R$ 755,00" in t)     // a cópia fica em todos os casos
+            assertTrue("R$ 735,00" in t)     // a cópia fica em todos os casos
         }
     }
 
@@ -170,7 +170,7 @@ class TelaGastosTest {
         TelaGastos.guarda(app).gravar(gastos())
         TelaGastos.buscador = { throw IllegalStateException("texto com a chave abc") }
         val t = textos(abrir())
-        assertTrue("Gastei: R$ 755,00" in t)
+        assertTrue("R$ 735,00" in t)
         assertFalse(t.any { "abc" in it })
     }
 
@@ -217,6 +217,56 @@ class TelaGastosTest {
         botao(tela, "Atualizar").performClick()
         assertEquals(antes, Caderno.ler(app).paraTexto())
         assertNull(shadowOf(tela).nextStartedService)
+    }
+
+    // ---------- o desenho novo (0.8.0) ----------
+
+    private fun completo() = gastos().let { g ->
+        g.copy(diasMesAnterior = listOf(15000L, 10000L) + List(30) { 0L } + 47000L,
+            porCategoria = listOf(GastoCategoria("Mercado", listOf(48000, 42000), 48000, 15000)))
+    }
+
+    @Test fun `com o script novo mostra a linha, a categoria que subiu, o calendario e os meses`() {
+        TelaGastos.guarda(app).gravar(completo())
+        val tela = abrir()
+        val t = textos(tela)
+        assertTrue(t.toString(), "R$ 485,00 a mais que em dezembro até o mesmo dia." in t)
+        assertTrue(t.toString(), "Mercado foi o que mais subiu: R$ 330,00 a mais que em dezembro." in t)
+        assertTrue(t.toString(), listOf("Onde foi", "Em que dias", "Meses", "Recebi", "Sobra até agora", "Sem categoria").all { it in t })
+        assertTrue(t.toString(), "sobrou R$ 2.780,00" in t)
+        assertEquals(1, vistas(tela).filterIsInstance<GraficoRitmo>().size)
+        assertTrue(vistas(tela).any { it.contentDescription == "R$ 150,00 em dezembro até o mesmo dia" })
+        assertTrue(vistas(tela).any { it.contentDescription == "Dia 8: 690 reais" })
+    }
+
+    @Test fun `com o script antigo a tela abre sem a linha e com as barras do mesmo dia`() {
+        TelaGastos.guarda(app).gravar(gastos())
+        val tela = abrir()
+        assertTrue(vistas(tela).none { it is GraficoRitmo })
+        assertTrue("Gasto até o mesmo dia de cada mês" in textos(tela))
+    }
+
+    @Test fun `no primeiro mes a tela explica o que falta`() {
+        TelaGastos.guarda(app).gravar(gastos().let { g ->
+            g.copy(meses = listOf(g.meses[0].copy(recebi = 0, salario = 0, outras = 0, sobrou = -75500)),
+                porCategoria = g.porCategoria.map { it.copy(valores = it.valores.take(1)) })
+        })
+        val t = textos(abrir())
+        assertTrue(t.toString(), t.any { it.startsWith("Este é o primeiro mês") })
+        assertTrue(t.toString(), t.any { it.startsWith("Nenhuma entrada registrada") })
+        assertFalse("Meses" in t || "Sobra até agora" in t)
+    }
+
+    @Test fun `as vistas se desenham em tela estreita e com valores extremos`() {
+        val extremo = completo().let { g -> g.copy(dias = listOf(GastoDia("2027-01-07", -300), GastoDia("2027-01-08", 123_456_789)),
+            meses = listOf(g.meses[0].copy(gastei = 123_456_489), g.meses[1])) }
+        TelaGastos.guarda(app).gravar(extremo)
+        val raiz = abrir().window.decorView
+        for (largura in listOf(320, 1080)) {
+            raiz.measure(View.MeasureSpec.makeMeasureSpec(largura, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY))
+            raiz.layout(0, 0, largura, 2400)
+            raiz.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(largura, 2400, android.graphics.Bitmap.Config.ARGB_8888)))
+        }
     }
 
     private fun vistas(a: Activity): List<View> {

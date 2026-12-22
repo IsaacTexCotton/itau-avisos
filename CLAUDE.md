@@ -14,6 +14,9 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
   Categorias no app (`Livro`, `Perguntas`, `TelaCards`, `TelaLista`; regras em `core`, `LivroCategorias.kt`): o app lembra o lugar, pergunta o que
   é novo e manda a escolha ao script (`EntregadorEscolhas`, formato_escolhas 1). Quem manda na categoria é o app; a planilha é cópia
   (`docs/superpowers/specs/2026-12-22-categorias-no-app-design.md`).
+  Extrato em PDF (`TelaExtrato`, `LeitorPdf`; regras em `core`, `Extrato.kt` e `PlanoExtrato.kt`): lido só no celular, pela posição das letras,
+  conferido pelo saldo e comparado com os avisos (`docs/superpowers/specs/2026-12-22-extrato-pdf-design.md`). Nunca pedir nem usar um extrato
+  de verdade: os testes usam `ferramentas/extrato-inventado.py`.
   Tela Gastos (`TelaGastos`): abre com a última cópia (`GuardaGastos`, `filesDir/gastos.json`), busca o resumo no script
   (`BuscaGastos`, consulta `gastos` com a mesma chave, `docs/contrato.md`) e mostra o ritmo do mês, categorias, calendário e meses (desenho em
   `docs/superpowers/specs/2026-12-22-tela-gastos-ritmo-design.md`; as vistas desenhadas ficam em `VistasGastos.kt`). As contas e os textos
@@ -48,7 +51,7 @@ não afetam; na dúvida, roda). O emulador (o mais caro, uns 30 minutos) também
 
 Versões: Gradle 9.9.4 (wrapper), plugin do Android 9.5.3 com o Kotlin embutido e Kotlin 2.5.0 (os dois
 no `build.gradle.kts` da raiz, juntos, para o core e o app usarem o mesmo Kotlin), Java 17, OkHttp 5.5.1
-(`core/build.gradle.kts`) e WorkManager 2.12.0 (`app/build.gradle.kts`). Depois de mudar uma versão,
+(`core/build.gradle.kts`) e WorkManager 2.12.0 e PdfBox-Android 2.0.27.0 sem o BouncyCastle (`app/build.gradle.kts`). Depois de mudar uma versão,
 rode as quatro checagens; a do app só roda no GitHub.
 
 ## Regras que nunca mudam

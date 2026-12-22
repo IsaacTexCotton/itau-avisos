@@ -223,7 +223,10 @@ Exemplo comum aos dois lados: `exemplos/escolhas-app.json`.
 - `vez`: inteiro que cresce a cada escolha no celular. Se dois pedidos chegam trocados, fica a escolha de `vez` maior.
 - O estorno de uma compra vai com a sua própria escolha, igual à da compra: os dois lados nem sempre ligam um ao outro.
 - `lancar` (opcional): `{ "centavos", "hora", "descricao" }`, para o salário que o Itaú não avisou. O `id` é sorteado pelo app.
-- No máximo 50 escolhas por pedido. **Loja, pessoa e texto do aviso nunca vão**: o script já tem o aviso.
+  Com `"origem": "extrato"` (script 0.11.0) é uma linha do extrato em PDF que o Isaac confirmou: o `id` vem do dia, do valor, do tipo e do
+  começo da descrição, então a mesma linha tem sempre o mesmo; a `hora` é meio-dia, porque o extrato só traz o dia; e a `descricao` é só o
+  tipo ("Compra no débito", "Pix enviado"...). O script 0.10.0 aceita o pedido, mas trata a linha como lançamento à mão.
+- No máximo 50 escolhas por pedido. **Loja, pessoa e texto do aviso nunca vão**, nem os do extrato: ficam no celular.
 
 Resposta: `{ "ok": true, "formato_escolhas": 1, "recebidas": ["<id>", "..."] }`. "Recebida" quer dizer guardada na fila do script; a passada
 aplica em até 5 minutos. Repetir a mesma escolha não muda nada, e a última vale.

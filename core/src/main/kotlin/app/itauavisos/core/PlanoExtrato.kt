@@ -36,6 +36,7 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
         private const val DIAS_COMPRA = 4L
         private const val DIAS_OUTROS = 2L
         private const val LETRAS_DE_UM_NOME = 5
+        private const val LETRAS_NA_CHAVE = 10
         private val reMeu = Regex("cofrinho|aplic|resgate|cdb|invest")
         private val reFatura = Regex("fatura|pagtocart|pagcartao|pagamentocartao|cartaocredito|itaucard")
 
@@ -77,8 +78,9 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
                 reMeu.containsMatchIn(tipo) || (saiu && reFatura.containsMatchIn(tipo)) -> Categorias.E_MEU
                 else -> ""
             }
-            // A mesma linha tem sempre o mesmo código; a vez separa duas compras iguais no mesmo dia.
-            val chave = listOf(l.dia, l.centavos, tipo, junto(l.descricao)).joinToString("|")
+            // A mesma linha tem sempre o mesmo código; a vez separa duas compras iguais no mesmo dia. Do nome vale só o começo: noutro
+            // extrato a página vira noutro lugar, e uma descrição de duas linhas pode sair cortada.
+            val chave = listOf(l.dia, l.centavos, tipo, junto(l.descricao).take(LETRAS_NA_CHAVE)).joinToString("|")
             val vez = (vezes[chave] ?: 0) + 1
             vezes[chave] = vez
             val quem = if (especie == Especie.OUTRO) listOf(l.tipo, l.descricao).filter { it.isNotEmpty() }.joinToString(": ") else l.descricao

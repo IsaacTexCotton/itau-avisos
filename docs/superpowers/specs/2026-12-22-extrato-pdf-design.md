@@ -33,7 +33,7 @@ O modelo do extrato não deixa claro se o saldo do dia é o do fim ou o do come�
 |---|---|---|
 | já tinha chegado por aviso | mesmo valor e sentido, mesmo tipo, nome que combina, aviso no mesmo dia ou até 4 dias antes (compra) ou 2 (resto) | desmarcada |
 | parece com um aviso | mesmo valor e sentido nesses dias, mas o nome ou o tipo não combina | desmarcada, mostrando com qual parece |
-| já entrou por outro extrato | a mesma linha (dia, valor, tipo, descrição e a vez dela no dia) | nem aparece, só é contada |
+| já entrou por outro extrato | a mesma linha (dia, valor, tipo, começo da descrição e a vez dela no dia) | nem aparece, só é contada |
 | deixada de fora antes | idem, mas ele desmarcou | desmarcada |
 | nova | o resto | marcada |
 

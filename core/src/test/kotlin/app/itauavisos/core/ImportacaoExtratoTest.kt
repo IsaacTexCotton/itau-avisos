@@ -191,6 +191,11 @@ class ImportacaoExtratoTest {
         assertEquals(listOf(SituacaoItem.NOVO, SituacaoItem.JA_ENTROU), plano(compra("2026-12-17", "PADARIA EXEMPLO", 1000), velha).situacoes())
     }
 
+    @Test fun `descricao cortada pela virada da pagina ainda e a mesma linha`() {
+        plano(compra("2026-12-05", "MERCADO CENTRAL DA VILA EXEMPLO", 1000)).guardarMarcados()
+        assertEquals(listOf(SituacaoItem.JA_ENTROU), plano(compra("2026-12-05", "MERCADO CENTRAL DA", 1000)).situacoes())
+    }
+
     @Test fun `o que ele deixou de fora volta desmarcado, e ainda pode entrar`() {
         val linhas = arrayOf(compra("2026-12-05", "PADARIA EXEMPLO", 1000), compra("2026-12-06", "MERCADO EXEMPLO", 2000))
         val p = plano(*linhas)

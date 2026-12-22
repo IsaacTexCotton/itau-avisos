@@ -101,7 +101,7 @@ com os seus números. A tela só mostra o que o script já calculou.
 | Primeiro mês | (enquanto só houver um mês na planilha) | A tela diz que a comparação aparece quando o próximo mês começar |
 | Script 0.8.0 | Abra a tela antes de publicar o script 0.9.0 | Barras "até o mesmo dia de cada mês" no lugar da linha (se já houver dois meses) |
 | Sem internet | Ligue o modo avião e abra "Ver gastos" | Os números da última vez continuam na tela, com o aviso "Sem internet agora" |
-| Script antigo | (só se o script ainda for o 0.7.x) | "O script publicado é antigo...": publique o 0.10.0 |
+| Script antigo | (só se o script ainda for o 0.7.x) | "O script publicado é antigo...": publique o 0.11.0 |
 | Sem categoria | Deixe um gasto sem categoria | A tela diz quantos esperam e leva para "Organizar gastos" |
 | Dado velho | (só se a passada do script parar por mais de 24 horas) | Aviso amarelo "há mais de 24 horas" |
 
@@ -121,7 +121,7 @@ O widget só mostra o que o app já guarda no celular; não usa internet.
 Anote se o lançador do HyperOS não oferecer o widget ou se o quadro ficar cortado, e mande ao Claude.
 
 ## 7. Categorias no app (app 0.9.0)
-Publique o script 0.10.0 (`docs/planilha.md`) antes ou depois; sem ele as escolhas ficam guardadas no celular.
+Publique o script 0.11.0 (`docs/planilha.md`) antes ou depois; sem ele as escolhas ficam guardadas no celular.
 
 | Caso | O que fazer | Esperado |
 |---|---|---|
@@ -135,3 +135,16 @@ Publique o script 0.10.0 (`docs/planilha.md`) antes ou depois; sem ele as escolh
 | Leitor de tela | (opcional) Ligue o TalkBack e organize um gasto só tocando | Card e categoria são lidos como botões; não é preciso arrastar |
 | Noite | Deixe um gasto sem categoria até 20h30 | Um lembrete só, sem som, até 20h45 |
 | Chegou ao script | Espere 5 minutos e toque em Atualizar na tela Gastos | A categoria aparece em "Onde foi" |
+
+## 8. Extrato em PDF (app 0.10.0)
+Publique o script 0.11.0 antes. Use um extrato baixado no dia. Se algo der errado, conte o que a tela disse; **não mande o PDF nem foto dele**.
+
+| Caso | O que fazer | Esperado |
+|---|---|---|
+| Abrir | Lista de gastos → "Colocar o extrato (PDF)" → "Escolher o PDF" | O seletor de arquivos abre, com o extrato em Downloads |
+| Ler | Escolha o extrato | Em poucos segundos aparecem o número de lançamentos e o período; confira a primeira e a última linha com o PDF |
+| Saldo | Leia a frase sobre a soma | "A soma fecha com o saldo do extrato". Se não fechar, anote quantos dias e se foi em todos |
+| Repetidos | Procure um gasto que chegou por aviso | Está desmarcado, com "já chegou por aviso" |
+| Guardar | Toque em "Guardar" e depois em "Organizar gastos" | Os sem categoria viram cards, só com o dia |
+| De novo | Coloque o mesmo PDF outra vez | "já tinham entrado por um extrato", e nada para guardar |
+| Total | Espere uns 15 minutos e toque em Atualizar na tela Gastos | Os meses do extrato aparecem em "Meses" |

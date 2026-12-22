@@ -24,7 +24,8 @@ object ContratoEscolhas {
         "\"id\":" + Json.texto(g.id),
         "\"categoria\":" + Json.texto(g.categoria),
         "\"reembolso_de\":" + Json.texto(g.reembolsoDe),
-        "\"sinal\":" + Json.texto(g.sinal.name.lowercase()),
+        "\"sinal\":" + Json.texto(g.sinalCerto.name.lowercase()),
+        "\"vez\":" + g.vez,
         if (!g.manual) null else "\"lancar\":{" + listOf(
             "\"centavos\":" + g.centavos,
             "\"hora\":" + Json.texto(Horas.isoBrasil(g.ms)),
@@ -50,7 +51,8 @@ object ContratoEscolhas {
 
 /**
  * Manda ao script as escolhas que ele ainda não tem. Um problema aqui nunca para o envio dos avisos: a escolha continua
- * guardada e o motivo fica em [LivroCategorias.erro], para a tela explicar.
+ * guardada e o motivo fica em [LivroCategorias.erro], para a tela explicar. Um envio por vez no app todo: dois ao mesmo tempo
+ * poderiam chegar trocados e deixar no script a escolha velha.
  */
 class EntregadorEscolhas(private val transporte: Transporte, private val lotesPorVez: Int = 10) {
     enum class Resultado {
@@ -62,7 +64,10 @@ class EntregadorEscolhas(private val transporte: Transporte, private val lotesPo
         RECUSADO,
     }
 
-    fun enviar(guarda: GuardaLivro, chave: String, deveParar: () -> Boolean = { false }): Resultado {
+    fun enviar(guarda: GuardaLivro, chave: String, deveParar: () -> Boolean = { false }): Resultado =
+        synchronized(UM_POR_VEZ) { enviarTudo(guarda, chave, deveParar) }
+
+    private fun enviarTudo(guarda: GuardaLivro, chave: String, deveParar: () -> Boolean): Resultado {
         repeat(lotesPorVez) {
             if (deveParar()) return Resultado.TENTAR_DEPOIS
             val lote = guarda.ler().paraEnviar(ContratoEscolhas.LOTE_MAXIMO)
@@ -96,5 +101,8 @@ class EntregadorEscolhas(private val transporte: Transporte, private val lotesPo
         return Resultado.TENTAR_DEPOIS
     }
 
-    private companion object { val PASSAM_SOZINHOS = setOf("ocupado", "fila_cheia") }
+    private companion object {
+        val PASSAM_SOZINHOS = setOf("ocupado", "fila_cheia")
+        val UM_POR_VEZ = Any()
+    }
 }

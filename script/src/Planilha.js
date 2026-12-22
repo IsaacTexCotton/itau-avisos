@@ -1202,19 +1202,21 @@ function ocupacaoDaFila(baldes) {
 var ESCOLHAS_BALDES = 4; // cabem mais de 300 escolhas; as Propriedades têm limite no total
 var DIAS_ESPERANDO_ESCOLHA = 2;
 
-/** Uma escolha do app como fica guardada: i ID curto, c categoria, r reembolso de, s sinal, l lançamento à mão, t minuto em que chegou. */
+/** Uma escolha do app como fica guardada: i ID curto, c categoria, r reembolso de, s sinal, l lançamento à mão, t minuto em que chegou, n a vez. */
 function entradaDeEscolha(e, agora) {
-  var x = { i: chaveCurta(e.id), c: e.categoria, r: e.reembolso_de, s: e.sinal, t: Math.floor(agora / 60000) };
+  var x = { i: chaveCurta(e.id), c: e.categoria, r: e.reembolso_de, s: e.sinal, t: Math.floor(agora / 60000), n: e.vez };
   if (e.lancar) x.l = { v: e.lancar.centavos, h: e.lancar.hora, d: umaLinha(mascarar(e.lancar.descricao)) };
   return x;
 }
 
 /**
- * Junta as escolhas recebidas às que esperam (a mais nova do mesmo aviso substitui). Devolve os baldes que mudaram,
+ * Junta as escolhas recebidas às que esperam (a mais nova do mesmo aviso fica, chegue na ordem que chegar). Devolve os baldes que mudaram,
  * ou null se não couber (nada foi mudado em definitivo: quem chama descarta os baldes).
  */
 function juntarEscolhas(baldes, novas) {
-  var mudaram = {};
+  var mudaram = {}, esperando = {};
+  baldes.forEach(function (b) { (b || []).forEach(function (e) { esperando[e.i] = e.n || 0; }); });
+  novas = novas.filter(function (e) { return !((e.n || 0) < esperando[e.i]); });
   tirarDaFila(baldes, novas.map(function (e) { return e.i; })).forEach(function (k) { mudaram[k] = true; });
   for (var n = 0; n < novas.length; n++) {
     var k = colocarNaFila(baldes, novas[n], ESCOLHAS_BALDES);

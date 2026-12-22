@@ -96,7 +96,7 @@ test('compra parcelada: a escolha vale para todas as parcelas', () => {
   assert.ok(todas.every((x) => x.categoria === 'Compras' && x.situacao === 'OK'));
 });
 
-test('estorno segue a compra, mesmo classificada depois; com outra categoria escolhida, fica', () => {
+test('estorno sem categoria segue a compra; depois disso, a dele só muda quando o app manda', () => {
   const pl = nova();
   const c = compra('50,00', 'LOJA EXEMPLO', '2027-01-08T10:00:00-03:00');
   const est = entrada('Estorno', 'Estorno de compra de R$ 50,00 no cartão final #a3f9, em LOJA EXEMPLO.', '2027-01-09T10:00:00-03:00');
@@ -104,12 +104,76 @@ test('estorno segue a compra, mesmo classificada depois; com outra categoria esc
   assert.strictEqual(mov(pl, est.i).ligadoA, curto(c.i));
   r = passar(pl, r.estado, [], [esc(c.i, 'Compras')]);
   assert.strictEqual(mov(pl, est.i).categoria, 'Compras');
-  r = passar(pl, r.estado, [], [esc(c.i, 'Lazer')]);
+  r = passar(pl, r.estado, [], [esc(c.i, 'Lazer'), esc(est.i, 'Lazer', { s: 'entrada' })]);
   assert.strictEqual(mov(pl, est.i).categoria, 'Lazer');
   assert.strictEqual(mov(pl, est.i).valor, 5000);
   r = passar(pl, r.estado, [], [esc(est.i, 'Casa', { s: 'entrada' })]);
   r = passar(pl, r.estado, [], [esc(c.i, 'Mercado')]);
   assert.strictEqual(mov(pl, est.i).categoria, 'Casa');
+});
+
+// ---------- achados da revisão independente de 22/12/2026 ----------
+
+const totais = (pl) => P.somarMes(movs(pl), '2027-01', P.lerAjustes(pl.ler(P.ABA.AJ)));
+const estornoDe = (valor, cartao) => entrada('Estorno', 'Estorno de compra de R$ ' + valor + (cartao === false ? '' : ' no cartão final #a3f9') + ', em LOJA EXEMPLO.', '2027-01-09T10:00:00-03:00');
+
+test('estorno que o script não soube ler desconta, porque o app diz que entrou', () => {
+  const pl = nova();
+  const e = estornoDe('50,00', false);
+  passar(pl, null, [e], [esc(e.i, 'Compras', { s: 'entrada' })]);
+  assert.deepStrictEqual([mov(pl, e.i).tipo, mov(pl, e.i).valor], [M.TIPO.ENTRADA, 5000]);
+});
+
+test('aviso sem sinal que o Isaac disse que entrou: "É meu" soma na conta', () => {
+  const pl = nova();
+  const e = entrada('Movimentação', 'Movimentação de R$ 70,00 na sua conta.');
+  passar(pl, null, [e], [esc(e.i, M.CAT_PASSAGEM, { s: 'entrada' })]);
+  assert.strictEqual(M.saldosPorMeio(movs(pl)).Conta, 7000);
+});
+
+test('compra e estorno em "É meu", e depois em Lazer: nada sobra na categoria antiga', () => {
+  const pl = nova();
+  const c = compra('50,00', 'LOJA EXEMPLO', '2027-01-08T10:00:00-03:00');
+  const e = estornoDe('50,00');
+  const os2 = (cat) => [esc(c.i, cat), esc(e.i, cat, { s: 'entrada' })];
+  let r = passar(pl, null, [c, e], os2('Casa'));
+  for (const cat of [M.CAT_PASSAGEM, 'Lazer', M.CAT_IGNORAR, 'Lazer']) r = passar(pl, r.estado, [], os2(cat));
+  assert.deepStrictEqual([mov(pl, c.i), mov(pl, e.i)].map((x) => [x.tipo, x.valor, x.categoria, x.situacao]),
+    [[M.TIPO.SAIDA, -5000, 'Lazer', 'OK'], [M.TIPO.ENTRADA, 5000, 'Lazer', 'OK']]);
+  assert.ok(!Object.values(totais(pl).saidas || {}).some((v) => v !== 0), JSON.stringify(totais(pl)));
+});
+
+test('compra ignorada e depois estornada: o app manda Ignorar para os dois e nada sobra nas contas', () => {
+  const pl = nova();
+  const c = compra('50,00', 'LOJA EXEMPLO', '2027-01-08T10:00:00-03:00');
+  let r = passar(pl, null, [c], [esc(c.i, M.CAT_IGNORAR)]);
+  const e = estornoDe('50,00');
+  r = passar(pl, r.estado, [e], [esc(e.i, M.CAT_IGNORAR, { s: 'entrada' })]);
+  assert.strictEqual(mov(pl, e.i).situacao, 'Ignorado');
+  assert.deepStrictEqual(naLista(pl), []);
+});
+
+test('parcela cancelada pelo estorno nunca volta às contas, nem com Ignorar e desfazer', () => {
+  const pl = nova();
+  const c = compra('300,00', 'LOJA EXEMPLO', '2027-01-08T10:00:00-03:00', ' em 3x de R$ 100,00');
+  const e = estornoDe('300,00');
+  let r = passar(pl, null, [c, e], [esc(c.i, 'Compras')]);
+  const canceladas = () => movs(pl).filter((x) => x.situacao === 'Cancelada').map((x) => x.id);
+  const antes = canceladas();
+  assert.ok(antes.length > 0);
+  for (const cat of [M.CAT_IGNORAR, 'Compras', '']) r = passar(pl, r.estado, [], [esc(c.i, cat)]);
+  assert.deepStrictEqual(canceladas(), antes);
+});
+
+test('pedidos que chegam trocados: fica a escolha mais nova do celular', () => {
+  const amb = ambiente();
+  amb.ctx.criarPlanilha();
+  const id = novoId();
+  amb.post(pedido([umaEscolha(id, { categoria: 'Lazer', vez: 9 })]));
+  assert.deepStrictEqual(amb.post(pedido([umaEscolha(id, { vez: 8 })])).recebidas, [id]);
+  assert.deepStrictEqual(JSON.parse(amb.props.ESCOLHAS_0).map((e) => e.c), ['Lazer']);
+  amb.post(pedido([umaEscolha(id, { vez: 10 })]));
+  assert.deepStrictEqual(JSON.parse(amb.props.ESCOLHAS_0).map((e) => e.c), ['Mercado']);
 });
 
 test('aviso que não diz se entrou ou saiu: a categoria decide o sinal, e trocar de ideia troca o sinal', () => {
@@ -215,7 +279,7 @@ test('sem o app no comando, a passada continua como era (nem mexe nos avisos de 
 // ---------- o pedido, pelo doPost ----------
 
 const pedido = (escolhas, extra) => Object.assign({ formato_escolhas: 1, chave: CHAVE, categorias: CATS, escolhas }, extra);
-const umaEscolha = (id, extra) => Object.assign({ id, categoria: 'Mercado', reembolso_de: '', sinal: 'saida' }, extra);
+const umaEscolha = (id, extra) => Object.assign({ id, categoria: 'Mercado', reembolso_de: '', sinal: 'saida', vez: 1 }, extra);
 
 test('doPost guarda a escolha, a passada aplica e a fila esvazia', () => {
   const amb = ambiente();
@@ -254,6 +318,7 @@ test('pedidos ruins são recusados inteiros e não guardam nada', () => {
   assert.deepStrictEqual(amb.post(pedido([umaEscolha(id, { categoria: 'Não existe' })])), invalido);
   assert.deepStrictEqual(amb.post(pedido([umaEscolha(id, { categoria: 'Reembolso', reembolso_de: '' })])), invalido);
   assert.deepStrictEqual(amb.post(pedido([umaEscolha(id, { sinal: 'x' })])), invalido);
+  assert.deepStrictEqual(amb.post(pedido([umaEscolha(id, { vez: '1' })])), invalido);
   assert.deepStrictEqual(amb.post(pedido([umaEscolha(id, { lancar: { centavos: 0, hora: '2027-01-07T12:00:00-03:00', descricao: '' } })])), invalido);
   assert.deepStrictEqual(amb.post(pedido([umaEscolha(id)], { categorias: [] })), invalido);
   assert.deepStrictEqual(amb.post(pedido([umaEscolha(id)], { categorias: ['a\nb'] })), invalido);

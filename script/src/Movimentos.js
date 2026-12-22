@@ -528,18 +528,15 @@ function semEscolha(x, sinal, ponto) {
   if (x.situacao === SITUACAO.IGNORADO || x.situacao === SITUACAO.REPETIDO) {
     y.situacao = ponto && dataEfetiva(x) < ponto ? SITUACAO.HISTORICO : SITUACAO.OK;
   }
-  if (sinal === 'nenhum') {
-    y.tipo = TIPO.DESCONHECIDO;
-    y.valor = Math.abs(x.valor);
-  } else if (x.tipo === TIPO.PASSAGEM) {
-    y.tipo = y.valor < 0 ? TIPO.SAIDA : TIPO.ENTRADA;
-  }
+  // O app sabe se entrou ou saiu (leu no aviso, ou o Isaac disse); 'nenhum' deixa a categoria decidir.
+  y.valor = sinal === 'saida' ? -Math.abs(x.valor) : Math.abs(x.valor);
+  y.tipo = sinal === 'nenhum' ? TIPO.DESCONHECIDO : (sinal === 'saida' ? TIPO.SAIDA : TIPO.ENTRADA);
   return y;
 }
 
 /**
  * Aplica uma escolha do app às linhas de um aviso. escolha: { categoria ('' = devolver), reembolsoDe, sinal }.
- * Vale para todas as parcelas da compra e para o estorno ligado a ela (menos quando o estorno já tem outra categoria).
+ * Vale para todas as parcelas da compra. O estorno ligado a ela só acompanha se ainda está sem categoria: a dele o app manda à parte.
  * Devolve { mudar: [linhas novas, com o mesmo id], extras: [movimentos a acrescentar ou reativar] }.
  */
 function aplicarEscolhaDoApp(idAviso, escolha, movs, ajustes, ponto) {
@@ -547,6 +544,11 @@ function aplicarEscolhaDoApp(idAviso, escolha, movs, ajustes, ponto) {
   if (!linhas.length) return null;
   var r = { mudar: [], extras: [] };
   function por(x, sinal) {
+    // Parcela que o estorno cancelou: a categoria acompanha as outras, mas ela nunca volta às contas.
+    if (x.situacao === SITUACAO.CANCELADA) {
+      r.mudar.push(Object.assign({}, x, { categoria: escolha.categoria, reembolsoDe: '' }));
+      return;
+    }
     var y = semEscolha(x, sinal, ponto);
     if (escolha.categoria) {
       var c = classificar(y, escolha, ajustes);
@@ -558,12 +560,11 @@ function aplicarEscolhaDoApp(idAviso, escolha, movs, ajustes, ponto) {
     var par = movs.filter(function (p) { return p.id === x.id + ':p'; })[0];
     if (par && escolha.categoria !== CAT_PASSAGEM) r.mudar.push(Object.assign({}, par, { situacao: SITUACAO.CANCELADA }));
   }
-  var antes = linhas[0].categoria;
   linhas.forEach(function (x) { por(x, escolha.sinal); });
   if (escolha.categoria !== CAT_PASSAGEM) {
     movs.forEach(function (e) {
       var estorno = e.tipo === TIPO.ENTRADA && e.ligadoA === linhas[0].id && e.fonte === FONTE.AVISO;
-      if (estorno && (!e.categoria || e.categoria === antes)) por(e, 'entrada');
+      if (estorno && !e.categoria) por(e, 'entrada');
     });
   }
   return r;

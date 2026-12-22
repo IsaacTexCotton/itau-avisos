@@ -88,6 +88,8 @@ function escolhaValida(e) {
   if (e.categoria !== '' && !nomeDeCategoriaValido(e.categoria)) return false;
   if (e.reembolso_de !== '' && !nomeDeCategoriaValido(e.reembolso_de)) return false;
   if (['saida', 'entrada', 'nenhum'].indexOf(e.sinal) < 0) return false;
+  // vez: cresce a cada escolha no celular. Um pedido atrasado, que chega depois de um mais novo, perde.
+  if (typeof e.vez !== 'number' || e.vez < 0 || Math.floor(e.vez) !== e.vez) return false;
   if (e.lancar === undefined) return true;
   var l = e.lancar;
   return !!l && typeof l === 'object' && inteiroNaoNegativo(l.centavos) && l.centavos > 0 && horaValida(l.hora) &&

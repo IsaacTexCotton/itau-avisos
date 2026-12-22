@@ -46,7 +46,7 @@ data class LeituraAviso(
             if (reNegado.containsMatchIn(n)) return null
             val noTexto = reValor.find(texto)
             val valor = noTexto ?: reValor.find(titulo) ?: return null
-            val centavos = centavos(valor)
+            val centavos = centavos(valor) ?: return null
             if (centavos == 0L) return null
             val depois = (if (noTexto != null) texto else titulo).substring(valor.range.last + 1)
 
@@ -71,8 +71,9 @@ data class LeituraAviso(
             return LeituraAviso(Especie.OUTRO, ResumoAviso.Sinal.NENHUM, centavos, limpar(titulo))
         }
 
-        private fun centavos(m: MatchResult): Long {
-            val reais = m.groupValues[1].replace(".", "").toLong()
+        /** null num número absurdo (mais de um trilhão): não é valor, e a conta não pode estourar. */
+        private fun centavos(m: MatchResult): Long? {
+            val reais = m.groupValues[1].replace(".", "").toLongOrNull()?.takeIf { it <= 1_000_000_000_000L } ?: return null
             val c = m.groupValues[2]
             val cent = when (c.length) { 0 -> 0L; 1 -> (c + "0").toLong(); else -> c.toLong() }
             return reais * 100 + cent

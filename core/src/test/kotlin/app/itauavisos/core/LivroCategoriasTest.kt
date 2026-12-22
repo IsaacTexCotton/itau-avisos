@@ -166,9 +166,116 @@ class LivroCategoriasTest {
         assertEquals(listOf(a.id), livro.pendentes.map { it.id })
         livro.escolher(a.id, "Compras")
         assertEquals("Compras", e.agora().categoria)
-        assertEquals(listOf(a.id), livro.paraEnviar(50).map { it.id }, "o script já faz o estorno seguir")
+        assertEquals(setOf(a.id, e.id), livro.paraEnviar(50).map { it.id }.toSet(), "o script nem sempre liga os dois")
         livro.devolver(a.id)
         assertEquals("", e.agora().categoria)
+    }
+
+    @Test fun `estorno de compra ja escolhida entra com a mesma categoria e e mandado, tambem em E meu e Ignorar`() {
+        for (c in listOf("Compras", Categorias.E_MEU, Categorias.IGNORAR)) {
+            val a = entra(compra("LOJA $c", "51,00"))
+            livro.escolher(a.id, c)
+            val e = entra(estorno("LOJA $c", "51,00"))
+            assertEquals(a.id to c, e.segue to e.categoria)
+            assertFalse(e.enviada)
+        }
+        assertTrue(livro.pendentes.isEmpty())
+    }
+
+    // ---------- achados da revisão independente de 22/12/2026 ----------
+
+    @Test fun `gasto nunca vira Reembolso nem Salario, e dinheiro que entrou nunca vira Mercado`() {
+        val a = entra(compra("LOJA A")); val r = entra(recebido("Amigo Exemplo"))
+        assertNull(livro.escolher(a.id, Categorias.REEMBOLSO, "Mercado"))
+        assertNull(livro.escolher(a.id, Categorias.SALARIO))
+        assertNull(livro.escolher(r.id, "Mercado"))
+        assertEquals(2, livro.pendentes.size)
+    }
+
+    @Test fun `desfazer nao apaga uma correcao feita depois, nem a memoria dela`() {
+        val a = entra(compra("LOJA A")); val b = entra(compra("LOJA A"))
+        val m = livro.escolher(a.id, "Mercado")!!
+        livro.corrigir(a.id, "Casa", "", Alcance.PROXIMOS)
+        assertFalse(livro.desfazer(m))
+        assertEquals(listOf("Casa", "Casa"), listOf(a, b).map { it.agora().categoria })
+        assertEquals("Casa", livro.lugares.single().categoria)
+    }
+
+    @Test fun `desfazer varias vezes seguidas volta passo a passo`() {
+        val a = entra(pix("P"))
+        val passos = listOf("Lazer", "Casa", "Mercado").map { livro.escolher(a.id, it)!! }
+        assertEquals(listOf("Casa", "Lazer", ""), passos.reversed().map { livro.desfazer(it); a.agora().categoria })
+    }
+
+    @Test fun `desfazer a devolucao de uma compra avisa o script do estorno tambem`() {
+        val a = entra(compra("LOJA A", "50,00")); val e = entra(estorno("LOJA A", "50,00"))
+        livro.escolher(a.id, "Compras")
+        val m = livro.devolver(a.id)!!
+        livro.marcarEnviadas(livro.paraEnviar(50))
+        assertTrue(livro.desfazer(m))
+        assertEquals(setOf(a.id to "Compras", e.id to "Compras"), livro.paraEnviar(50).map { it.id to it.categoria }.toSet())
+    }
+
+    @Test fun `a vez sempre cresce, mesmo com o relogio voltando ou o app reinstalado`() {
+        livro.relogio = { 1000 }
+        val a = entra(pix("P"))
+        livro.escolher(a.id, "Lazer"); val v1 = a.agora().vez
+        livro.relogio = { 5 }
+        livro.escolher(a.id, "Casa"); val v2 = a.agora().vez
+        assertTrue(v2 > v1)
+        val lido = LivroCategorias.deTexto(livro.paraTexto()).apply { relogio = { 5 } }
+        lido.escolher(a.id, "Lazer")
+        assertTrue(lido.gasto(a.id)!!.vez > v2)
+    }
+
+    @Test fun `quando o aviso nao diz, vale o que o Isaac disse`() {
+        val a = entra(aviso("Movimentação", "Movimentação de R$ 70,00 na sua conta."))
+        livro.escolher(a.id, Categorias.E_MEU, disse = ResumoAviso.Sinal.ENTRADA)
+        assertTrue("\"sinal\":\"entrada\"" in ContratoEscolhas.montarPedido("c", livro.paraEnviar(50)))
+        livro.devolver(a.id)
+        assertEquals(ResumoAviso.Sinal.NENHUM, a.agora().sinalCerto)
+        val p = entra(pix("P"))
+        livro.escolher(p.id, "Lazer", disse = ResumoAviso.Sinal.ENTRADA)
+        assertEquals(ResumoAviso.Sinal.SAIDA, p.agora().sinalCerto, "o aviso dizia que saiu")
+    }
+
+    @Test fun `um numero absurdo num aviso nao impede os outros`() {
+        val novos = livro.acompanhar(listOf(aviso("Aviso", "Valor de R$ " + "9".repeat(25)), compra("LOJA A")), agora + dia)
+        assertEquals(1, novos.size)
+        assertNull(ResumoAviso.de("Aviso", "Valor de R$ " + "9".repeat(25)))
+    }
+
+    @Test fun `parcelada conta uma parcela nos totais, e o reembolso desconta`() {
+        val a = entra(aviso("Compra aprovada", "Compra parcelada em 3x de R$ 100,00 no cartão final #a1b2, em LOJA A."))
+        val b = entra(aviso("Compra aprovada", "Compra de R$ 300,00 em 3x no cartão final #a1b2, em LOJA B."))
+        livro.escolher(a.id, "Casa"); livro.escolher(b.id, "Casa")
+        livro.escolher(entra(recebido("Amigo Exemplo", "30,00")).id, Categorias.REEMBOLSO, "Casa")
+        assertEquals(mapOf("Casa" to 17000L), livro.totais(agora - dia))
+    }
+
+    @Test fun `dois envios ao mesmo tempo nunca se cruzam`() {
+        val a = entra(pix("P")); livro.escolher(a.id, "Mercado")
+        val guarda = LivroNaMemoria(livro)
+        val chegaram = java.util.Collections.synchronizedList(ArrayList<String>())
+        val noAr = java.util.concurrent.atomic.AtomicInteger(); var cruzou = false
+        val primeiro = java.util.concurrent.CountDownLatch(1)
+        val t = Transporte { c ->
+            if (noAr.incrementAndGet() > 1) cruzou = true
+            primeiro.countDown()
+            Thread.sleep(80)
+            val p = Json.ler(c) as Map<*, *>
+            chegaram.add(((p["escolhas"] as List<*>).single() as Map<*, *>)["categoria"] as String)
+            noAr.decrementAndGet()
+            ok(p)
+        }
+        val um = Thread { EntregadorEscolhas(t).enviar(guarda, "c") }.apply { start() }
+        primeiro.await()
+        guarda.mudar { it.escolher(a.id, "Lazer") }
+        val dois = Thread { EntregadorEscolhas(t).enviar(guarda, "c") }.apply { start() }
+        um.join(); dois.join()
+        assertFalse(cruzou)
+        assertEquals(listOf("Mercado", "Lazer"), chegaram)
+        assertTrue(livro.paraEnviar(1).isEmpty())
     }
 
     @Test fun `estorno sem compra vira card, e descontar de uma categoria de gasto e a opcao`() {
@@ -307,10 +414,10 @@ class LivroCategoriasTest {
 
     @Test fun `o pedido e igual ao exemplo comum aos dois lados`() {
         val g = listOf(
-            Gasto(Apoio2.ID1, agora, Especie.COMPRA, ResumoAviso.Sinal.SAIDA, 1000, "LOJA", categoria = "Mercado"),
-            Gasto(Apoio2.ID2, agora, Especie.PIX_RECEBIDO, ResumoAviso.Sinal.ENTRADA, 1000, "Fulano", categoria = "Reembolso", reembolsoDe = "Restaurante"),
+            Gasto(Apoio2.ID1, agora, Especie.COMPRA, ResumoAviso.Sinal.SAIDA, 1000, "LOJA", categoria = "Mercado", vez = 1),
+            Gasto(Apoio2.ID2, agora, Especie.PIX_RECEBIDO, ResumoAviso.Sinal.ENTRADA, 1000, "Fulano", categoria = "Reembolso", reembolsoDe = "Restaurante", vez = 2),
             Gasto("1".repeat(64), Horas.paraMs("2026-12-07T12:00:00-03:00"), Especie.OUTRO, ResumoAviso.Sinal.NENHUM, 290000,
-                LivroCategorias.SALARIO_NO_APP, categoria = "Salário", manual = true),
+                LivroCategorias.SALARIO_NO_APP, categoria = "Salário", manual = true, vez = 3),
         )
         val pedido = ContratoEscolhas.montarPedido(Apoio.CHAVE, g)
         assertEquals(File("../exemplos/escolhas-app.json").readText().trim(), pedido)

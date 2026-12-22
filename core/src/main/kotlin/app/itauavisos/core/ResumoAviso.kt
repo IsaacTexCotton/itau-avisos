@@ -12,7 +12,7 @@ data class ResumoAviso(val sinal: Sinal, val centavos: Long, val quem: String) {
 
         /** null quando o aviso não é um movimento com valor (sem valor, valor zero, compra negada, Limite da Conta). */
         fun de(titulo: String, texto: String): ResumoAviso? = LeituraAviso.de(titulo, texto)?.let {
-            ResumoAviso(it.sinal, it.centavos, cortar(if (it.parcelas > 1) "${it.quem} (${it.parcelas}x)" else it.quem))
+            ResumoAviso(it.sinal, it.centavos, cortar((if (it.parcelas > 1) "${it.quem} (${it.parcelas}x)" else it.quem).trim()))
         }
 
         private fun cortar(t: String) = if (t.length <= TAMANHO_NOME) t else t.take(TAMANHO_NOME - 1) + "…"

@@ -136,3 +136,13 @@ Voltar atrás: editar a implantação e escolher a versão anterior, colar de vo
    próximo Salário: elas saem do mês atual e vão para o mês em que vencem (o Resumo e o Painel acompanham). O app 0.6.0 e o 0.7.0 continuam funcionando.
 
 A ordem entre script e app não importa: com o script antigo, o app 0.8.0 mostra barras no lugar da linha.
+
+## Script 0.10.0: categorias escolhidas no app
+
+1. Cole `Regras.js`, `Movimentos.js`, `Planilha.js` e `Codigo.js` no editor e salve. Não precisa rodar nenhuma função. (Vindo do script
+   0.8.0, é o mesmo passo: o 0.9.0 já está dentro deste.)
+2. Implantar → nova versão (a mesma implantação; o endereço não muda).
+3. Pronto. A planilha continua sendo preenchida sozinha, como cópia. O que você escolhe no app vale mais que a aba Conferência.
+
+A ordem entre script e app não importa: com o script antigo, o app 0.9.0 guarda as escolhas no celular e as manda quando o script novo
+for publicado. Até lá, os totais da tela Gastos não contam as escolhas.

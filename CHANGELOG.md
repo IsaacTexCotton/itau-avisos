@@ -4,6 +4,29 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+## [0.9.0] - 2026-12-22
+
+### Adicionado (app 0.9.0, categorias escolhidas no app)
+- **Organizar gastos**: os gastos sem categoria viram cards com valor e resumo do aviso. Arraste o card até a categoria, ou toque nele e
+  depois nela. Tem Desfazer, e tocar numa categoria mostra o que entrou nela, com o botão de devolver.
+- **O app lembra o lugar**: compra no cartão num lugar que você já escolheu entra sozinha, marcada "posta pelo app". Pix para pessoa
+  sempre pergunta.
+- **Lista de gastos** dos últimos 60 dias, por dia. Tocar num gasto troca a categoria: só dele, dele e dos próximos do mesmo lugar, ou
+  "perguntar sempre" para o lugar que vende de tudo. Também mostra os lugares lembrados, para esquecer um.
+- **Pergunta na hora do gasto, sem som**, com dois palpites e "Outra". Com a tela bloqueada não aparecem valor nem nome. Às 20h30, um
+  só lembrete, se sobrou gasto sem categoria.
+- Dinheiro que entrou mostra Salário, Outras entradas e Reembolso (que pergunta de qual gasto desconta). "É meu" e "Ignorar" ficam numa
+  fileira menor.
+- Se o salário caiu e o Itaú não avisou, dá para lançá-lo na Lista de gastos.
+
+### Alterado (app 0.9.0)
+- A tela Gastos leva para os cards e para a lista, e não manda mais escolher categoria na planilha.
+
+### Adicionado (script 0.10.0)
+- Recebe do app a categoria de cada aviso (docs/contrato.md, formato_escolhas 1, decisão D15) e a põe na planilha em até 5 minutos. A
+  escolha do app vale mais que a da aba Conferência. A chave do script passa a gravar a categoria; continua sem mostrar loja nem pessoa.
+- Categoria nova: Compras.
+
 ## [0.8.0] - 2026-12-22
 
 ### Alterado (app 0.8.0, tela Gastos nova)

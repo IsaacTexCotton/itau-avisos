@@ -1,4 +1,4 @@
-# Contrato do envio (formato_envio 4) e da consulta dos gastos (formato_consulta 1)
+# Contrato do envio (formato_envio 4), da consulta dos gastos (formato_consulta 1) e das escolhas (formato_escolhas 1)
 
 O app envia por POST, em JSON, para o endereço do script publicado como app da Web
 (executa como o Isaac; acesso: qualquer pessoa, protegido pela chave).
@@ -203,3 +203,36 @@ script antigo recebe `formato_invalido` na consulta e a tela diz "atualize o scr
 Decisão D14 (18/12/2026): **a chave do script passa a abrir também os totais.** Antes ela só deixava entregar avisos (escrever); agora
 quem tem a chave também lê os totais do mês (categorias e valores, sem descrição, loja nem texto de aviso). Aceito pelo Isaac: a chave
 já fica só no armazenamento do app e nas Propriedades do script, e o endereço do script continua sendo a única saída de rede do app.
+
+## Escolhas de categoria (formato_escolhas 1, script 0.10.0)
+
+O app manda a categoria que o Isaac escolheu para cada aviso. É um pedido à parte, no mesmo endereço, sempre depois dos avisos.
+
+```json
+{ "formato_escolhas": 1, "chave": "<chave do script>",
+  "categorias": ["Mercado", "..."],
+  "escolhas": [ { "id": "<id do aviso>", "categoria": "Mercado", "reembolso_de": "", "sinal": "saida" } ] }
+```
+
+Exemplo comum aos dois lados: `exemplos/escolhas-app.json`.
+
+- `categorias`: as de saída que o app conhece. O script acrescenta em Ajustes as que faltarem; nunca apaga nem renomeia.
+- `id`: o mesmo do aviso (64 caracteres hexadecimais). `categoria` vazia devolve o movimento para "sem categoria".
+- `reembolso_de`: só com `categoria` igual a `Reembolso`; é a categoria de saída que ele desconta.
+- `sinal`: `saida`, `entrada` ou `nenhum`, como o app leu. O script usa quando ele mesmo não soube ler.
+- `lancar` (opcional): `{ "centavos", "hora", "descricao" }`, para o salário que o Itaú não avisou. O `id` é sorteado pelo app.
+- No máximo 50 escolhas por pedido. **Loja, pessoa e texto do aviso nunca vão**: o script já tem o aviso.
+
+Resposta: `{ "ok": true, "formato_escolhas": 1, "recebidas": ["<id>", "..."] }`. "Recebida" quer dizer guardada na fila do script; a passada
+aplica em até 5 minutos. Repetir a mesma escolha não muda nada, e a última vale.
+
+| erro | o que o app faz |
+|---|---|
+| `chave_invalida`, `sem_planilha` | guarda as escolhas e explica na Lista de gastos |
+| `formato_invalido` | script anterior ao 0.10.0 (ou pedido estranho): guarda as escolhas e pede para publicar o script |
+| `ocupado`, `fila_cheia` | tenta de novo sozinho |
+
+Um problema aqui **nunca para o envio dos avisos**, e uma escolha não entregue nunca é apagada do celular.
+
+Decisão D15 (22/12/2026): **a chave do script passa também a gravar a categoria** (e o salário sem aviso). Antes ela entregava avisos e lia
+totais (D14). Quem tem a chave não consegue ler loja, pessoa nem texto, nem apagar um movimento. Aprovado pelo Isaac.

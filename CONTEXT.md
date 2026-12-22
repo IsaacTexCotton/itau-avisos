@@ -14,8 +14,16 @@ Uma linha da aba Movimentos: dinheiro que entrou ou saiu de um meio (conta, cart
 _Avoid_: transação, lançamento (lançamento é o que se faz à mão, na aba Lançar)
 
 **Categoria**:
-Onde o dinheiro foi (Mercado, Lazer, Transporte...) ou de onde veio (Salário, Outras entradas). O Isaac escolhe uma por movimento. É o que ele chama de "tipo".
+Onde o dinheiro foi (Mercado, Lazer, Transporte...) ou de onde veio (Salário, Outras entradas). O Isaac escolhe uma por movimento, no app. É o que ele chama de "tipo".
 _Avoid_: tipo, classe
+
+**Lugar**:
+A loja (ou a pessoa, num Pix) de um movimento, pelo nome que o aviso traz. O app lembra a categoria de um lugar no cartão; Pix pergunta sempre.
+_Avoid_: estabelecimento, favorecido
+
+**Card**:
+Um movimento sem categoria, na tela Organizar gastos.
+_Avoid_: pendência, cartão (cartão é o de crédito)
 
 **Tipo**:
 O sentido do movimento: Saída, Entrada, Passagem, Inicial, Não explicado ou desconhecido. Não é a categoria.

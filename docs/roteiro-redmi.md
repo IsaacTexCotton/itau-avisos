@@ -101,8 +101,8 @@ com os seus números. A tela só mostra o que o script já calculou.
 | Primeiro mês | (enquanto só houver um mês na planilha) | A tela diz que a comparação aparece quando o próximo mês começar |
 | Script 0.8.0 | Abra a tela antes de publicar o script 0.9.0 | Barras "até o mesmo dia de cada mês" no lugar da linha (se já houver dois meses) |
 | Sem internet | Ligue o modo avião e abra "Ver gastos" | Os números da última vez continuam na tela, com o aviso "Sem internet agora" |
-| Script antigo | (só se o script ainda for o 0.7.x) | "O script publicado é antigo...": publique o 0.9.0 |
-| Sem categoria | Deixe uma compra sem categoria na planilha | A tela diz quanto falta classificar e manda escolher na planilha |
+| Script antigo | (só se o script ainda for o 0.7.x) | "O script publicado é antigo...": publique o 0.10.0 |
+| Sem categoria | Deixe um gasto sem categoria | A tela diz quantos esperam e leva para "Organizar gastos" |
 | Dado velho | (só se a passada do script parar por mais de 24 horas) | Aviso amarelo "há mais de 24 horas" |
 
 ## 6. Widget da tela inicial (app 0.7.0)
@@ -119,3 +119,18 @@ O widget só mostra o que o app já guarda no celular; não usa internet.
 | Tema escuro | Ligue o tema escuro | O widget continua legível |
 
 Anote se o lançador do HyperOS não oferecer o widget ou se o quadro ficar cortado, e mande ao Claude.
+
+## 7. Categorias no app (app 0.9.0)
+Publique o script 0.10.0 (`docs/planilha.md`) antes ou depois; sem ele as escolhas ficam guardadas no celular.
+
+| Caso | O que fazer | Esperado |
+|---|---|---|
+| Arrastar | "Organizar gastos", segure um card e leve até uma categoria com o polegar | O card sobe acima do dedo, a categoria fica amarela e o gasto entra nela |
+| Tocar | Toque num card e depois numa categoria | O mesmo resultado; Desfazer volta |
+| Tela inteira | Olhe a tela sem rolar | Os 4 cards e todas as categorias aparecem juntos; nada fica atrás da barra de gestos |
+| Letra grande | Aumente a letra nos Ajustes | Nada cortado; se não couber, a tela rola e o toque continua funcionando |
+| Lugar conhecido | Compre de novo num lugar já escolhido | Entra sozinho, sem notificação, e aparece "posta pelo app" na lista |
+| Lugar novo | Compre num lugar novo | Notificação sem som com dois palpites e "Outra"; um toque resolve |
+| Tela bloqueada | Olhe a pergunta com o celular bloqueado | Sem valor e sem nome |
+| Noite | Deixe um gasto sem categoria até 20h30 | Um lembrete só, sem som, até 20h45 |
+| Chegou ao script | Espere 5 minutos e toque em Atualizar na tela Gastos | A categoria aparece em "Onde foi" |

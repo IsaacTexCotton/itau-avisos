@@ -128,7 +128,8 @@ object ConstrutorPainel {
     const val SEM_CATEGORIA = "Sem categoria"
     private const val BARRAS_DO_MESMO_PONTO = 4
 
-    fun montar(g: Gastos, agoraMs: Long): PainelGastos {
+    /** [esperamNoApp]: quantos gastos esperam categoria no celular (o script pode ainda não ter recebido as últimas escolhas). */
+    fun montar(g: Gastos, agoraMs: Long, esperamNoApp: Int = 0): PainelGastos {
         val atual = g.meses.firstOrNull { it.mes == g.mesAtual } ?: g.meses.firstOrNull()
         val pos = if (atual == null) 0 else g.meses.indexOf(atual)
         // O script deixa de fora o mês sem lançamentos. Se o próximo da lista não é o mês imediatamente anterior, não há
@@ -169,18 +170,19 @@ object ConstrutorPainel {
                 else -> maiorAlta(g, TextosGastos.mes(anterior.mes).lowercase())
             },
             legendaMarca = if (temMarca && anterior != null) TextosGastos.mes(anterior.mes) + ateQuando(inteiro != null) else null,
-            esperamCategoria = when (g.aClassificar) {
-                0 -> null
-                1 -> "Ao todo, 1 lançamento espera categoria. Escolha na planilha."
-                else -> "Ao todo, ${g.aClassificar} lançamentos esperam categoria. Escolha na planilha."
+            esperamCategoria = when {
+                esperamNoApp == 1 -> "1 gasto espera categoria. Toque em Organizar gastos."
+                esperamNoApp > 1 -> "$esperamNoApp gastos esperam categoria. Toque em Organizar gastos."
+                g.aClassificar > 0 -> "As categorias que você escolhe no app entram nestes números em até 5 minutos."
+                else -> null
             },
             fraseSemana = fraseSemana(g, completo && vizinho != null),
             semanas = calendario(g.dias),
             avisoDiasCortados = if (g.dias.size < g.diasDecorridos) "Mostrando só os últimos ${g.dias.size} dias do mês." else null,
             meses = if (g.meses.size < 2) emptyList() else meses(g, atual),
-            avisoSalario = g.semSalarioHaDias?.let { "Salário do mês ainda sem classificar (há $it dias). Classifique o Salário na planilha." },
+            avisoSalario = g.semSalarioHaDias?.let { "Salário do mês ainda sem classificar (há $it dias). Marque o Salário em Organizar gastos ou na Lista de gastos." },
             avisoVelho = if (agoraMs - g.geradoEmMs > VELHO_APOS_MS)
-                "Estes números são de " + Horas.curtaBrasil(g.geradoEmMs) + ", há mais de 24 horas. O script pode ter parado: confira a planilha."
+                "Estes números são de " + Horas.curtaBrasil(g.geradoEmMs) + ", há mais de 24 horas. O script pode ter parado: veja o Diagnóstico."
             else null,
         )
     }

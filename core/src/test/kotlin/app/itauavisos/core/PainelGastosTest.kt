@@ -234,8 +234,10 @@ class PainelGastosTest {
     }
 
     @Test fun `quantos lancamentos esperam categoria`() {
-        assertEquals("Ao todo, 2 lançamentos esperam categoria. Escolha na planilha.", painel().esperamCategoria)
-        assertEquals("Ao todo, 1 lançamento espera categoria. Escolha na planilha.", painel(gastos().copy(aClassificar = 1)).esperamCategoria)
+        fun com(noApp: Int, noScript: Int = 0) = ConstrutorPainel.montar(gastos().copy(aClassificar = noScript), geradoEm, noApp).esperamCategoria
+        assertEquals("2 gastos esperam categoria. Toque em Organizar gastos.", com(2))
+        assertEquals("1 gasto espera categoria. Toque em Organizar gastos.", com(1, 9))
+        assertEquals("As categorias que você escolhe no app entram nestes números em até 5 minutos.", com(0, 3))
         assertNull(painel(gastos().copy(aClassificar = 0)).esperamCategoria)
     }
 

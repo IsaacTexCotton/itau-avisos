@@ -1,0 +1,100 @@
+package app.itauavisos.core
+
+import java.io.IOException
+
+/**
+ * Pedido e resposta das escolhas de categoria (docs/contrato.md, formato_escolhas 1, decisão D15). Vai o ID do aviso e a
+ * categoria: nunca a loja, a pessoa nem o texto do aviso, que o script já tem.
+ */
+object ContratoEscolhas {
+    const val FORMATO = 1
+    const val LOTE_MAXIMO = 50
+
+    fun montarPedido(chave: String, gastos: List<Gasto>): String {
+        require(gastos.size <= LOTE_MAXIMO) { "lote com mais de $LOTE_MAXIMO escolhas" }
+        return "{" + listOf(
+            "\"formato_escolhas\":$FORMATO",
+            "\"chave\":" + Json.texto(chave),
+            "\"categorias\":" + Categorias.SAIDA.joinToString(",", "[", "]") { Json.texto(it) },
+            "\"escolhas\":" + gastos.joinToString(",", "[", "]") { escolha(it) },
+        ).joinToString(",") + "}"
+    }
+
+    private fun escolha(g: Gasto): String = "{" + listOfNotNull(
+        "\"id\":" + Json.texto(g.id),
+        "\"categoria\":" + Json.texto(g.categoria),
+        "\"reembolso_de\":" + Json.texto(g.reembolsoDe),
+        "\"sinal\":" + Json.texto(g.sinal.name.lowercase()),
+        if (!g.manual) null else "\"lancar\":{" + listOf(
+            "\"centavos\":" + g.centavos,
+            "\"hora\":" + Json.texto(Horas.isoBrasil(g.ms)),
+            "\"descricao\":" + Json.texto(g.quem),
+        ).joinToString(",") + "}",
+    ).joinToString(",") + "}"
+
+    sealed class Resposta {
+        data class Ok(val recebidas: Set<String>) : Resposta()
+        data class Erro(val codigo: String) : Resposta()
+        data object Ilegivel : Resposta()
+    }
+
+    fun lerResposta(corpo: String): Resposta {
+        val raiz = runCatching { Json.ler(corpo.trim()) }.getOrNull() as? Map<*, *> ?: return Resposta.Ilegivel
+        return when (raiz["ok"]) {
+            true -> (raiz["recebidas"] as? List<*>)?.let { Resposta.Ok(it.filterIsInstance<String>().toSet()) } ?: Resposta.Ilegivel
+            false -> Resposta.Erro(raiz["erro"] as? String ?: "erro_sem_nome")
+            else -> Resposta.Ilegivel
+        }
+    }
+}
+
+/**
+ * Manda ao script as escolhas que ele ainda não tem. Um problema aqui nunca para o envio dos avisos: a escolha continua
+ * guardada e o motivo fica em [LivroCategorias.erro], para a tela explicar.
+ */
+class EntregadorEscolhas(private val transporte: Transporte, private val lotesPorVez: Int = 10) {
+    enum class Resultado {
+        /** Nada mais para mandar. */
+        TUDO_ENTREGUE,
+        /** Passa sozinho (rede, script ocupado): tentar mais tarde. */
+        TENTAR_DEPOIS,
+        /** Script antigo, chave errada, sem planilha: insistir não resolve; tenta de novo no próximo envio. */
+        RECUSADO,
+    }
+
+    fun enviar(guarda: GuardaLivro, chave: String, deveParar: () -> Boolean = { false }): Resultado {
+        repeat(lotesPorVez) {
+            if (deveParar()) return Resultado.TENTAR_DEPOIS
+            val lote = guarda.ler().paraEnviar(ContratoEscolhas.LOTE_MAXIMO)
+            if (lote.isEmpty()) return Resultado.TUDO_ENTREGUE
+            // A trava não fica presa durante a rede.
+            val corpo = try {
+                transporte.enviar(ContratoEscolhas.montarPedido(chave, lote))
+            } catch (e: IOException) {
+                guarda.mudar { it.anotarErro("rede") }
+                return Resultado.TENTAR_DEPOIS
+            }
+            when (val r = ContratoEscolhas.lerResposta(corpo)) {
+                is ContratoEscolhas.Resposta.Ok -> {
+                    val aceitas = lote.filter { it.id in r.recebidas }
+                    guarda.mudar { it.marcarEnviadas(aceitas) }
+                    if (aceitas.size < lote.size) {
+                        guarda.mudar { it.anotarErro("resposta_incompleta") }
+                        return Resultado.TENTAR_DEPOIS
+                    }
+                }
+                is ContratoEscolhas.Resposta.Erro -> {
+                    guarda.mudar { it.anotarErro(r.codigo) }
+                    return if (r.codigo in PASSAM_SOZINHOS) Resultado.TENTAR_DEPOIS else Resultado.RECUSADO
+                }
+                ContratoEscolhas.Resposta.Ilegivel -> {
+                    guarda.mudar { it.anotarErro("resposta_ilegivel") }
+                    return Resultado.TENTAR_DEPOIS
+                }
+            }
+        }
+        return Resultado.TENTAR_DEPOIS
+    }
+
+    private companion object { val PASSAM_SOZINHOS = setOf("ocupado", "fila_cheia") }
+}

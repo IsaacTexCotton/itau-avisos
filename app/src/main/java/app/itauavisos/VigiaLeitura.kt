@@ -42,6 +42,8 @@ object VigiaLeitura {
         try {
             conferirLeitura(ctx, agoraMs)
         } finally {
+            // À noite, uma vez: o que ficou sem categoria. Um erro aqui não pode atrapalhar o vigia.
+            runCatching { Perguntas.lembrarSeForHora(ctx, agoraMs) }
             WidgetTela.atualizar(ctx, agoraMs)
         }
 
@@ -97,7 +99,7 @@ object VigiaLeitura {
         // Depois de uma atualização do sistema o celular sempre reinicia: é aqui que ela costuma ser vista.
         ConferirAjustes.conferir(ctx)
         Envio.garantirSinalDeVida(ctx)
-        if (Caderno.ler(ctx).totalPendentes > 0) Envio.pedir(ctx)
+        Envio.pedirSeFalta(ctx)
         WidgetTela.atualizar(ctx)
     }
 }

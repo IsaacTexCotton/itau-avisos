@@ -15,6 +15,8 @@ import androidx.work.WorkerParameters
 import android.os.Build
 import app.itauavisos.core.Ambiente
 import app.itauavisos.core.Entregador
+import app.itauavisos.core.EntregadorEscolhas
+import app.itauavisos.core.Transporte
 import app.itauavisos.core.TransporteOkHttp
 import java.util.concurrent.TimeUnit
 
@@ -46,6 +48,11 @@ object Envio {
         // estivesse esperando a próxima tentativa (até 5 horas), mesmo com a internet de volta.
         // Um envio em andamento termina o lote atual e para; o script evita e-mail repetido.
         WorkManager.getInstance(ctx).enqueueUniqueWork(NOME_ENVIO, ExistingWorkPolicy.REPLACE, pedido)
+    }
+
+    /** Aviso na fila ou escolha de categoria que o script ainda não tem. */
+    fun pedirSeFalta(ctx: Context) {
+        if (Caderno.ler(ctx).totalPendentes > 0 || Livro.temParaEnviar(ctx)) pedir(ctx)
     }
 
     fun garantirSinalDeVida(ctx: Context) {
@@ -82,19 +89,36 @@ class TrabalhoEnvio(ctx: Context, params: WorkerParameters) : Worker(ctx, params
             return Result.success()
         }
         return try {
+            val transporte = TransporteOkHttp(endereco, Envio.cliente)
             val entregador = Entregador(
-                TransporteOkHttp(endereco, Envio.cliente), Envio.versaoApp(ctx), ambiente = { Envio.ambiente(ctx) },
+                transporte, Envio.versaoApp(ctx), ambiente = { Envio.ambiente(ctx) },
             )
             val resultado = entregador.enviar(guarda, chave, inputData.getBoolean(Envio.SINAL, false)) { isStopped }
             WidgetTela.atualizar(ctx)
             when (resultado) {
-                Entregador.Resultado.TUDO_ENTREGUE, Entregador.Resultado.PARADO -> Result.success()
+                // As escolhas vão depois dos avisos: o script precisa ter o gasto para pôr a categoria nele.
+                Entregador.Resultado.TUDO_ENTREGUE -> if (enviarEscolhas(ctx, transporte, chave)) Result.success() else Result.retry()
+                Entregador.Resultado.PARADO -> Result.success()
                 Entregador.Resultado.TENTAR_DEPOIS -> Result.retry()
             }
         } catch (e: RuntimeException) {
             // Só o tipo do erro, nunca a mensagem nem o texto de um aviso.
             guarda.mudar { it.anotarErro("falha_interna_" + (e::class.simpleName ?: "erro"), System.currentTimeMillis()) }
             Result.failure()
+        }
+    }
+
+    /** Manda as categorias escolhidas no app. Um problema aqui nunca marca erro no envio dos avisos. False: tentar de novo depois. */
+    private fun enviarEscolhas(ctx: Context, transporte: Transporte, chave: String): Boolean {
+        val livro = Livro.guarda(ctx)
+        return try {
+            val r = EntregadorEscolhas(transporte).enviar(livro, chave) { isStopped }
+            livro.mudar { it.limpar(System.currentTimeMillis()) }
+            r != EntregadorEscolhas.Resultado.TENTAR_DEPOIS
+        } catch (e: RuntimeException) {
+            // Só o tipo do erro. As escolhas continuam guardadas e vão no próximo envio.
+            livro.mudar { it.anotarErro("falha_interna_" + (e::class.simpleName ?: "erro")) }
+            true
         }
     }
 }

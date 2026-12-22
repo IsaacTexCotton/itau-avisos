@@ -230,6 +230,39 @@ class LivroCategoriasTest {
         assertEquals(listOf(Categorias.OUTRAS_ENTRADAS, Categorias.SALARIO), livro.palpites(entra(recebido("EMPRESA EXEMPLO"))))
     }
 
+    // ---------- lembrete da noite, totais e valor digitado ----------
+
+    @Test fun `um lembrete por noite, so depois das 20h30 e so se sobrou`() {
+        fun as_(h: String, d: Int = 9) = Horas.paraMs("2026-12-%02dT$h:00-03:00".format(d))
+        assertEquals(0, livro.lembrar(as_("21:00")), "nada sobrou")
+        entra(compra("LOJA A")); entra(compra("LOJA B"))
+        assertEquals(0, livro.lembrar(as_("20:29")))
+        assertEquals(2, livro.lembrar(as_("20:30")))
+        assertEquals(0, livro.lembrar(as_("20:45")))
+        assertEquals(2, livro.lembrar(as_("20:30", 10)))
+    }
+
+    @Test fun `os totais somam por categoria e descontam o estorno`() {
+        livro.escolher(entra(compra("LOJA A", "50,00")).id, "Compras")
+        entra(compra("LOJA A", "20,00")); entra(estorno("LOJA A", "50,00"))
+        livro.escolher(entra(pix("Marina Exemplo")).id, Categorias.E_MEU)
+        assertEquals(mapOf("Compras" to 2000L), livro.totais(agora - dia))
+        assertEquals(emptyMap(), livro.totais(agora + dia))
+    }
+
+    @Test fun `valor digitado`() {
+        assertEquals(listOf<Long?>(290050, 290050, 290000, 5), listOf("2.900,50", "2900,5", "R$ 2900", "0,05").map { Dinheiro.ler(it) })
+        assertEquals(listOf<Long?>(null, null, null, null, null), listOf("29.00", "0", "", "1,234", "9".repeat(30)).map { Dinheiro.ler(it) })
+    }
+
+    @Test fun `nome do dia`() {
+        val hoje = Horas.paraMs("2026-12-22T08:00:00-03:00")
+        assertEquals("hoje, 00:05", Horas.quando(Horas.paraMs("2026-12-22T00:05:00-03:00"), hoje))
+        assertEquals("ontem, 23:59", Horas.quando(Horas.paraMs("2026-12-21T23:59:00-03:00"), hoje))
+        assertEquals("sáb 19/12", Horas.nomeDoDia(Horas.paraMs("2026-12-19T10:00:00-03:00"), hoje))
+        assertEquals(Horas.paraMs("2026-12-22T00:00:00-03:00"), Horas.inicioDoDia(hoje))
+    }
+
     // ---------- salário à mão ----------
 
     @Test fun `salario lancado no app vai com o valor e nao vira card`() {
@@ -247,7 +280,7 @@ class LivroCategoriasTest {
     @Test fun `o caderno volta igual do arquivo, e uma linha estragada nao leva as outras`() {
         val a = entra(compra("LOJA\tCOM \"aspas\"")); livro.escolher(a.id, "Saúde")
         entra(pix("Marina Exemplo")); livro.lancarSalario("a".repeat(64), 100, agora)
-        livro.ultimoLembrete = "2026-12-22"; livro.anotarErro("Formato inválido!")
+        livro.lembrar(Horas.paraMs("2026-12-22T21:00:00-03:00")); livro.anotarErro("Formato inválido!")
         val texto = livro.paraTexto()
         assertEquals(texto, LivroCategorias.deTexto(texto).paraTexto())
         val estragado = "gasto\tlixo\n" + texto + "lugar\t%%%\nqualquer"

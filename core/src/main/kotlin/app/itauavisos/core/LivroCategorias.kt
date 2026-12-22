@@ -98,6 +98,7 @@ class LivroCategorias {
 
     /** Dia (AAAA-MM-DD) do último lembrete da noite. */
     var ultimoLembrete: String = ""
+        internal set
 
     /** Código do último problema ao mandar as escolhas; vazio quando deu certo. */
     var erro: String = ""
@@ -234,6 +235,25 @@ class LivroCategorias {
         return (listOfNotNull(ultima?.categoria) + opcoes.sortedByDescending { usos[it] ?: 0 }).distinct().take(2)
     }
 
+    // ---------- perguntas e lembrete ----------
+
+    /**
+     * Um lembrete por dia, à noite, só se sobrou gasto sem categoria. Devolve quantos sobraram e anota o dia; 0 quando não é
+     * hora, já lembrou hoje ou não sobrou nada.
+     */
+    fun lembrar(agoraMs: Long): Int {
+        val hoje = Horas.dia(agoraMs)
+        val sobraram = pendentes.size
+        if (sobraram == 0 || ultimoLembrete == hoje || Horas.minutoDoDia(agoraMs) < MINUTO_DO_LEMBRETE) return 0
+        ultimoLembrete = hoje
+        return sobraram
+    }
+
+    /** Quanto foi para cada categoria de saída desde [desdeMs]; estorno desconta. */
+    fun totais(desdeMs: Long): Map<String, Long> = gastos.values
+        .filter { it.ms >= desdeMs && it.categoria in Categorias.SAIDA }
+        .groupingBy { it.categoria }.fold(0L) { t, g -> t + if (g.especie == Especie.ESTORNO) -g.centavos else g.centavos }
+
     // ---------- memória ----------
 
     fun esquecer(chave: String) { memoria.remove(chave) }
@@ -286,6 +306,10 @@ class LivroCategorias {
 
     companion object {
         const val DIAS_NO_CELULAR = 60L
+        /** 20h30. */
+        const val MINUTO_DO_LEMBRETE = 20 * 60 + 30
+        /** Um aviso mais velho que isto não vira pergunta na barra: fica para os cards e o lembrete da noite. */
+        const val VALE_PERGUNTAR_MS = 6 * 3_600_000L
         const val SALARIO_NO_APP = "Salário lançado no app"
         private const val DIA_MS = 86_400_000L
         private const val TAMANHO_QUEM = 60

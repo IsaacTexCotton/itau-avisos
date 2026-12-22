@@ -47,6 +47,16 @@
             android:name=".TelaGastos"
             android:exported="false"
             android:label="@string/nome_gastos" />
+        <!-- singleTop: o toque em outra notificação troca o card marcado, sem abrir uma segunda tela por cima. -->
+        <activity
+            android:name=".TelaCards"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:label="@string/nome_cards" />
+        <activity
+            android:name=".TelaLista"
+            android:exported="false"
+            android:label="@string/nome_lista" />
 
         <service
             android:name=".OuvinteItau"
@@ -91,6 +101,11 @@
 
         <receiver
             android:name=".OlhoWidget"
+            android:exported="false" />
+
+        <!-- O toque num palpite da pergunta "em que categoria entra?". Só a notificação do próprio app chega aqui. -->
+        <receiver
+            android:name=".RespostaPergunta"
             android:exported="false" />
     </application>
 </manifest>

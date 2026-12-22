@@ -46,6 +46,7 @@ class TelaAvisos : Activity() {
         VigiaLeitura.agendar(this)
         // Com a tela aberta o Android sempre deixa ligar o ícone fixo.
         IconeFixo.garantir(this)
+        Livro.acompanhar(this)
         desenhar()
         WidgetTela.atualizar(this)
     }
@@ -63,6 +64,9 @@ class TelaAvisos : Activity() {
         botao("Abrir acesso às notificações") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
+        val esperam = Livro.quantosEsperam(this)
+        botao(if (esperam > 0) "Organizar gastos ($esperam)" else "Organizar gastos") { startActivity(Intent(this, TelaCards::class.java)) }
+        botao("Lista de gastos") { startActivity(Intent(this, TelaLista::class.java)) }
         botao("Atualizar") { desenhar() }
         botao("Ver o diagnóstico") { startActivity(Intent(this, TelaDiagnostico::class.java)) }
         if (Configuracao.configurado(this)) botao("Ver gastos") { startActivity(Intent(this, TelaGastos::class.java)) }

@@ -131,7 +131,10 @@ class OuvinteItau : NotificationListenerService() {
     /** O que a [Recepcao] mandou fazer. */
     private fun cumprir(efeito: Recepcao.Efeito) {
         when (efeito) {
-            Recepcao.Efeito.PEDIR_ENVIO -> Envio.pedir(this)
+            Recepcao.Efeito.PEDIR_ENVIO -> {
+                Envio.pedir(this)
+                WidgetTela.atualizar(this)
+            }
             Recepcao.Efeito.AVISAR_PACOTE_PARECIDO -> ConferirAjustes.avisarPacoteParecido(this)
             Recepcao.Efeito.NADA -> Unit
         }

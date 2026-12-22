@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Uma linha de movimento no widget: cabe numa linha só e corta o fim se não couber. -->
+    <style name="LinhaWidget">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textColor">#FF1F1F1F</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+</resources>

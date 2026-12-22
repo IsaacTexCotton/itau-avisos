@@ -4,6 +4,21 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+## [0.7.0] - 2026-12-22
+
+### Adicionado (app 0.7.0, widget da tela inicial)
+- Widget "Avisos Itaú" (4×2, dá para esticar): estado da leitura ("Lendo os avisos", "Atenção: ..." ou "Leitura parada: ...",
+  sempre escrito), a hora em que o widget foi desenhado ("conferido 22/12 16:15"), o último aviso com quantos esperam envio
+  e os 3 últimos movimentos com valor (sinal, valor, destino ou origem, dia e hora). Um toque abre o app.
+- Olho no próprio widget: mostra ou esconde valores e nomes (aparecem como "•••"). Começa escondido. O estado da leitura
+  fica sempre à vista. Só o próprio app consegue trocar o olho.
+- O estado vem do vigia e do autoteste, com os prazos do diagnóstico; um dia sem avisos não conta como leitura parada.
+- Sem relógio próprio e sem rede: o app redesenha o widget quando já está acordado (aviso novo, vigia a cada 15 minutos,
+  envio, reinício, atualização do app e tela aberta). Se o Android parar o app, o widget fica no último desenho, e a hora
+  "conferido" mostra isso.
+- Valor e destino são lidos do aviso já mascarado só para mostrar, nas mesmas formas que o script lê. O texto guardado e o
+  e-mail não mudam, e o script e o contrato do envio também não.
+
 ## [0.6.0] - 2026-12-19
 
 ### Alterado (script 0.8.0, tela Gastos, tarefa 1)

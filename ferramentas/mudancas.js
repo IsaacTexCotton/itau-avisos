@@ -18,7 +18,8 @@ const SEGUROS = [
   /^docs\/[^.][^]*$/,
   /^script\/[^.][^]*$/,
   /^[^/]+\.md$/,
-  /^ferramentas\/(checagens|versao|mudancas)\.js$/
+  /^ferramentas\/(checagens|versao|mudancas|publicar-script)\.js$/,
+  /^\.github\/workflows\/publicar-script\.yml$/
 ];
 
 // Além dos seguros: o que só os testes e os exemplos usam, e que o emulador nunca executa.

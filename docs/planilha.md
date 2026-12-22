@@ -101,6 +101,9 @@ Planilha nova (`criarPlanilha`) já vem com as três.
 
 ## Publicar (o Isaac, no PC)
 
+**Isto é só para a primeira instalação.** Com a publicação automática ligada (`docs/publicar-script.md`), o GitHub envia os arquivos e
+atualiza a implantação sozinho; onde este documento diz "cole" e "nova versão", não precisa fazer nada.
+
 1. Opcional: confira no app que há 0 pendentes.
 2. No editor do script, cole os arquivos de `script/src`: `Regras.js`, `Movimentos.js`, `Extrato.js`, `Planilha.js`,
    `Codigo.js` (crie os três novos com "+" → Script, com o mesmo nome) e o `appsscript.json`.

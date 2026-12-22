@@ -184,6 +184,31 @@ class PainelGastosTest {
         assertEquals("Dezembro até o mesmo dia", p.legendaMarca)
     }
 
+    @Test fun `parcela sem categoria que ainda vence nao entra na barra de sem categoria`() {
+        // Uma compra parcelada recém-chegada: R$ 40 de hoje e R$ 40 que vencem depois de hoje, as duas sem categoria.
+        val g = gastos().let { it.copy(meses = listOf(it.meses[0].copy(gastei = 79500, sobrou = 340500, semCategoria = 10500), it.meses[1])) }
+        val p = painel(g)
+        assertEquals("R$ 40,00", p.aindaVence)
+        assertEquals(6500L, p.categorias.last { it.semCategoria }.valor)
+        assertEquals(75500L, p.categorias.sumOf { it.valor }, "as barras somam o gastei até hoje")
+        // Só há parcela futura sem categoria: a barra some.
+        val soFutura = gastos().let { it.copy(meses = listOf(it.meses[0].copy(gastei = 73000 + 4000, semCategoria = 4000), it.meses[1]),
+            dias = listOf(GastoDia("2027-01-07", 69000), GastoDia("2027-01-08", 0), GastoDia("2027-01-09", 0), GastoDia("2027-01-10", 0))) }
+        assertTrue(painel(soFutura).categorias.none { it.semCategoria })
+    }
+
+    @Test fun `com o script antigo as categorias avisam que incluem o que ainda vence`() {
+        val g = doScriptAntigo().let { it.copy(meses = listOf(it.meses[0].copy(gastei = 85500, sobrou = 334500), it.meses[1])) }
+        assertEquals("Inclui o que ainda vence neste mês.", painel(g).fraseCategorias)
+    }
+
+    @Test fun `o fim do mes so aparece no grafico enquanto hoje nao chegou la`() {
+        assertEquals("fim do mês", painel().ritmo!!.fim)
+        val longo = gastos().copy(diasMesAnterior = listOf(15000, 10000, 47000))
+        assertNull(painel(longo).ritmo!!.fim, "este mês já tem mais dias que o passado")
+        assertNull(painel(gastos().copy(diasMesAnterior = listOf(15000, 10000, 40000, 7000))).ritmo!!.fim)
+    }
+
     @Test fun `categoria so do mes passado aparece com o traco, e a zerada nao aparece`() {
         val g = gastos().copy(porCategoria = listOf(
             GastoCategoria("Zerada", listOf(0, 0), 0, 0), GastoCategoria("Antiga", listOf(0, 9000), 0, 9000), GastoCategoria("Nova", listOf(100, 0), 100, 0),

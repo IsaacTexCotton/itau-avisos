@@ -121,8 +121,7 @@ internal class GraficoRitmo(ctx: Context, private val r: Ritmo) : View(ctx) {
         canvas.drawText(hoje, (px - largura / 2).coerceIn(esquerda, direita - largura), py - 11 * d, letraHoje)
 
         canvas.drawText(r.inicio, esquerda, height - 3 * d, letra)
-        val fim = "fim do mês"
-        canvas.drawText(fim, direita - letra.measureText(fim), height - 3 * d, letra)
+        r.fim?.let { canvas.drawText(it, direita - letra.measureText(it), height - 3 * d, letra) }
     }
 
     private companion object { const val ALTURA_DP = 150 }

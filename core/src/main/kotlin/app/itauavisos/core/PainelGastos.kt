@@ -65,6 +65,8 @@ data class Ritmo(
     val nomeAnterior: String,
     /** "7/1": o primeiro dia do gráfico. */
     val inicio: String,
+    /** "fim do mês", ou null quando este mês já passou do tamanho do anterior (a ponta direita é hoje, e o mês não fechou). */
+    val fim: String?,
     /** O gráfico em palavras, para o leitor de tela. */
     val descricao: String,
 )
@@ -139,7 +141,7 @@ object ConstrutorPainel {
         val recebi = atual?.recebi ?: 0L
 
         val ritmo = if (atual == null || anterior == null || !completo || g.diasMesAnterior.isEmpty()) null else ritmo(g, atual, anterior)
-        val categorias = categorias(g, pos, atual, completo, anterior)
+        val categorias = categorias(g, pos, atual, if (completo) ateHoje else null, anterior)
         val temMarca = categorias.any { it.marca != null }
         return PainelGastos(
             cabecalho = if (atual == null) "Sem meses ainda" else TextosGastos.mes(atual.mes) + ", desde " + TextosGastos.diaCurto(atual.inicio),
@@ -154,7 +156,11 @@ object ConstrutorPainel {
             semEntrada = if (recebi > 0) null else "Nenhuma entrada registrada neste mês ainda. Por isso não mostro a sobra.",
             aindaVence = (gastei - ateHoje).takeIf { it > 0 }?.let { TextosGastos.reais(it) },
             categorias = categorias,
-            fraseCategorias = if (anterior == null) null else maiorAlta(g, TextosGastos.mes(anterior.mes).lowercase()),
+            fraseCategorias = when {
+                !temAteHoje(g) && gastei > ateHoje -> "Inclui o que ainda vence neste mês."
+                anterior == null -> null
+                else -> maiorAlta(g, TextosGastos.mes(anterior.mes).lowercase())
+            },
             legendaMarca = if (temMarca && anterior != null) TextosGastos.mes(anterior.mes) + " até o mesmo dia" else null,
             esperamCategoria = when (g.aClassificar) {
                 0 -> null
@@ -192,6 +198,7 @@ object ConstrutorPainel {
             atual = esta, anterior = passada, maximo = maxOf(esta.max(), passada.max(), 1L),
             referencias = referencias(maxOf(esta.max(), passada.max(), 1L)),
             nomeAtual = nome, nomeAnterior = nomeAntes, inicio = TextosGastos.diaCurto(atual.inicio),
+            fim = if (esta.size < passada.size) "fim do mês" else null,
             descricao = "Gasto somado dia a dia. $nome está em ${TextosGastos.reais(esta.last())}. $nomeAntes estava em " +
                 "${TextosGastos.reais(passada[minOf(esta.size, passada.size) - 1])} no mesmo dia e fechou em ${TextosGastos.reais(passada.last())}.",
         )
@@ -221,12 +228,15 @@ object ConstrutorPainel {
         return valores.map { (nome, v) -> BarraMes(nome, v, proporcao(v, maior)) }
     }
 
-    private fun categorias(g: Gastos, pos: Int, atual: MesGasto?, completo: Boolean, anterior: MesGasto?): List<LinhaCategoria> {
+    private fun categorias(g: Gastos, pos: Int, atual: MesGasto?, ateHoje: Long?, anterior: MesGasto?): List<LinhaCategoria> {
         class Item(val nome: String, val valor: Long, val antes: Long)
         val itens = g.porCategoria.map { c ->
-            Item(c.categoria, c.ateHoje.takeIf { completo } ?: c.valores.getOrNull(pos) ?: 0L, if (anterior != null) c.ateOMesmoPonto ?: 0L else 0L)
+            Item(c.categoria, c.ateHoje.takeIf { ateHoje != null } ?: c.valores.getOrNull(pos) ?: 0L, if (anterior != null) c.ateOMesmoPonto ?: 0L else 0L)
         }.filter { it.valor != 0L || it.antes > 0L }.sortedByDescending { it.valor }
-        val sem = atual?.semCategoria ?: 0L
+        val semNoMes = atual?.semCategoria ?: 0L
+        // O sem categoria do mês também inclui parcela que ainda vence. Até hoje, ele é o que falta para as categorias somarem os dias.
+        val sem = if (ateHoje == null || !temAteHoje(g)) semNoMes
+            else (ateHoje - g.porCategoria.sumOf { it.ateHoje ?: 0L }).coerceIn(0L, maxOf(semNoMes, 0L))
         val maior = maxOf(itens.maxOfOrNull { maxOf(it.valor, it.antes) } ?: 0L, sem, 1L)
         val nomeAntes = TextosGastos.mes(anterior?.mes ?: "").lowercase()
         val linhas = itens.map {
@@ -235,6 +245,9 @@ object ConstrutorPainel {
         }
         return if (sem == 0L) linhas else linhas + LinhaCategoria(SEM_CATEGORIA, sem, proporcao(sem, maior), null, semCategoria = true)
     }
+
+    /** O script mandou o gasto até hoje de cada categoria (0.9.0 em diante). Sem categorias, não falta nada. */
+    private fun temAteHoje(g: Gastos): Boolean = g.porCategoria.all { it.ateHoje != null }
 
     /** A categoria que mais subiu até o mesmo dia; null se nenhuma subiu ou se o script não mandou a comparação. */
     private fun maiorAlta(g: Gastos, nomeAntes: String): String? {

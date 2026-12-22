@@ -32,7 +32,7 @@
  */
 
 var NOME_MARCADOR = 'Itaú/Avisos';
-var VERSAO_SCRIPT = '0.10.0';
+var VERSAO_SCRIPT = '0.11.0';
 
 function doGet() {
   return ContentService.createTextOutput('');

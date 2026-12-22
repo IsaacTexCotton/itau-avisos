@@ -510,7 +510,7 @@ function passadaPura(dados, estadoAntigo, fila, agora, doApp) {
     gravar.push({ range: faixa(ABA.AJ, n.coluna, n.linha, n.coluna, n.linha), values: [[n.nome]] });
   });
   (noApp.escolhas || []).forEach(function (e) {
-    if (e.l && !porId[e.i]) adicionar(lancadoNoApp(e.i, { centavos: e.l.v, hora: e.l.h, descricao: e.l.d }));
+    if (e.l && !porId[e.i]) adicionar(lancadoNoApp(e.i, { centavos: e.l.v, hora: e.l.h, descricao: e.l.d, origem: e.l.o }, e.s));
     var feita = aplicarEscolhaDoApp(e.i, {
       categoria: nomeNaPlanilha(e.c, aj), reembolsoDe: nomeNaPlanilha(e.r, aj), sinal: e.s
     }, todos(), aj, estado.ponto);
@@ -1031,8 +1031,8 @@ function montarMeses(movs, aj, agora) {
   movs.forEach(function (x) {
     if (!x.dataMs) return;
     var d = textoDia(partesBrasil(x.dataMs));
-    // Desde quando há registro: Salário e parcela não contam, porque podem ter sido lançados depois, com data de antes.
-    if (!x.parcela && gastoDaLinha(x, aj) > 0 && (primeiroGasto === null || d < primeiroGasto)) primeiroGasto = d;
+    // Desde quando há registro completo: Salário e parcela podem ter sido lançados depois, com data de antes, e o extrato não traz o crédito.
+    if (!x.parcela && x.fonte !== FONTE.EXTRATO && gastoDaLinha(x, aj) > 0 && (primeiroGasto === null || d < primeiroGasto)) primeiroGasto = d;
     if (x.mes !== mesAtual || d > hoje) return; // vale o dia do calendário: lançamento só com o dia (meio-dia) de hoje já conta de manhã, como no gastei
     porDia[d] = (porDia[d] || 0) + gastoDaLinha(x, aj);
     gasteiAteHoje += gastoDaLinha(x, aj);
@@ -1206,6 +1206,7 @@ var DIAS_ESPERANDO_ESCOLHA = 2;
 function entradaDeEscolha(e, agora) {
   var x = { i: chaveCurta(e.id), c: e.categoria, r: e.reembolso_de, s: e.sinal, t: Math.floor(agora / 60000), n: e.vez };
   if (e.lancar) x.l = { v: e.lancar.centavos, h: e.lancar.hora, d: umaLinha(mascarar(e.lancar.descricao)) };
+  if (e.lancar && e.lancar.origem) x.l.o = e.lancar.origem;
   return x;
 }
 

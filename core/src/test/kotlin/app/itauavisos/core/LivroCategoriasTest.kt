@@ -418,6 +418,8 @@ class LivroCategoriasTest {
             Gasto(Apoio2.ID2, agora, Especie.PIX_RECEBIDO, ResumoAviso.Sinal.ENTRADA, 1000, "Fulano", categoria = "Reembolso", reembolsoDe = "Restaurante", vez = 2),
             Gasto("1".repeat(64), Horas.paraMs("2026-12-07T12:00:00-03:00"), Especie.OUTRO, ResumoAviso.Sinal.NENHUM, 290000,
                 LivroCategorias.SALARIO_NO_APP, categoria = "Salário", manual = true, vez = 3),
+            Gasto("2".repeat(64), Horas.paraMs("2026-12-05T12:00:00-03:00"), Especie.COMPRA, ResumoAviso.Sinal.SAIDA, 1000, "LOJA", vez = 4,
+                importadoMs = agora),
         )
         val pedido = ContratoEscolhas.montarPedido(Apoio.CHAVE, g)
         assertEquals(File("../exemplos/escolhas-app.json").readText().trim(), pedido)

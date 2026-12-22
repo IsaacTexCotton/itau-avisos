@@ -1,5 +1,5 @@
 'use strict';
-// Escolhas de categoria feitas no app (script 0.10.0, decisão D15). Exemplos inventados.
+// Escolhas de categoria feitas no app (script 0.10.0, decisão D15) e linhas do extrato (0.11.0). Exemplos inventados.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -263,6 +263,49 @@ test('salário lançado no app vira movimento uma vez só, e ignorar o tira das 
   assert.deepStrictEqual([mov(pl, id).tipo, mov(pl, id).valor, mov(pl, id).fonte], [M.TIPO.ENTRADA, 290000, 'Manual']);
   passar(pl, r.estado, [], [esc(id, M.CAT_IGNORAR, { s: 'nenhum', l })]);
   assert.strictEqual(mov(pl, id).situacao, 'Ignorado');
+});
+
+/* ---------- linha do extrato em PDF (script 0.11.0) ---------- */
+
+const doExtrato = (v, h, d) => ({ v, h, d: d || 'Compra no débito', o: 'extrato' });
+
+test('linha do extrato entra uma vez, com fonte Extrato e o sinal certo, mesmo sem categoria', () => {
+  const pl = nova();
+  const id = novoId();
+  const e = esc(id, '', { l: doExtrato(1000, '2026-12-05T12:00:00-03:00') });
+  let r = passar(pl, null, [], [e]);
+  assert.deepStrictEqual([mov(pl, id).tipo, mov(pl, id).valor, mov(pl, id).fonte, mov(pl, id).categoria], [M.TIPO.SAIDA, -1000, 'Extrato', '']);
+  r = passar(pl, r.estado, [], [esc(id, 'Mercado', { l: e.l })]);
+  assert.strictEqual(movs(pl).length, 1);
+  assert.strictEqual(mov(pl, id).categoria, 'Mercado');
+});
+
+test('linha do extrato num período já conferido não muda o saldo: a compensação tem o sinal contrário ao do gasto', () => {
+  const pl = nova();
+  const ponto = AGORA - 9 * 86400000;
+  const conferencias = [{ dataMs: ponto, meios: ['Conta'] }, { dataMs: AGORA - 86400000, meios: ['Conta'] }];
+  const id = novoId();
+  passar(pl, Object.assign(P.estadoNovo(), { ponto, conferencias }), [], [esc(id, 'Mercado', { l: doExtrato(1000, '2027-01-05T12:00:00-03:00') })]);
+  assert.strictEqual(M.saldosPorMeio(movs(pl)).Conta, 0);
+});
+
+test('linha do extrato de antes da primeira conferência é Histórico', () => {
+  const pl = nova();
+  const ponto = AGORA - 9 * 86400000;
+  const id = novoId();
+  passar(pl, Object.assign(P.estadoNovo(), { ponto, conferencias: [{ dataMs: ponto, meios: ['Conta'] }] }), [],
+    [esc(id, 'Mercado', { l: doExtrato(1000, '2026-12-05T12:00:00-03:00') })]);
+  assert.strictEqual(mov(pl, id).situacao, 'Histórico');
+});
+
+test('a origem do extrato chega pelo pedido e só "extrato" é aceita', () => {
+  const amb = ambiente();
+  amb.ctx.criarPlanilha();
+  const id = novoId();
+  const lancar = { centavos: 1000, hora: '2026-12-05T12:00:00-03:00', descricao: 'Compra no débito', origem: 'extrato' };
+  assert.strictEqual(amb.post(pedido([umaEscolha(id, { lancar })])).ok, true);
+  assert.strictEqual([].concat(...[0, 1, 2, 3].map((k) => JSON.parse(amb.props['ESCOLHAS_' + k] || '[]')))[0].l.o, 'extrato');
+  assert.strictEqual(amb.post(pedido([umaEscolha(id, { lancar: Object.assign({}, lancar, { origem: 'x' }) })])).ok, false);
 });
 
 test('sem o app no comando, a passada continua como era (nem mexe nos avisos de teste)', () => {

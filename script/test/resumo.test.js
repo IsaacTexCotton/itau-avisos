@@ -203,7 +203,7 @@ test('envio do app guarda a situação e o resumo das 23h sai uma vez por dia, s
   assert.match(c, /^avisos_entregues: 2$/m);
   assert.match(c, /^sequencias: #000123 a #000124$/m);
   assert.match(c, /^versao_app: 0.3.7$/m);
-  assert.match(c, /^versao_script: 0.10.0$/m);
+  assert.match(c, /^versao_script: 0.11.0$/m);
   // O período recomeça: o resumo do dia seguinte não repete os dois avisos.
   amb.relogio.agora += 24 * HORA;
   amb.ctx.enviarResumo();

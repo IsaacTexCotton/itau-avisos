@@ -393,9 +393,9 @@ test('atualizarPlanilha não mexe numa aba sua com o nome de Resumo e acrescenta
   assert.match(amb.registro.join('\n'), /Abas acrescentadas: Recentes, Lançar/);
 });
 
-test('o script informa a versão 0.10.0', () => {
+test('o script informa a versão 0.11.0', () => {
   const amb = ambiente();
-  assert.strictEqual(amb.ctx.VERSAO_SCRIPT, '0.10.0');
+  assert.strictEqual(amb.ctx.VERSAO_SCRIPT, '0.11.0');
 });
 
 /* ---------- Tarefa 1 do plano da tela Gastos: o "mês anterior" é o ciclo anterior ---------- */

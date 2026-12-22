@@ -290,6 +290,11 @@ test('primeiro_gasto: o dia do primeiro gasto registrado, sem contar Salário ne
   assert.strictEqual(montar([salario('2027-01-07')]).primeiro_gasto, null);
 });
 
+test('primeiro_gasto não conta o extrato: os meses dele não têm as compras do crédito', () => {
+  const r = montar([mov('2026-09-05', -500, { categoria: 'Mercado', fonte: M.FONTE.EXTRATO }), mov('2026-12-22', -3000, { categoria: 'Mercado' })]);
+  assert.strictEqual(r.primeiro_gasto, '2026-12-22');
+});
+
 test('gastei_ate_hoje vem pronto, mesmo com a lista de dias cortada', () => {
   const r = montar(base().concat([mov('2027-01-20', -700, { categoria: 'Casa', parcela: '2/2 de 20/12/2026' })]));
   assert.strictEqual(r.gastei_ate_hoje, 51500);

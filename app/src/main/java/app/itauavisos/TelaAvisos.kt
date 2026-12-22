@@ -46,7 +46,7 @@ class TelaAvisos : Activity() {
         VigiaLeitura.agendar(this)
         // Com a tela aberta o Android sempre deixa ligar o ícone fixo.
         IconeFixo.garantir(this)
-        Livro.acompanhar(this)
+        Livro.acompanharNaTela(this)
         desenhar()
         WidgetTela.atualizar(this)
     }

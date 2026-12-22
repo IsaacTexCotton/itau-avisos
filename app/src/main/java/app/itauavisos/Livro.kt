@@ -7,6 +7,7 @@ import app.itauavisos.core.GuardaLivro
 import app.itauavisos.core.Horas
 import app.itauavisos.core.LivroCategorias
 import java.io.File
+import java.io.IOException
 
 /**
  * O caderno das categorias, em arquivo privado do app e fora do backup, separado do arquivo dos avisos. Um único objeto para o
@@ -43,6 +44,21 @@ object Livro {
             if (estreia) emptyList() else novos
         }
     }
+
+    /** Para as telas: um problema no arquivo (celular sem espaço, por exemplo) nunca impede a tela de abrir. */
+    fun acompanharNaTela(ctx: Context) {
+        try {
+            acompanhar(ctx)
+        } catch (e: Exception) {
+            // Os avisos continuam guardados; a próxima abertura tenta de novo.
+        }
+    }
+
+    /** Uma mudança pedida numa tela. Null se o arquivo não pôde ser gravado: nada mudou, e a tela explica. */
+    fun <T : Any> tentar(ctx: Context, acao: (LivroCategorias) -> T): T? =
+        try { guarda(ctx).mudar(acao) } catch (e: IOException) { null }
+
+    const val SEM_GRAVAR = "Não consegui guardar. Veja se o celular está sem espaço e tente de novo."
 
     fun quantosEsperam(ctx: Context): Int = ler(ctx).pendentes.size
     fun temParaEnviar(ctx: Context): Boolean = ler(ctx).paraEnviar(1).isNotEmpty()

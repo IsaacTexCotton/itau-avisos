@@ -17,8 +17,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * A pergunta na hora do gasto, sem som, e um só lembrete à noite para o que sobrou (decisão do Isaac, 22/12/2026).
- * O Android mostra no máximo 3 botões: dois palpites e "Outra", que abre os cards. Com a tela bloqueada não aparecem valor
- * nem nome.
+ * O Android mostra no máximo 3 botões: dois palpites e "Outra", que abre os cards. Com o celular bloqueado a pergunta não aparece
+ * (VISIBILITY_SECRET): a versão sem valor só valeria se o Isaac tivesse escolhido esconder conteúdo nos ajustes do Android.
  */
 object Perguntas {
     const val CANAL = "perguntas"
@@ -37,7 +37,6 @@ object Perguntas {
             setShowBadge(true)
             setSound(null, null)
             enableVibration(false)
-            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
         gerente(ctx).createNotificationChannel(canal)
     }
@@ -63,8 +62,7 @@ object Perguntas {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_STATUS)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(semValor(ctx, "Um movimento espera categoria", abrirCards(ctx, g.id)))
+            .setVisibility(Notification.VISIBILITY_SECRET)
         palpites.forEach { c -> b.addAction(botao(Categorias.rotulo(c), escolher(ctx, g.id, c))) }
         return b.addAction(botao("Outra", abrirCards(ctx, g.id))).build()
     }
@@ -77,7 +75,16 @@ object Perguntas {
         // O lembrete junta todas as perguntas numa só.
         perguntasNaBarra(ctx).forEach { gerente(ctx).cancel(it, ID_PERGUNTA) }
         val titulo = if (sobraram == 1) "Falta 1 gasto sem categoria" else "Faltam $sobraram gastos sem categoria"
-        gerente(ctx).notify(ID_LEMBRETE, semValor(ctx, titulo, abrirCards(ctx, null)))
+        gerente(ctx).notify(ID_LEMBRETE, Notification.Builder(ctx, CANAL)
+            .setSmallIcon(R.drawable.ic_aviso)
+            .setContentTitle(titulo)
+            .setContentText("Toque para organizar.")
+            .setContentIntent(abrirCards(ctx, null))
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            // Só a quantidade, sem valor nem nome: pode aparecer com o celular bloqueado.
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .build())
         return true
     }
 
@@ -108,10 +115,9 @@ object Perguntas {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setTimeoutAfter(TimeUnit.SECONDS.toMillis(SEGUNDOS_DA_CONFIRMACAO))
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(semValor(ctx, "Categoria guardada", lista))
+            .setVisibility(Notification.VISIBILITY_SECRET)
             .build())
-        Envio.pedir(ctx)
+        Envio.pedirSeFalta(ctx)
     }
 
     internal fun responderFora(ctx: Context, id: String, categoria: String, pendente: BroadcastReceiver.PendingResult?) {
@@ -119,8 +125,8 @@ object Perguntas {
         fila.execute {
             try {
                 responder(c, id, categoria)
-            } catch (e: RuntimeException) {
-                // O gasto continua sem categoria e volta nos cards e no lembrete da noite.
+            } catch (e: Exception) {
+                // Inclui celular sem espaço. O gasto continua sem categoria e volta nos cards e no lembrete da noite.
             } finally {
                 pendente?.finish()
             }
@@ -131,15 +137,6 @@ object Perguntas {
     internal fun esperarFila() {
         fila.submit {}.get(30, TimeUnit.SECONDS)
     }
-
-    private fun semValor(ctx: Context, titulo: String, abrir: PendingIntent) = Notification.Builder(ctx, CANAL)
-        .setSmallIcon(R.drawable.ic_aviso)
-        .setContentTitle(titulo)
-        .setContentText("Toque para organizar.")
-        .setContentIntent(abrir)
-        .setAutoCancel(true)
-        .setCategory(Notification.CATEGORY_REMINDER)
-        .build()
 
     private fun botao(texto: String, acao: PendingIntent) = Notification.Action.Builder(null, texto, acao).build()
 

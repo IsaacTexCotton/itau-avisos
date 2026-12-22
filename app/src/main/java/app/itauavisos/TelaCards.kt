@@ -48,6 +48,10 @@ class TelaCards : Activity() {
     private var escolhido: String? = null
     /** Aviso sem sinal conhecido que o Isaac disse que é dinheiro que entrou. */
     private var entrouId: String? = null
+    /** O card que espera o segundo passo do Reembolso. As opções "de quê?" valem só para ele. */
+    private var reembolsoId: String? = null
+    private var alturaDasOpcoes = 0
+    private var mostrandoAberta = false
     private var grade = Grade.SAIDA
     private var aberta = ""
     private val feitas = ArrayDeque<Mudanca>()
@@ -67,6 +71,7 @@ class TelaCards : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         escolhido = intent.getStringExtra(Perguntas.ID_GASTO)
+        reembolsoId = null
         grade = Grade.SAIDA
     }
 
@@ -77,14 +82,21 @@ class TelaCards : Activity() {
 
     override fun onResume() {
         super.onResume()
-        Livro.acompanhar(this)
+        Livro.acompanharNaTela(this)
         desenhar()
+    }
+
+    /** A gaveta de notificações passou por cima e voltou: um gasto pode ter sido respondido lá. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && arrastando == null && Livro.ler(this).paraTexto() != livro.paraTexto()) desenhar()
     }
 
     override fun onPause() {
         super.onPause()
+        arrastando?.let { cancelar(it) }
         Perguntas.arrumar(this)
-        if (Livro.temParaEnviar(this)) Envio.pedir(this)
+        Envio.pedirSeFalta(this)
     }
 
     // ---------- desenho ----------
@@ -144,10 +156,7 @@ class TelaCards : Activity() {
         arrastando = null
         livro = Livro.ler(this)
         val esperam = livro.pendentes
-        if (esperam.none { it.id == escolhido }) {
-            escolhido = null
-            if (grade == Grade.REEMBOLSO) grade = Grade.SAIDA
-        }
+        if (esperam.none { it.id == escolhido }) escolhido = null
         titulo.text = when (esperam.size) {
             0 -> "Tudo organizado"
             1 -> "1 gasto para organizar"
@@ -213,8 +222,11 @@ class TelaCards : Activity() {
 
     private fun desenharBaixo(nova: Grade) {
         grade = nova
-        // Trocar de opções não muda a altura: a parte de cima não pula enquanto um card está na mão.
-        baixo.minimumHeight = baixo.height
+        // Trocar de opções não muda a altura: a parte de cima não pula enquanto um card está na mão. Uma categoria aberta pode ser
+        // bem mais alta, e essa altura não fica.
+        if (!mostrandoAberta) alturaDasOpcoes = maxOf(alturaDasOpcoes, baixo.height)
+        mostrandoAberta = nova == Grade.ABERTA
+        baixo.minimumHeight = alturaDasOpcoes
         baixo.removeAllViews()
         alvos.clear()
         val g = focado()
@@ -285,7 +297,7 @@ class TelaCards : Activity() {
                 addView(rotulo(g.resumo + " · " + Horas.nomeDoDia(g.ms, agora()), 14f))
             }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(8) })
             if (!g.manual) l.addView(botaoPequeno("Devolver") {
-                guardar(Livro.guarda(this).mudar { it.devolver(g.id) }, "Voltou para os cards.")
+                guardar({ it.devolver(g.id) }, { "Voltou para os cards." })
             }.apply { contentDescription = "Devolver " + TextosGastos.reais(g.centavos) + ", " + g.resumo })
             baixo.addView(l, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
@@ -295,6 +307,7 @@ class TelaCards : Activity() {
 
     private fun tocarCard(g: Gasto) {
         escolhido = if (escolhido == g.id && grade != Grade.ABERTA) null else g.id
+        reembolsoId = null
         vistasCards.forEach { (id, v) -> pintarCard(v, id == escolhido) }
         desenharBaixo(gradePara(focado()))
         dizer(if (escolhido == null) dicaPadrao() else if (g.pedeEntrada) "Agora toque no que é este dinheiro." else "Agora toque na categoria.")
@@ -302,7 +315,7 @@ class TelaCards : Activity() {
 
     private fun tocarAlvo(nome: String) {
         val g = focado()
-        if (nome == CANCELAR) { grade = Grade.SAIDA; desenhar(); return }
+        if (nome == CANCELAR) { reembolsoId = null; grade = Grade.SAIDA; desenhar(); return }
         if (g != null) { soltarEm(g, nome); return }
         if (nome == ENTROU || nome == FOI_GASTO) { dizer("Toque primeiro no card."); return }
         aberta = nome
@@ -312,8 +325,8 @@ class TelaCards : Activity() {
 
     private fun soltarEm(g: Gasto, nome: String) {
         when {
-            grade == Grade.REEMBOLSO -> guardarEscolha(g, Categorias.REEMBOLSO, nome)
-            nome == Categorias.REEMBOLSO -> pedirDetalhe(g, Grade.REEMBOLSO, "Reembolso de quê? Escolha a categoria que ele desconta.")
+            reembolsoId == g.id -> guardarEscolha(g, Categorias.REEMBOLSO, nome)
+            nome == Categorias.REEMBOLSO -> { reembolsoId = g.id; pedirDetalhe(g, Grade.REEMBOLSO, "Reembolso de quê? Escolha a categoria que ele desconta.") }
             nome == ENTROU -> { entrouId = g.id; pedirDetalhe(g, Grade.ENTRADA, "O que é este dinheiro?") }
             nome == FOI_GASTO -> { entrouId = null; pedirDetalhe(g, Grade.SAIDA, "Agora toque na categoria.") }
             else -> guardarEscolha(g, nome, "")
@@ -330,36 +343,51 @@ class TelaCards : Activity() {
 
     private fun guardarEscolha(g: Gasto, categoria: String, reembolsoDe: String) {
         val conhecia = livro.lugares.any { it.chave == LivroCategorias.chaveDe(g) }
-        val m = Livro.guarda(this).mudar { it.escolher(g.id, categoria, reembolsoDe) }
-        val aprendeu = !conhecia && Livro.ler(this).lugares.any { it.chave == LivroCategorias.chaveDe(g) }
-        val frase = buildString {
-            append(TextosGastos.reais(g.centavos)).append(" foi para ").append(Categorias.rotulo(categoria))
-            if (reembolsoDe.isNotEmpty()) append(" de ").append(reembolsoDe)
-            append('.')
-            when (m?.juntos ?: 0) { 0 -> Unit; 1 -> append(" Mais 1 do mesmo lugar foi junto."); else -> append(" Mais ${m?.juntos} do mesmo lugar foram junto.") }
-            if (aprendeu) append(" Da próxima vez, este lugar entra sozinho.")
+        // Quando o aviso não diz se entrou ou saiu, as opções em que ele tocou dizem.
+        val disse = if (g.id == entrouId) ResumoAviso.Sinal.ENTRADA else ResumoAviso.Sinal.SAIDA
+        val guardou = guardar({ it.escolher(g.id, categoria, reembolsoDe, disse) }) { m ->
+            val aprendeu = !conhecia && Livro.ler(this).lugares.any { it.chave == LivroCategorias.chaveDe(g) }
+            buildString {
+                append(TextosGastos.reais(g.centavos)).append(" foi para ").append(Categorias.rotulo(categoria))
+                if (reembolsoDe.isNotEmpty()) append(" de ").append(reembolsoDe)
+                append('.')
+                when (m.juntos) { 0 -> Unit; 1 -> append(" Mais 1 do mesmo lugar foi junto."); else -> append(" Mais ${m.juntos} do mesmo lugar foram junto.") }
+                if (aprendeu) append(" Da próxima vez, este lugar entra sozinho.")
+            }
         }
-        escolhido = null
-        entrouId = null
-        grade = Grade.SAIDA
-        guardar(m, frase)
-        focarPrimeiroCard()
+        if (guardou) focarPrimeiroCard()
     }
 
-    private fun guardar(m: Mudanca?, frase: String) {
+    /** Muda o caderno, guarda o passo para o Desfazer e redesenha. A ação devolve null quando o gasto já não aceita a mudança. */
+    private fun guardar(acao: (LivroCategorias) -> Mudanca?, frase: (Mudanca) -> String): Boolean {
+        val feito = Livro.tentar(this) { listOfNotNull(acao(it)) }
+        val m = feito?.firstOrNull()
         if (m != null) {
             feitas.addLast(m)
             if (feitas.size > PASSOS_PARA_DESFAZER) feitas.removeFirst()
         }
-        desenhar(if (m == null) "Este gasto mudou. Confira de novo." else frase)
+        recomecarEscolha()
+        desenhar(if (feito == null) Livro.SEM_GRAVAR else if (m == null) "Este gasto mudou. Confira de novo." else frase(m))
+        return m != null
+    }
+
+    private fun recomecarEscolha() {
+        escolhido = null
+        entrouId = null
+        reembolsoId = null
+        grade = Grade.SAIDA
     }
 
     private fun voltarAtras() {
-        val m = feitas.removeLastOrNull() ?: return
-        Livro.guarda(this).mudar { it.desfazer(m) }
-        escolhido = null
-        grade = Grade.SAIDA
-        desenhar("Desfeito.")
+        val m = feitas.lastOrNull() ?: return
+        val voltou = Livro.tentar(this) { it.desfazer(m) }
+        if (voltou != null) feitas.removeLast()
+        recomecarEscolha()
+        desenhar(when (voltou) {
+            true -> "Desfeito."
+            false -> "Não desfiz: este gasto já foi corrigido depois."
+            null -> Livro.SEM_GRAVAR
+        })
     }
 
     // ---------- arrastar ----------
@@ -370,6 +398,8 @@ class TelaCards : Activity() {
         val folga = ViewConfiguration.get(this).scaledTouchSlop
         v.setOnTouchListener { _, e ->
             val a = arrastando
+            // Com leitor de tela, ou quando a tela precisa rolar, só o toque vale: o dedo no card rola a tela ou é um gesto do leitor.
+            if (a == null && (leitorDeTela() || rolagem.canScrollVertically(1) || rolagem.canScrollVertically(-1))) return@setOnTouchListener false
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> if (a == null) {
                     arrastando = Arraste(g, v, e.getPointerId(0), e.rawX, e.rawY)
@@ -400,9 +430,10 @@ class TelaCards : Activity() {
 
     private fun levantar(a: Arraste) {
         a.andou = true
+        if (reembolsoId != a.gasto.id) reembolsoId = null
         escolhido = a.gasto.id
         vistasCards.forEach { (_, v) -> pintarCard(v, false) }
-        if (grade != Grade.REEMBOLSO) desenharBaixo(gradePara(a.gasto))
+        desenharBaixo(gradePara(a.gasto))
         dizer(fraseSolte(a.gasto))
         cards.translationZ = dp(24).toFloat()          // passa por cima da folha branca
         (a.vista.parent as View).translationZ = dp(8).toFloat()
@@ -418,8 +449,7 @@ class TelaCards : Activity() {
     private fun soltar(a: Arraste, nome: String?) {
         baixar(a)
         if (nome == null || nome == CANCELAR) {
-            escolhido = null
-            grade = Grade.SAIDA
+            recomecarEscolha()
             desenhar("Voltou para o lugar. Solte em cima de uma categoria.")
         } else {
             soltarEm(a.gasto, nome)
@@ -450,7 +480,7 @@ class TelaCards : Activity() {
     private fun focado(): Gasto? = escolhido?.let { livro.gasto(it) }
 
     private fun gradePara(g: Gasto?): Grade = when {
-        grade == Grade.REEMBOLSO && g != null -> Grade.REEMBOLSO
+        g != null && g.id == reembolsoId -> Grade.REEMBOLSO
         grade == Grade.ABERTA && escolhido == null -> Grade.ABERTA
         g != null && (g.pedeEntrada || g.id == entrouId) -> Grade.ENTRADA
         else -> Grade.SAIDA
@@ -460,6 +490,7 @@ class TelaCards : Activity() {
         grade == Grade.ABERTA -> "O que entrou aqui:"
         livro.pendentes.isEmpty() -> "Embaixo de cada nome, quanto foi para ela neste mês."
         focado() != null -> "Agora toque na categoria."
+        leitorDeTela() || resources.configuration.fontScale > 1.2f -> "Toque num card e depois na categoria."
         else -> "Arraste um card até a categoria, ou toque nele e depois nela."
     }
 
@@ -472,10 +503,11 @@ class TelaCards : Activity() {
         return doScript?.let { runCatching { Horas.inicioDoDia(it) }.getOrNull() } ?: Horas.inicioDoDia(hoje.take(8) + "01")
     }
 
+    private fun leitorDeTela() = (getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager).isTouchExplorationEnabled
+
     /** Com leitor de tela, o card tocado some: o foco vai para o próximo em vez de voltar ao começo da tela. */
     private fun focarPrimeiroCard() {
-        val leitor = getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
-        if (leitor.isTouchExplorationEnabled) (vistasCards.values.firstOrNull() ?: titulo).post {
+        if (leitorDeTela()) (vistasCards.values.firstOrNull() ?: titulo).post {
             (vistasCards.values.firstOrNull() ?: titulo).sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
         }
     }

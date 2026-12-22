@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
 import androidx.work.testing.WorkManagerTestInitHelper
+import app.itauavisos.core.Alcance
 import app.itauavisos.core.Aviso
 import app.itauavisos.core.Categorias
 import app.itauavisos.core.Gasto
@@ -153,6 +154,76 @@ class CategoriasNoAppTest {
         assertNotNull(vista(tela, "Salário"))
     }
 
+    // ---------- achados da revisão independente de 22/12/2026 ----------
+
+    @Test fun `mudar de card no meio do Reembolso nao transforma o outro em Reembolso`() {
+        val r = recebido("Amigo Exemplo", "40,00"); val a = compra("LOJA A"); val b = compra("LOJA B", "10,00")
+        val tela = cards()
+        tocar(tela, "Entrou R$ 40,00"); tocar(tela, "Reembolso")
+        tocar(tela, "R$ 32,50"); tocar(tela, "Mercado")
+        assertEquals("Mercado", a.agora().categoria)
+        tocar(tela, "Entrou R$ 40,00"); tocar(tela, "Reembolso")
+        arrastar(vista(tela, "R$ 10,00"), vista(tela, "Casa"))
+        assertEquals("Casa", b.agora().categoria)
+        assertEquals("", r.agora().categoria)
+    }
+
+    @Test fun `a parte de baixo volta ao tamanho depois de abrir uma categoria cheia`() {
+        repeat(25) { compra("LOJA A") }
+        Livro.guarda(app).mudar { l -> l.escolher(l.pendentes.first().id, "Compras") }
+        val tela = cards()
+        val opcoes = vista(tela, "Mercado").parent.parent as View
+        val antes = opcoes.height
+        tocar(tela, "Compras"); medir(tela)
+        assertTrue(opcoes.height > antes)
+        botao(tela, "Fechar").performClick(); ShadowLooper.idleMainLooper(); medir(tela)
+        assertEquals(antes, opcoes.height)
+    }
+
+    @Test fun `gasto respondido na barra some dos cards quando a gaveta fecha`() {
+        val a = compra("LOJA A"); compra("LOJA B")
+        val tela = cards()
+        Perguntas.responder(app, a.id, "Casa")
+        assertTrue("2 gastos para organizar" in textos(tela))
+        tela.onWindowFocusChanged(true)
+        assertTrue("1 gasto para organizar" in textos(tela))
+    }
+
+    @Test fun `Desfazer nao apaga uma correcao feita depois na lista`() {
+        val a = compra("LOJA A")
+        val tela = cards()
+        tocar(tela, "R$ 32,50"); tocar(tela, "Mercado")
+        Livro.guarda(app).mudar { it.corrigir(a.id, "Casa", "", Alcance.PROXIMOS) }
+        botao(tela, "Desfazer").performClick()
+        assertEquals("Casa", a.agora().categoria)
+        assertTrue(textos(tela).any { it.startsWith("Não desfiz") })
+    }
+
+    @Test fun `celular sem espaco nao derruba as telas nem a notificacao, e a tela explica`() {
+        val a = compra("LOJA A")
+        val tela = cards()
+        val trava = app.filesDir.resolve("categorias.txt.tmp").apply { mkdirs() }     // a gravação falha com IOException
+        try {
+            tocar(tela, "R$ 32,50"); tocar(tela, "Mercado")
+            assertTrue(textos(tela).toString(), Livro.SEM_GRAVAR in textos(tela))
+            Perguntas.responderFora(app, a.id, "Casa", null); Perguntas.esperarFila()
+            Caderno.guardar(app, Aviso("d".repeat(64), "com.itau", agora, agora, "Feito. Pix enviado", "Você enviou R$ 1,00 para Fulano."))
+            Robolectric.buildActivity(TelaAvisos::class.java).setup()
+        } finally { trava.delete() }
+        assertEquals("", a.agora().categoria)
+    }
+
+    @Test fun `com leitor de tela o dedo no card nao arrasta, so toca`() {
+        val g = compra("PADARIA EXEMPLO")
+        shadowOf(app.getSystemService(android.view.accessibility.AccessibilityManager::class.java)).setTouchExplorationEnabled(true)
+        val tela = cards()
+        arrastar(vista(tela, "R$ 32,50"), vista(tela, "Restaurante"))
+        assertEquals("", g.agora().categoria)
+        assertTrue("Toque num card e depois na categoria." in textos(tela))
+        tocar(tela, "R$ 32,50"); tocar(tela, "Restaurante")
+        assertEquals("Restaurante", g.agora().categoria)
+    }
+
     @Test fun `aviso sem saber se entrou ou saiu tem as duas portas`() {
         val g = chega("Movimento", "Crédito na conta de R$ 2.900,00.").copy()
         assertEquals(ResumoAviso.Sinal.NENHUM, g.sinal)
@@ -243,16 +314,15 @@ class CategoriasNoAppTest {
     private fun perguntas() = shadowOf(barra).allNotifications.filter { it.channelId == Perguntas.CANAL }
     private fun titulo(x: Notification) = x.extras.getCharSequence(Notification.EXTRA_TITLE).toString()
 
-    @Test fun `gasto novo pergunta sem som, com dois palpites e Outra, e sem valor na tela bloqueada`() {
+    @Test fun `gasto novo pergunta sem som, com dois palpites e Outra, e nao aparece com o celular bloqueado`() {
         compra("PADARIA EXEMPLO")
         val p = perguntas().single()
         assertEquals("R$ 32,50 · Compra em PADARIA EXEMPLO", titulo(p))
         assertEquals(listOf("Mercado", "Restaurante", "Outra"), p.actions.map { it.title.toString() })
         assertEquals(NotificationManager.IMPORTANCE_LOW, barra.getNotificationChannel(Perguntas.CANAL).importance)
         assertNull(barra.getNotificationChannel(Perguntas.CANAL).sound)
-        assertEquals(Notification.VISIBILITY_PRIVATE, p.visibility)
-        val publica = p.publicVersion.extras.let { "" + it.getCharSequence(Notification.EXTRA_TITLE) + it.getCharSequence(Notification.EXTRA_TEXT) }
-        assertFalse(publica, "32" in publica || "PADARIA" in publica)
+        // Só some de verdade com SECRET: PRIVATE dependeria do ajuste do Android.
+        assertEquals(Notification.VISIBILITY_SECRET, p.visibility)
     }
 
     @Test fun `lugar conhecido nao pergunta, e aviso velho so vai para os cards`() {

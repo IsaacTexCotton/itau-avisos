@@ -53,7 +53,7 @@ class TelaGastos : Activity() {
     override fun onResume() {
         super.onResume()
         copia = guarda(this).ler()
-        Livro.acompanhar(this)
+        Livro.acompanharNaTela(this)
         esperam = Livro.quantosEsperam(this)
         desenhar()
         buscar()

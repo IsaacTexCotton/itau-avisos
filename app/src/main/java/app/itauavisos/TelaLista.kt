@@ -51,14 +51,14 @@ class TelaLista : Activity() {
 
     override fun onResume() {
         super.onResume()
-        Livro.acompanhar(this)
+        Livro.acompanharNaTela(this)
         desenhar()
     }
 
     override fun onPause() {
         super.onPause()
         Perguntas.arrumar(this)
-        if (Livro.temParaEnviar(this)) Envio.pedir(this)
+        Envio.pedirSeFalta(this)
     }
 
     private fun desenhar() {
@@ -131,8 +131,21 @@ class TelaLista : Activity() {
                 when {
                     c == null -> mudar("Voltou para os cards.") { it.devolver(g.id) != null }
                     c == Categorias.REEMBOLSO -> escolherReembolso(g)
+                    c == Categorias.E_MEU && g.sinal == ResumoAviso.Sinal.NENHUM -> perguntarSentido(g)
                     else -> escolherAlcance(g, c)
                 }
+            }
+            .setNegativeButton("Fechar", null)
+            .show()
+    }
+
+    /** O aviso não diz se o dinheiro entrou ou saiu, e entre contas próprias a categoria também não diz. */
+    private fun perguntarSentido(g: Gasto) {
+        val sentidos = listOf(ResumoAviso.Sinal.SAIDA, ResumoAviso.Sinal.ENTRADA)
+        AlertDialog.Builder(this)
+            .setTitle("Este dinheiro saiu ou entrou na conta?")
+            .setItems(arrayOf("Saiu", "Entrou")) { _, i ->
+                mudar("Guardado.") { it.corrigir(g.id, Categorias.E_MEU, "", Alcance.SO_ESTE, sentidos[i]) != null }
             }
             .setNegativeButton("Fechar", null)
             .show()
@@ -229,7 +242,11 @@ class TelaLista : Activity() {
     // ---------- miudezas ----------
 
     private fun mudar(certo: String, acao: (LivroCategorias) -> Boolean) {
-        aviso(if (Livro.guarda(this).mudar(acao)) certo else "Este gasto mudou. Confira de novo.")
+        aviso(when (Livro.tentar(this, acao)) {
+            true -> certo
+            false -> "Este gasto mudou. Confira de novo."
+            null -> Livro.SEM_GRAVAR
+        })
         desenhar()
     }
 

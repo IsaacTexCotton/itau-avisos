@@ -26,6 +26,7 @@ import java.util.concurrent.TimeUnit
  */
 object Envio {
     private const val NOME_ENVIO = "envio"
+    private const val NOME_ESCOLHAS = "escolhas"
     private const val NOME_SINAL = "sinal_de_vida"
     const val SINAL = "sinal"
 
@@ -52,7 +53,34 @@ object Envio {
 
     /** Aviso na fila ou escolha de categoria que o script ainda não tem. */
     fun pedirSeFalta(ctx: Context) {
-        if (Caderno.ler(ctx).totalPendentes > 0 || Livro.temParaEnviar(ctx)) pedir(ctx)
+        if (Caderno.ler(ctx).totalPendentes > 0) pedir(ctx) else pedirEscolhas(ctx)
+    }
+
+    /**
+     * Só as categorias escolhidas. Tem nome próprio na fila do Android: com o do envio, tomaria o lugar de um sinal de vida que
+     * espera a internet. Se há aviso na fila, o envio dele leva as escolhas junto.
+     */
+    fun pedirEscolhas(ctx: Context) {
+        if (!Configuracao.configurado(ctx) || !Livro.temParaEnviar(ctx)) return
+        val pedido = OneTimeWorkRequest.Builder(TrabalhoEscolhas::class.java)
+            .setConstraints(comInternet)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+            .build()
+        WorkManager.getInstance(ctx).enqueueUniqueWork(NOME_ESCOLHAS, ExistingWorkPolicy.REPLACE, pedido)
+    }
+
+    /** Manda as escolhas agora, na thread de quem chama. Nunca marca erro no envio dos avisos. False: tentar de novo depois. */
+    internal fun enviarEscolhas(ctx: Context, transporte: Transporte, chave: String, deveParar: () -> Boolean): Boolean {
+        val livro = Livro.guarda(ctx)
+        return try {
+            val r = EntregadorEscolhas(transporte).enviar(livro, chave, deveParar)
+            livro.mudar { it.limpar(System.currentTimeMillis()) }
+            r != EntregadorEscolhas.Resultado.TENTAR_DEPOIS
+        } catch (e: Exception) {
+            // Só o tipo do erro. As escolhas continuam guardadas e vão no próximo envio.
+            runCatching { livro.mudar { it.anotarErro("falha_interna_" + (e::class.simpleName ?: "erro")) } }
+            true
+        }
     }
 
     fun garantirSinalDeVida(ctx: Context) {
@@ -97,7 +125,7 @@ class TrabalhoEnvio(ctx: Context, params: WorkerParameters) : Worker(ctx, params
             WidgetTela.atualizar(ctx)
             when (resultado) {
                 // As escolhas vão depois dos avisos: o script precisa ter o gasto para pôr a categoria nele.
-                Entregador.Resultado.TUDO_ENTREGUE -> if (enviarEscolhas(ctx, transporte, chave)) Result.success() else Result.retry()
+                Entregador.Resultado.TUDO_ENTREGUE -> if (Envio.enviarEscolhas(ctx, transporte, chave) { isStopped }) Result.success() else Result.retry()
                 Entregador.Resultado.PARADO -> Result.success()
                 Entregador.Resultado.TENTAR_DEPOIS -> Result.retry()
             }
@@ -107,19 +135,16 @@ class TrabalhoEnvio(ctx: Context, params: WorkerParameters) : Worker(ctx, params
             Result.failure()
         }
     }
+}
 
-    /** Manda as categorias escolhidas no app. Um problema aqui nunca marca erro no envio dos avisos. False: tentar de novo depois. */
-    private fun enviarEscolhas(ctx: Context, transporte: Transporte, chave: String): Boolean {
-        val livro = Livro.guarda(ctx)
-        return try {
-            val r = EntregadorEscolhas(transporte).enviar(livro, chave) { isStopped }
-            livro.mudar { it.limpar(System.currentTimeMillis()) }
-            r != EntregadorEscolhas.Resultado.TENTAR_DEPOIS
-        } catch (e: RuntimeException) {
-            // Só o tipo do erro. As escolhas continuam guardadas e vão no próximo envio.
-            livro.mudar { it.anotarErro("falha_interna_" + (e::class.simpleName ?: "erro")) }
-            true
-        }
+/** Manda só as categorias escolhidas no app, quando não há aviso na fila. */
+class TrabalhoEscolhas(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
+    override fun doWork(): Result {
+        val ctx = applicationContext
+        val endereco = Configuracao.endereco(ctx) ?: return Result.success()
+        val chave = Configuracao.chave(ctx) ?: return Result.success()
+        val certo = Envio.enviarEscolhas(ctx, TransporteOkHttp(endereco, Envio.cliente), chave) { isStopped }
+        return if (certo) Result.success() else Result.retry()
     }
 }
 

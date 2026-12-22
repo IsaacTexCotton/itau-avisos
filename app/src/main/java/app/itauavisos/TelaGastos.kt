@@ -2,6 +2,7 @@ package app.itauavisos
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -24,8 +25,8 @@ import app.itauavisos.core.TransporteOkHttp
 import java.io.File
 
 /**
- * Tela Gastos: só leitura. Abre na hora com a última cópia guardada no aparelho, pergunta ao script em segundo plano e troca
- * pelos números novos quando chegam. Sem internet, a cópia continua na tela com um aviso. Nada aqui muda a planilha, a fila nem
+ * Tela Gastos: mostra os números e leva para onde se escolhe a categoria. Abre na hora com a última cópia guardada no aparelho, pergunta ao script em segundo plano e troca
+ * pelos números novos quando chegam. Sem internet, a cópia continua na tela com um aviso. Nada nesta tela muda a planilha, a fila nem
  * o diagnóstico, e o texto vindo do script (nome de categoria) é só exibido, nunca interpretado.
  * A única saída de rede é a do envio: o endereço do script.
  */
@@ -34,6 +35,7 @@ class TelaGastos : Activity() {
     private var copia: Gastos? = null
     private var buscando = false
     private var problema: String? = null
+    private var esperam = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,6 +53,8 @@ class TelaGastos : Activity() {
     override fun onResume() {
         super.onResume()
         copia = guarda(this).ler()
+        Livro.acompanharNaTela(this)
+        esperam = Livro.quantosEsperam(this)
         desenhar()
         buscar()
     }
@@ -93,6 +97,8 @@ class TelaGastos : Activity() {
     private fun desenhar() {
         conteudo.removeAllViews()
         texto("Gastos", tamanho = 20f, negrito = true)
+        // Só quando falta algo: sem pendência, a tela abre direto no número.
+        if (esperam > 0) botao("Organizar gastos ($esperam)") { startActivity(Intent(this, TelaCards::class.java)) }
         val g = copia
         if (g == null) {
             texto(
@@ -103,11 +109,12 @@ class TelaGastos : Activity() {
                 },
             )
         } else {
-            desenharPainel(ConstrutorPainel.montar(g, agora()))
+            desenharPainel(ConstrutorPainel.montar(g, agora(), esperam))
         }
         // Em destaque quando a cópia aparece junto de um problema (ex.: sem internet): a cópia pode estar velha.
         problema?.let { texto(it, negrito = true, cor = CoresGastos.VERMELHO, topo = dp(12)) }
         if (buscando && g != null) texto("Atualizando...")
+        botao("Lista de gastos") { startActivity(Intent(this, TelaLista::class.java)) }
         botao("Atualizar") { buscar() }
     }
 
@@ -287,7 +294,7 @@ class TelaGastos : Activity() {
 internal fun explicarBusca(r: BuscaGastos.Resultado): String = when (r) {
     is BuscaGastos.Resultado.Novo -> ""
     BuscaGastos.Resultado.SemRede -> "Sem internet agora. Mostrando a última cópia; toque em Atualizar quando a internet voltar."
-    BuscaGastos.Resultado.ScriptAntigo -> "O script publicado é antigo e não conhece esta tela. Publique o script 0.9.0 (passo a passo em docs/planilha.md) e toque em Atualizar."
+    BuscaGastos.Resultado.ScriptAntigo -> "O script publicado é antigo e não conhece esta tela. Publique o script 0.10.0 (passo a passo em docs/planilha.md) e toque em Atualizar."
     BuscaGastos.Resultado.AppAntigo -> "O script é mais novo que este app. Atualize o app."
     BuscaGastos.Resultado.Ilegivel -> "O endereço respondeu algo que não é o script. Confira se a implantação está com acesso \"Qualquer pessoa\"."
     is BuscaGastos.Resultado.ErroDoScript -> when (r.codigo) {

@@ -57,6 +57,45 @@ function validarConsulta(corpo, chaveEsperada) {
   return { ok: true };
 }
 
+/**
+ * Escolhas do app (script 0.10.0, decisão D15): { formato_escolhas: 1, chave, categorias: [...], escolhas: [...] }.
+ * Cada escolha diz a categoria de UM aviso, pelo ID. Não traz loja, descrição nem texto de aviso.
+ */
+var ESCOLHAS_MAXIMO = 50;
+var CATEGORIAS_APP_MAXIMO = 40;
+var TAMANHO_CATEGORIA = 40;
+
+function ehEscolhas(corpo) { return !!corpo && typeof corpo === 'object' && 'formato_escolhas' in corpo; }
+
+function nomeDeCategoriaValido(c) {
+  return typeof c === 'string' && c.length > 0 && c.length <= TAMANHO_CATEGORIA && c === c.trim() && !/[\u0000-\u001f\u2028\u2029]/.test(c);
+}
+
+function validarEscolhas(corpo, chaveEsperada) {
+  if (!chaveEsperada || typeof corpo.chave !== 'string' || !compararSeguro(corpo.chave, chaveEsperada)) {
+    return { ok: false, erro: 'chave_invalida' };
+  }
+  var invalido = { ok: false, erro: 'formato_invalido' };
+  if (corpo.formato_escolhas !== 1 || !Array.isArray(corpo.escolhas) || !Array.isArray(corpo.categorias)) return invalido;
+  if (corpo.escolhas.length > ESCOLHAS_MAXIMO) return { ok: false, erro: 'lote_grande' };
+  if (!corpo.categorias.length || corpo.categorias.length > CATEGORIAS_APP_MAXIMO || !corpo.categorias.every(nomeDeCategoriaValido)) return invalido;
+  return corpo.escolhas.every(escolhaValida) ? { ok: true } : invalido;
+}
+
+/** categoria vazia: o Isaac devolveu o gasto (volta a ficar sem categoria). lancar: só no que foi lançado à mão no app. */
+function escolhaValida(e) {
+  if (!e || typeof e !== 'object' || typeof e.id !== 'string' || !PADRAO_ID.test(e.id)) return false;
+  if (e.categoria !== '' && !nomeDeCategoriaValido(e.categoria)) return false;
+  if (e.reembolso_de !== '' && !nomeDeCategoriaValido(e.reembolso_de)) return false;
+  if (['saida', 'entrada', 'nenhum'].indexOf(e.sinal) < 0) return false;
+  // vez: cresce a cada escolha no celular. Um pedido atrasado, que chega depois de um mais novo, perde.
+  if (typeof e.vez !== 'number' || e.vez < 0 || Math.floor(e.vez) !== e.vez) return false;
+  if (e.lancar === undefined) return true;
+  var l = e.lancar;
+  return !!l && typeof l === 'object' && inteiroNaoNegativo(l.centavos) && l.centavos > 0 && horaValida(l.hora) &&
+    typeof l.descricao === 'string' && l.descricao.length <= 80;
+}
+
 function avisoValido(a) {
   return !!a && typeof a === 'object' &&
     typeof a.id === 'string' && PADRAO_ID.test(a.id) &&
@@ -630,7 +669,8 @@ function diaBrasil(ms) { return horaBrasilIso(ms).substr(0, 10); }
 if (typeof module !== 'undefined') {
   module.exports = {
     FORMATO_ENVIO: FORMATO_ENVIO, LOTE_MAXIMO: LOTE_MAXIMO,
-    validarEnvio: validarEnvio, ehConsulta: ehConsulta, validarConsulta: validarConsulta, horaBrasilIso: horaBrasilIso, horaBrasilCurta: horaBrasilCurta,
+    validarEnvio: validarEnvio, ehConsulta: ehConsulta, validarConsulta: validarConsulta, ehEscolhas: ehEscolhas, validarEscolhas: validarEscolhas,
+    ESCOLHAS_MAXIMO: ESCOLHAS_MAXIMO, horaBrasilIso: horaBrasilIso, horaBrasilCurta: horaBrasilCurta,
     montarEmailAviso: montarEmailAviso, montarEmailSilencio: montarEmailSilencio,
     montarMime: montarMime, limparIdsAntigos: limparIdsAntigos, caberNoBalde: caberNoBalde, chaveCurta: chaveCurta, emSilencio: emSilencio,
     umaLinha: umaLinha, mascarar: mascarar,

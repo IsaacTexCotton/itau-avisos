@@ -11,7 +11,10 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
   que imita o redirecionamento do Google.
 - `app/`: app Android (minSdk 26, targetSdk 36, compileSdk 37). Lê os avisos, guarda a fila num arquivo privado e envia
   pelo WorkManager ao script. A única saída de rede é o endereço do script (só `script.google.com/.../exec`).
-  Tela Gastos (`TelaGastos`, só leitura): abre com a última cópia (`GuardaGastos`, `filesDir/gastos.json`), busca o resumo no script
+  Categorias no app (`Livro`, `Perguntas`, `TelaCards`, `TelaLista`; regras em `core`, `LivroCategorias.kt`): o app lembra o lugar, pergunta o que
+  é novo e manda a escolha ao script (`EntregadorEscolhas`, formato_escolhas 1). Quem manda na categoria é o app; a planilha é cópia
+  (`docs/superpowers/specs/2026-12-22-categorias-no-app-design.md`).
+  Tela Gastos (`TelaGastos`): abre com a última cópia (`GuardaGastos`, `filesDir/gastos.json`), busca o resumo no script
   (`BuscaGastos`, consulta `gastos` com a mesma chave, `docs/contrato.md`) e mostra o ritmo do mês, categorias, calendário e meses (desenho em
   `docs/superpowers/specs/2026-12-22-tela-gastos-ritmo-design.md`; as vistas desenhadas ficam em `VistasGastos.kt`). As contas e os textos
   da tela ficam em `core` (`PainelGastos.kt`), para testar sem Android. A resposta da consulta nunca vai para log nem diagnóstico.

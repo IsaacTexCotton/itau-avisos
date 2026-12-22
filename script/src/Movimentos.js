@@ -24,7 +24,7 @@ var CAT_IGNORAR = 'Ignorar (não é movimento)';
 var CAT_REEMBOLSO = 'Reembolso';
 var CAT_RENDIMENTO = 'Rendimento';
 var CAT_SALARIO = 'Salário';
-var CATEGORIAS_SAIDA_PADRAO = ['Mercado', 'Restaurante', 'Transporte', 'Casa', 'Saúde', 'Lazer', 'Assinaturas', 'Outros'];
+var CATEGORIAS_SAIDA_PADRAO = ['Mercado', 'Restaurante', 'Transporte', 'Casa', 'Saúde', 'Lazer', 'Assinaturas', 'Compras', 'Outros'];
 var CATEGORIAS_ENTRADA_PADRAO = ['Salário', 'Reembolso', 'Outras entradas', 'Rendimento'];
 
 var DIA_MS = 86400000;
@@ -509,6 +509,84 @@ function classificar(mov, escolha, ajustes) {
   return { linha: x, extra: null };
 }
 
+/* ---------- Escolhas do app (script 0.10.0) ---------- */
+
+/** Tira do ID o que marca parcela (":2") e par de passagem (":p"): o ID do aviso que gerou a linha. */
+function idDoAviso(x) { return String(x.id).split(':')[0]; }
+
+/**
+ * A linha como estava antes de qualquer escolha, para uma escolha nova do app nunca depender da anterior.
+ * sinal: o que o app leu no aviso ('nenhum' quando o aviso não dizia se entrou ou saiu). ponto: ms da primeira conferência (0 = nenhuma).
+ */
+function semEscolha(x, sinal, ponto) {
+  var y = Object.assign({}, x, { categoria: '', reembolsoDe: '' });
+  if (x.tipo === TIPO.PASSAGEM) {
+    y.ligadoA = '';
+    // Pix recebido de um dos "Meus nomes": a linha com o ID do aviso é o lado de fora; quem recebeu foi a conta.
+    if (x.meio === MEIO_FORA) { y.meio = MEIO_CONTA; y.valor = -x.valor; }
+  }
+  if (x.situacao === SITUACAO.IGNORADO || x.situacao === SITUACAO.REPETIDO) {
+    y.situacao = ponto && dataEfetiva(x) < ponto ? SITUACAO.HISTORICO : SITUACAO.OK;
+  }
+  // O app sabe se entrou ou saiu (leu no aviso, ou o Isaac disse); 'nenhum' deixa a categoria decidir.
+  y.valor = sinal === 'saida' ? -Math.abs(x.valor) : Math.abs(x.valor);
+  y.tipo = sinal === 'nenhum' ? TIPO.DESCONHECIDO : (sinal === 'saida' ? TIPO.SAIDA : TIPO.ENTRADA);
+  return y;
+}
+
+/**
+ * Aplica uma escolha do app às linhas de um aviso. escolha: { categoria ('' = devolver), reembolsoDe, sinal }.
+ * Vale para todas as parcelas da compra. O estorno ligado a ela só acompanha se ainda está sem categoria: a dele o app manda à parte.
+ * Devolve { mudar: [linhas novas, com o mesmo id], extras: [movimentos a acrescentar ou reativar] }.
+ */
+function aplicarEscolhaDoApp(idAviso, escolha, movs, ajustes, ponto) {
+  var linhas = movs.filter(function (x) { return idDoAviso(x) === idAviso && !/:p$/.test(x.id); });
+  if (!linhas.length) return null;
+  var r = { mudar: [], extras: [] };
+  function por(x, sinal) {
+    // Parcela que o estorno cancelou: a categoria acompanha as outras, mas ela nunca volta às contas.
+    if (x.situacao === SITUACAO.CANCELADA) {
+      r.mudar.push(Object.assign({}, x, { categoria: escolha.categoria, reembolsoDe: '' }));
+      return;
+    }
+    var y = semEscolha(x, sinal, ponto);
+    if (escolha.categoria) {
+      var c = classificar(y, escolha, ajustes);
+      y = c.linha;
+      if (c.extra) r.extras.push(c.extra);
+    }
+    r.mudar.push(y);
+    // O par da passagem de antes não vale mais (se a escolha nova também é passagem, ele volta como extra).
+    var par = movs.filter(function (p) { return p.id === x.id + ':p'; })[0];
+    if (par && escolha.categoria !== CAT_PASSAGEM) r.mudar.push(Object.assign({}, par, { situacao: SITUACAO.CANCELADA }));
+  }
+  linhas.forEach(function (x) { por(x, escolha.sinal); });
+  if (escolha.categoria !== CAT_PASSAGEM) {
+    movs.forEach(function (e) {
+      var estorno = e.tipo === TIPO.ENTRADA && e.ligadoA === linhas[0].id && e.fonte === FONTE.AVISO;
+      if (estorno && !e.categoria) por(e, 'entrada');
+    });
+  }
+  return r;
+}
+
+/** Toda categoria pedida existe? As do app, as de entrada e as do sistema. Uma desconhecida deixaria o gasto sem categoria, calado. */
+function categoriasConhecidas(escolhas, categorias) {
+  var todas = categorias.concat(CATEGORIAS_ENTRADA_PADRAO, [CAT_PASSAGEM, CAT_IGNORAR]);
+  return escolhas.every(function (e) {
+    return (e.categoria === '' || todas.indexOf(e.categoria) >= 0) &&
+      (e.categoria === CAT_REEMBOLSO ? categorias.indexOf(e.reembolso_de) >= 0 : e.reembolso_de === '');
+  });
+}
+
+/** O movimento de um lançamento feito à mão no app (sem aviso). O sinal vem depois, da categoria. */
+function lancadoNoApp(id, lancar) {
+  return movimento({
+    id: id, dataMs: Date.parse(lancar.hora), tipo: TIPO.DESCONHECIDO, meio: MEIO_CONTA, valor: lancar.centavos,
+    descricao: umaLinha(limparDocumento(lancar.descricao)), fonte: FONTE.MANUAL
+  });
+}
+
 /**
  * Liga um estorno à compra: mesmo cartão, mesmo valor, até 90 dias antes, ainda sem estorno. Devolve a compra ou
  * null. A categoria da compra passa para o estorno; numa parcelada, as parcelas futuras ficam canceladas.
@@ -547,6 +625,7 @@ if (typeof module !== 'undefined') {
     iniciosDeMes: iniciosDeMes, ciclosDeSalario: ciclosDeSalario, posicaoDoCiclo: posicaoDoCiclo, mesAnterior: mesAnterior, DIAS_ENTRE_SALARIOS: DIAS_ENTRE_SALARIOS,
     contaNoSaldo: contaNoSaldo, saldosPorMeio: saldosPorMeio, fecharConferencia: fecharConferencia,
     encaixarAtrasado: encaixarAtrasado, precisaClassificar: precisaClassificar, classificar: classificar,
+    mesmoNome: mesmoNome, aplicarEscolhaDoApp: aplicarEscolhaDoApp, semEscolha: semEscolha, lancadoNoApp: lancadoNoApp, categoriasConhecidas: categoriasConhecidas, idDoAviso: idDoAviso,
     acharCompraDoEstorno: acharCompraDoEstorno, totalDaCompra: totalDaCompra, dataEfetiva: dataEfetiva, dataCurta: dataCurta, DIAS_ESTORNO: DIAS_ESTORNO
   };
 }

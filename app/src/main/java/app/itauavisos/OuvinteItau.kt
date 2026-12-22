@@ -49,7 +49,8 @@ class OuvinteItau : NotificationListenerService() {
         gravador.execute {
             executar {
                 Envio.garantirSinalDeVida(this)
-                if (Caderno.ler(this).totalPendentes > 0) Envio.pedir(this)
+                acompanharGastos()
+                Envio.pedirSeFalta(this)
             }
         }
     }
@@ -132,11 +133,22 @@ class OuvinteItau : NotificationListenerService() {
     private fun cumprir(efeito: Recepcao.Efeito) {
         when (efeito) {
             Recepcao.Efeito.PEDIR_ENVIO -> {
+                // Antes do envio: a categoria de um lugar conhecido vai na mesma viagem.
+                acompanharGastos()
                 Envio.pedir(this)
                 WidgetTela.atualizar(this)
             }
             Recepcao.Efeito.AVISAR_PACOTE_PARECIDO -> ConferirAjustes.avisarPacoteParecido(this)
             Recepcao.Efeito.NADA -> Unit
+        }
+    }
+
+    /** Passa os avisos novos para o caderno das categorias e pergunta o que o app não sabe. Nunca atrapalha a leitura nem o envio. */
+    private fun acompanharGastos() {
+        try {
+            Perguntas.perguntar(this, Livro.acompanhar(this))
+        } catch (e: Exception) {
+            runCatching { Livro.guarda(this).mudar { it.anotarErro("acompanhar_" + (e::class.simpleName ?: "erro")) } }
         }
     }
 

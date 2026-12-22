@@ -21,6 +21,8 @@
  *   FILA_PLANILHA_0 .. FILA_PLANILHA_29  avisos esperando para entrar na planilha (ver Planilha.js)
  *   FILA_FORA       avisos que não couberam na fila cheia (ficaram só no e-mail)
  *   ESTADO_PLANILHA conferências, limite e o que a passada anterior viu (JSON, ver Planilha.js)
+ *   ESCOLHAS_0 .. ESCOLHAS_3  categorias escolhidas no app, esperando a passada (só ID do aviso e categoria)
+ *   CATEGORIAS_APP  nomes das categorias de saída que o app usa (JSON); a passada acrescenta a Ajustes as que faltam
  *   RESUMO_APP      totais em centavos para a tela Gastos do app (JSON, até 6 KB; gravado pela passada, lido pela consulta)
  *
  * Um lote vazio (avisos: []) é aceito e só registra o contato, como sinal de vida do celular.
@@ -30,7 +32,7 @@
  */
 
 var NOME_MARCADOR = 'Itaú/Avisos';
-var VERSAO_SCRIPT = '0.9.0';
+var VERSAO_SCRIPT = '0.10.0';
 
 function doGet() {
   return ContentService.createTextOutput('');
@@ -47,6 +49,7 @@ function doPost(e) {
   // A consulta da tela Gastos só confere a chave e devolve o que a passada guardou: não toma a trava e não conta como contato
   // do celular (ULTIMO_CONTATO é o sinal do app lendo notificações, e quem só abriu a tela não pode calar o alerta de silêncio).
   if (ehConsulta(corpo)) return responderConsulta(props, corpo);
+  if (ehEscolhas(corpo)) return receberEscolhas(props, corpo);
   var validacao = validarEnvio(corpo, props.getProperty('CHAVE'));
   if (!validacao.ok) return responder(validacao);
 
@@ -123,6 +126,32 @@ function responderConsulta(props, corpo) {
   var gastos = lerJson(props, 'RESUMO_APP');
   if (!gastos || typeof gastos !== 'object') return responder({ ok: false, erro: 'sem_dados' });
   return responder({ ok: true, formato_consulta: 1, gastos: gastos });
+}
+
+/**
+ * Escolhas de categoria feitas no app (docs/contrato.md, decisão D15). Só guarda: quem aplica é a passada, em até 5 minutos.
+ * Como a consulta, não conta como contato do celular. A resposta devolve só os IDs guardados, nunca o que há na planilha.
+ */
+function receberEscolhas(props, corpo) {
+  var validacao = validarEscolhas(corpo, props.getProperty('CHAVE'));
+  if (!validacao.ok) return responder(validacao);
+  if (!categoriasConhecidas(corpo.escolhas, corpo.categorias)) return responder({ ok: false, erro: 'formato_invalido' });
+  if (!props.getProperty('PLANILHA_ID')) return responder({ ok: false, erro: 'sem_planilha' });
+  // A mesma trava da passada: ela tira da fila o que aplicou, e as duas gravações não podem se cruzar.
+  var trava = LockService.getScriptLock();
+  if (!trava.tryLock(30000)) return responder({ ok: false, erro: 'ocupado' });
+  try {
+    var agora = Date.now();
+    var baldes = lerBaldes(props.getProperties(), 'ESCOLHAS_', ESCOLHAS_BALDES);
+    var mudaram = juntarEscolhas(baldes, corpo.escolhas.map(function (e) { return entradaDeEscolha(e, agora); }));
+    if (!mudaram) return responder({ ok: false, erro: 'fila_cheia' });
+    var saida = { CATEGORIAS_APP: JSON.stringify(corpo.categorias) };
+    mudaram.forEach(function (k) { saida['ESCOLHAS_' + k] = JSON.stringify(baldes[k]); });
+    props.setProperties(saida, false);
+    return responder({ ok: true, formato_escolhas: 1, recebidas: corpo.escolhas.map(function (e) { return e.id; }) });
+  } finally {
+    trava.releaseLock();
+  }
 }
 
 /** Soma os avisos que não couberam na fila cheia (ficaram só no e-mail), para o alerta fila_cheia. */
@@ -320,10 +349,12 @@ function instalarGatilhos() {
 
 /* ---------- Planilha (script 0.5.0) ---------- */
 
-function lerFila(todas) {
+function lerFila(todas) { return lerBaldes(todas, 'FILA_PLANILHA_', FILA_BALDES); }
+
+function lerBaldes(todas, prefixo, quantos) {
   var baldes = [];
-  for (var k = 0; k < FILA_BALDES; k++) {
-    var v = todas['FILA_PLANILHA_' + k];
+  for (var k = 0; k < quantos; k++) {
+    var v = todas[prefixo + k];
     var b = [];
     if (v) { try { b = JSON.parse(v); } catch (err) { b = []; } }
     baldes.push(b);
@@ -334,7 +365,7 @@ function lerFila(todas) {
 function aspas(aba) { return "'" + aba + "'"; }
 
 /** Lê as abas, roda a passada e grava o resultado. Devolve o resultado de passadaPura. */
-function rodarPassada(id, estado, entradas, agora) {
+function rodarPassada(id, estado, entradas, agora, doApp) {
   // Resumo, Lançar e Recentes só existem em planilha criada na 0.7.0 ou atualizada com atualizarPlanilha, e só valem se o
   // cabeçalho for o do script: uma aba sua com o mesmo nome nunca é lida nem escrita.
   var existentes = abasDa(id);
@@ -352,7 +383,7 @@ function rodarPassada(id, estado, entradas, agora) {
   tem.recentes = extras.indexOf(ABA.RECENTES) >= 0 && abaEhDoScript(ABA.RECENTES, cabecalhos[ABA.RECENTES]);
   var faixaLancar = aspas(ABA.LANCAR) + '!A1:C12';
   var dados = { mov: lidos[0], conf: lidos[1], imp: lidos[2], aj: lidos[3], abas: tem, lancar: tem.lancar ? cabecalhos[ABA.LANCAR] : [] };
-  var r = passadaPura(dados, estado, entradas, agora);
+  var r = passadaPura(dados, estado, entradas, agora, doApp);
   if (!r.ok) return r;
   // A passada grava por número de linha. Se o Isaac mexeu em Movimentos, na Conferência ou no formulário Lançar desde a
   // leitura (uma linha manual, uma categoria), gravar agora apagaria o que ele digitou: pula a vez e a próxima passada
@@ -450,13 +481,16 @@ function processar() {
   if (!trava.tryLock(5000)) return;
   try {
     var agora = Date.now();
-    var fila = lerFila(props.getProperties());
+    var todas = props.getProperties();
+    var fila = lerFila(todas);
     var entradas = [].concat.apply([], fila);
+    var escolhas = lerBaldes(todas, 'ESCOLHAS_', ESCOLHAS_BALDES);
+    var doApp = { escolhas: [].concat.apply([], escolhas), categorias: lerJson(props, 'CATEGORIAS_APP') };
     var estado = lerJson(props, 'ESTADO_PLANILHA') || estadoNovo();
     var alertas = [];
     var r;
     try {
-      r = rodarPassada(id, estado, entradas, agora);
+      r = rodarPassada(id, estado, entradas, agora, doApp);
     } catch (err) {
       r = { ok: false, erro: 'planilha', detalhe: String(err && err.message || err).substr(0, 150) };
     }
@@ -466,6 +500,7 @@ function processar() {
       var saida = { ESTADO_PLANILHA: guardarEstado(r.estado), PLANILHA_OK: String(agora) };
       if (r.resumoApp) saida.RESUMO_APP = r.resumoApp;
       tirarDaFila(fila, r.processados).forEach(function (k) { saida['FILA_PLANILHA_' + k] = JSON.stringify(fila[k]); });
+      tirarDaFila(escolhas, r.escolhasFeitas).forEach(function (k) { saida['ESCOLHAS_' + k] = JSON.stringify(escolhas[k]); });
       props.setProperties(saida, false);
       alertas = r.alertas;
     } else if (r.erro === 'coluna') {

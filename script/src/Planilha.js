@@ -228,6 +228,14 @@ function lerAjustes(valores) {
       if (isFinite(pct)) a.tetoPermilSemana = Math.round((pct < 0.05 && pct > 0 && typeof v === 'number' ? pct * 100 : pct) * 10);
     }
   }
+  // Última linha usada de cada coluna de categorias (a do cabeçalho é a 1), para acrescentar abaixo sem tapar nada.
+  function ultimaLinha(nome) {
+    var ultima = 1;
+    for (var r = 1; r < (valores || []).length; r++) if (texto(celula(r, nome))) ultima = r + 1;
+    return ultima;
+  }
+  a.ultimaLinhaSaida = ultimaLinha(AJ_COLUNAS.saida);
+  a.ultimaLinhaEntrada = ultimaLinha(AJ_COLUNAS.entrada);
   a._cab = cab;
   return a;
 }
@@ -401,10 +409,11 @@ function podarPeriodos(estado, agora) {
 /**
  * Uma passada. dados: valores das abas { mov, conf, imp, aj } (linha 0 = linha 1 da planilha).
  * fila: entradas { i, h, t, x } (ID, hora do Itaú, título e texto já mascarados).
- * Devolve { ok, erro, faltando, estado, gravar: [{ range, values }], limpar: [range], opcoes, processados,
+ * doApp (script 0.10.0): { escolhas: entradas de entradaDeEscolha, categorias: [nomes que o app usa] }.
+ * Devolve { ok, erro, faltando, estado, gravar: [{ range, values }], limpar: [range], opcoes, processados, escolhasFeitas,
  *           alertas: [{ tipo, ... }], resumo }.
  */
-function passadaPura(dados, estadoAntigo, fila, agora) {
+function passadaPura(dados, estadoAntigo, fila, agora, doApp) {
   var estado = JSON.parse(JSON.stringify(estadoAntigo || estadoNovo()));
   Object.keys(estadoNovo()).forEach(function (k) { if (!(k in estado)) estado[k] = estadoNovo()[k]; });
   var lidos = lerMovimentos(dados.mov);
@@ -494,6 +503,38 @@ function passadaPura(dados, estadoAntigo, fila, agora) {
     if (lista.length) resumo.avisos++;
   });
 
+  // 2a. Escolhas feitas no app. O app manda: valem na hora e ganham do que estiver digitado na Conferência para o mesmo item.
+  var noApp = doApp || {};
+  var escolhasFeitas = [], decididasNoApp = {};
+  categoriasDoApp(aj, noApp.categorias).forEach(function (n) {
+    gravar.push({ range: faixa(ABA.AJ, n.coluna, n.linha, n.coluna, n.linha), values: [[n.nome]] });
+  });
+  (noApp.escolhas || []).forEach(function (e) {
+    if (e.l && !porId[e.i]) adicionar(lancadoNoApp(e.i, { centavos: e.l.v, hora: e.l.h, descricao: e.l.d }));
+    var feita = aplicarEscolhaDoApp(e.i, {
+      categoria: nomeNaPlanilha(e.c, aj), reembolsoDe: nomeNaPlanilha(e.r, aj), sinal: e.s
+    }, todos(), aj, estado.ponto);
+    if (!feita) {
+      // O aviso ainda não chegou à planilha: espera, mas não para sempre (um aviso de antes da planilha nunca chega).
+      if (agora - e.t * 60000 > DIAS_ESPERANDO_ESCOLHA * DIA_MS) escolhasFeitas.push(e.i);
+      return;
+    }
+    escolhasFeitas.push(e.i);
+    feita.mudar.forEach(function (y) { Object.assign(porId[y.id], y); marcar(porId[y.id]); decididasNoApp[y.id] = true; });
+    feita.extras.forEach(function (x) {
+      if (!porId[x.id]) { adicionar(x); return; }
+      Object.assign(porId[x.id], x, { situacao: porId[x.ligadoA].situacao });
+      marcar(porId[x.id]);
+    });
+    resumo.classificados++;
+  });
+  // Com o app no comando, os dois avisos inventados de criarPlanilhaTeste saem das contas.
+  if (noApp.categorias) {
+    movs.concat(novas).forEach(function (x) {
+      if (/^teste\d/.test(x.id) && x.situacao !== SITUACAO.IGNORADO) { x.situacao = SITUACAO.IGNORADO; x.categoria = CAT_IGNORAR; marcar(x); decididasNoApp[x.id] = true; }
+    });
+  }
+
   // 2b. Formulário da aba Lançar: um lançamento por vez, quando a caixa é marcada (ela é o último campo, sem espera).
   var lan = dados.abas && dados.abas.lancar ? lerLancar(dados.lancar) : null;
   if (lan && !lan.ok) lan = null;
@@ -545,9 +586,9 @@ function passadaPura(dados, estadoAntigo, fila, agora) {
 
   // 4. Classificações: da lista A classificar e das que o Isaac fez direto em Movimentos.
   var escolhas = {};
-  conf.lista.forEach(function (l) { if (l.categoria) escolhas[l.id] = l; });
+  conf.lista.forEach(function (l) { if (l.categoria && !decididasNoApp[l.id]) escolhas[l.id] = l; });
   movs.forEach(function (x) {
-    if (escolhas[x.id] || !x.categoria) return;
+    if (escolhas[x.id] || !x.categoria || decididasNoApp[x.id]) return;
     var precisa = x.tipo === TIPO.DESCONHECIDO || x.tipo === TIPO.NAO_EXPLICADO || x.situacao === SITUACAO.REPETIDO ||
       (x.categoria === CAT_PASSAGEM && x.tipo !== TIPO.PASSAGEM) ||
       (x.categoria === CAT_IGNORAR && x.situacao === SITUACAO.OK);
@@ -666,7 +707,7 @@ function passadaPura(dados, estadoAntigo, fila, agora) {
     var row = []; for (var j = 0; j < largLista; j++) row.push('');
     var x = pendentes[i];
     if (x) {
-      var d = digitado[x.id] || {};
+      var d = decididasNoApp[x.id] ? {} : digitado[x.id] || {};
       var put = function (nome, v) { if (nome in m) row[m[nome]] = v; };
       put('ID', x.id); put('Data', dataHoraCurta(x.dataMs)); put('Valor', reaisDe(x.valor)); put('Quem', x.quem);
       put('Descrição', (x.situacao === SITUACAO.REPETIDO ? '[possível repetido] ' : '') + (x.tipo === TIPO.NAO_EXPLICADO ? '[diferença da conferência] ' : '') + x.descricao);
@@ -773,7 +814,7 @@ function passadaPura(dados, estadoAntigo, fila, agora) {
   if (linhasNovas.length || Object.keys(mudou).length) estado.ultimaGravacao = agora;
   estado.pendentes = { n: pendentes.length, soma: somaPend };
   return {
-    ok: true, estado: estado, gravar: gravar, limpar: limpar, processados: processados, alertas: alertas,
+    ok: true, estado: estado, gravar: gravar, limpar: limpar, processados: processados, escolhasFeitas: escolhasFeitas, alertas: alertas,
     resumo: resumo, resumoApp: resumoApp, ultimaLinha: ultimaLinha, opcoes: trocarOpcoes ? opcoes : null,
     colunas: { data: lidos.mapa.Data, valor: lidos.mapa.Valor, categoria: lidos.mapa.Categoria, reembolso: lidos.mapa['Reembolso de'] },
     listaFaixa: { linha: conf.linhaCab + 1, colCategoria: m.Categoria, colReembolso: m['Reembolso de'], lancar: lan ? lan.linhas : null }
@@ -1129,8 +1170,8 @@ function entradaDaFila(aviso) {
 function bytesDe(v) { return unescape(encodeURIComponent(JSON.stringify(v))).length; }
 
 /** Põe a entrada no primeiro balde com espaço. Devolve o número do balde, ou -1 se a fila está cheia. */
-function colocarNaFila(baldes, entrada) {
-  for (var k = 0; k < FILA_BALDES; k++) {
+function colocarNaFila(baldes, entrada, maximo) {
+  for (var k = 0; k < (maximo || FILA_BALDES); k++) {
     var b = baldes[k] || (baldes[k] = []);
     if (bytesDe(b.concat([entrada])) <= BYTES_MAX_FILA) { b.push(entrada); return k; }
   }
@@ -1154,6 +1195,61 @@ function ocupacaoDaFila(baldes) {
   var usado = 0;
   baldes.forEach(function (b) { if (b && b.length) usado += bytesDe(b); });
   return Math.round(usado * 100 / (FILA_BALDES * BYTES_MAX_FILA));
+}
+
+/* ---------- Escolhas do app esperando a passada (script 0.10.0) ---------- */
+
+var ESCOLHAS_BALDES = 4; // cabem mais de 300 escolhas; as Propriedades têm limite no total
+var DIAS_ESPERANDO_ESCOLHA = 2;
+
+/** Uma escolha do app como fica guardada: i ID curto, c categoria, r reembolso de, s sinal, l lançamento à mão, t minuto em que chegou, n a vez. */
+function entradaDeEscolha(e, agora) {
+  var x = { i: chaveCurta(e.id), c: e.categoria, r: e.reembolso_de, s: e.sinal, t: Math.floor(agora / 60000), n: e.vez };
+  if (e.lancar) x.l = { v: e.lancar.centavos, h: e.lancar.hora, d: umaLinha(mascarar(e.lancar.descricao)) };
+  return x;
+}
+
+/**
+ * Junta as escolhas recebidas às que esperam (a mais nova do mesmo aviso fica, chegue na ordem que chegar). Devolve os baldes que mudaram,
+ * ou null se não couber (nada foi mudado em definitivo: quem chama descarta os baldes).
+ */
+function juntarEscolhas(baldes, novas) {
+  var mudaram = {}, esperando = {};
+  baldes.forEach(function (b) { (b || []).forEach(function (e) { esperando[e.i] = e.n || 0; }); });
+  novas = novas.filter(function (e) { return !((e.n || 0) < esperando[e.i]); });
+  tirarDaFila(baldes, novas.map(function (e) { return e.i; })).forEach(function (k) { mudaram[k] = true; });
+  for (var n = 0; n < novas.length; n++) {
+    var k = colocarNaFila(baldes, novas[n], ESCOLHAS_BALDES);
+    if (k < 0) return null;
+    mudaram[k] = true;
+  }
+  return Object.keys(mudaram).map(Number);
+}
+
+/** O nome como está em Ajustes, sem ligar para acento e maiúscula ("mercado" do app é o "Mercado" da planilha). */
+function nomeNaPlanilha(nome, aj) {
+  if (!nome) return '';
+  var todas = aj.categoriasSaida.concat(aj.categoriasEntrada);
+  return todas.filter(function (c) { return c === nome; })[0] || todas.filter(function (c) { return mesmoNome(c, nome); })[0] || nome;
+}
+
+/**
+ * Acrescenta a Ajustes as categorias que o app usa e a planilha não tem (nunca tira nem renomeia).
+ * Muda aj e devolve as células a gravar: [{ nome, coluna, linha }].
+ */
+function categoriasDoApp(aj, nomes) {
+  if (!nomes) return [];
+  var celulas = [];
+  function juntar(lista, nomesNovos, titulo, usadas) {
+    nomesNovos.forEach(function (n) {
+      if (lista.some(function (c) { return mesmoNome(c, n); })) return;
+      lista.push(n);
+      if (titulo in aj._cab) celulas.push({ nome: n, coluna: aj._cab[titulo] + 1, linha: ++usadas });
+    });
+  }
+  juntar(aj.categoriasSaida, nomes, AJ_COLUNAS.saida, aj.ultimaLinhaSaida);
+  juntar(aj.categoriasEntrada, CATEGORIAS_ENTRADA_PADRAO, AJ_COLUNAS.entrada, aj.ultimaLinhaEntrada);
+  return celulas;
 }
 
 /* ---------- E-mail semanal ---------- */
@@ -1189,6 +1285,7 @@ function montarEmailSemana(estado, link, agora) {
 if (typeof module !== 'undefined') {
   module.exports = {
     FILA_BALDES: FILA_BALDES, BYTES_MAX_FILA: BYTES_MAX_FILA, entradaDaFila: entradaDaFila, colocarNaFila: colocarNaFila,
+    ESCOLHAS_BALDES: ESCOLHAS_BALDES, entradaDeEscolha: entradaDeEscolha, juntarEscolhas: juntarEscolhas,
     tirarDaFila: tirarDaFila, ocupacaoDaFila: ocupacaoDaFila, montarEmailSemana: montarEmailSemana, reaisTexto: reaisTexto,
     ABA: ABA, COLUNAS_MOV: COLUNAS_MOV, COLUNAS_LISTA: COLUNAS_LISTA, LISTA_MAX: LISTA_MAX, ITEM_CONTA: ITEM_CONTA,
     SUFIXO_LIMITE: SUFIXO_LIMITE, TEXTO_CONCLUIR: TEXTO_CONCLUIR, AJ_COLUNAS: AJ_COLUNAS, AJ_SALARIO: AJ_SALARIO,

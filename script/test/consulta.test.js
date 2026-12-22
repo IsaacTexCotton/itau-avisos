@@ -94,7 +94,7 @@ test('exemplos/resposta-consulta.json tem os mesmos campos que o script devolve'
     M.movimento({ id: 'd', dataMs: ms('2027-01-08'), valor: -4500, categoria: 'Mercado' })
   ];
   const sal = M.diasDeSalario(lista);
-  lista.forEach((x) => { x.mes = M.mesFinanceiro(x.dataMs, 5, sal); });
+  lista.forEach((x) => { x.mes = M.mesDaLinha(x.dataMs, 5, sal, ms('2027-01-10')); });
   const real = P.montarMeses(lista, { diaSalario: 5, categoriasSaida: M.CATEGORIAS_SAIDA_PADRAO.slice() }, ms('2027-01-10'));
   const chaves = (o) => Object.keys(o).sort();
   assert.deepStrictEqual(chaves(ex.gastos), chaves(real));
@@ -113,6 +113,8 @@ test('exemplos/resposta-consulta.json fecha as contas, como o script faz', () =>
     assert.strictEqual(m.recebi - m.gastei, m.sobrou, m.mes + ': sobrou');
   });
   assert.strictEqual(g.dias.reduce((t, d) => t + d.v, 0), g.meses[0].gastei, 'os dias somam o gasto do mês atual (nenhum gasto marcado para depois de hoje)');
+  assert.strictEqual(g.gastei_ate_hoje, g.dias.reduce((t, d) => t + d.v, 0));
+  assert.strictEqual(g.mes_anterior, g.meses[1].mes);
   assert.ok(g.meses[1].gastei_ate_o_mesmo_ponto <= g.meses[1].gastei);
   assert.strictEqual(g.dias_do_mes_anterior.reduce((t, v) => t + v, 0), g.meses[1].gastei, 'os dias do mês anterior somam o gastei dele');
   assert.strictEqual(g.por_categoria.reduce((t, c) => t + c.ate_hoje, 0) + g.meses[0].sem_categoria, g.dias.reduce((t, d) => t + d.v, 0));

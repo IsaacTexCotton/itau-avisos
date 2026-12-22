@@ -71,11 +71,12 @@ class PainelGastosTest {
 
     /** Como o script 0.8.0 responde: sem os campos do ritmo. */
     private fun doScriptAntigo() = gastos().let { g ->
-        g.copy(diasMesAnterior = emptyList(), porCategoria = g.porCategoria.map { it.copy(ateHoje = null, ateOMesmoPonto = null) })
+        g.copy(diasMesAnterior = emptyList(), porCategoria = g.porCategoria.map { it.copy(ateHoje = null, ateOMesmoPonto = null) },
+            mesAnterior = null, primeiroGasto = null, gasteiAteHoje = null)
     }
     private fun soUmMes() = gastos().let { g ->
         g.copy(meses = g.meses.take(1), diasMesAnterior = emptyList(),
-            porCategoria = g.porCategoria.map { it.copy(valores = it.valores.take(1), ateOMesmoPonto = null) })
+            porCategoria = g.porCategoria.map { it.copy(valores = it.valores.take(1), ateOMesmoPonto = null) }, primeiroGasto = "2027-01-07")
     }
     private fun painel(g: Gastos = gastos()) = ConstrutorPainel.montar(g, geradoEm)
 
@@ -262,8 +263,8 @@ class PainelGastosTest {
         assertNull(painel(doScriptAntigo()).fraseSemana, "sem os dias do mês passado só há 4 dias")
     }
 
-    @Test fun `mes aberto ha muito tempo usa o total e nao inventa ritmo`() {
-        val p = painel(gastos().copy(diasDecorridos = 80))
+    @Test fun `com o script antigo, mes aberto ha muito tempo usa o total e nao inventa ritmo`() {
+        val p = painel(doScriptAntigo().copy(diasDecorridos = 80))
         assertEquals("Gastei no mês", p.rotuloGastei)
         assertEquals("R$ 755,00", p.gastei)
         assertNull(p.ritmo)
@@ -290,5 +291,76 @@ class PainelGastosTest {
         assertEquals("R$ 0,00", p.gastei)
         assertTrue(p.categorias.isEmpty())
         assertNull(p.esperamCategoria)
+    }
+
+    // ---------- revisão independente de 22/12 ----------
+
+    @Test fun `mes passado registrado so a partir do meio nao entra em nenhuma comparacao`() {
+        val p = painel(gastos().copy(primeiroGasto = "2026-12-22"))
+        assertEquals("Dezembro começou a ser registrado no dia 22. A comparação aparece no próximo mês.", p.frase)
+        assertNull(p.ritmo)
+        assertTrue(p.mesmoPonto.isEmpty())
+        assertNull(p.fraseCategorias)
+        assertNull(p.legendaMarca)
+        assertTrue(p.categorias.all { it.marca == null && it.antes == null })
+        assertEquals("R$ 755,00", p.gastei)
+        assertEquals(listOf("Janeiro", "Dezembro"), p.meses.map { it.nome }, "os meses continuam na lista")
+        assertEquals("R$ 505,00 a mais que em dezembro até o mesmo dia.", painel(gastos().copy(primeiroGasto = "2026-12-05")).frase, "desde o primeiro dia")
+        // Dezembro só tem o Salário, lançado depois; o primeiro gasto já é de janeiro.
+        assertEquals("Não há gastos de dezembro para comparar.", painel(gastos().copy(primeiroGasto = "2027-01-08")).frase)
+    }
+
+    @Test fun `os 7 dias anteriores so aparecem se todos foram registrados`() {
+        // 10/1 menos 13 dias = 28/12: a partir daí os 14 dias precisam estar registrados.
+        assertEquals("Últimos 7 dias: R$ 755,00. Nos 7 anteriores: R$ 200,00.", painel(gastos().copy(primeiroGasto = "2026-12-28")).fraseSemana)
+        assertNull(painel(gastos().copy(primeiroGasto = "2026-12-29")).fraseSemana)
+    }
+
+    @Test fun `barras do mesmo dia deixam de fora o mes registrado pela metade`() {
+        // Sem os dias do mês passado (mais de 45), a linha vira barras; novembro começou a ser registrado no dia 20.
+        val g = gastos().let { it.copy(meses = it.meses + it.meses[1].copy(mes = "2026-11", inicio = "2026-11-05"), diasMesAnterior = emptyList(),
+            primeiroGasto = "2026-11-20", porCategoria = it.porCategoria.map { c -> c.copy(valores = c.valores + 0L) }) }
+        assertEquals(listOf("Janeiro", "Dezembro"), painel(g).mesmoPonto.map { it.nome })
+    }
+
+    @Test fun `mes com mais dias que o passado compara com o mes passado inteiro, e diz isso`() {
+        // Dezembro com 3 dias (5/12 a 7/12, para caber no teste) e janeiro já no 4º.
+        val g = gastos().let { it.copy(diasMesAnterior = listOf(15000, 10000, 47000), inicioMesAtual = "2026-12-08",
+            meses = listOf(it.meses[0].copy(inicio = "2026-12-08"), it.meses[1].copy(gasteiAteOMesmoPonto = 72000))) }
+        val p = painel(g)
+        assertEquals("R$ 35,00 a mais que em dezembro inteiro (3 dias).", p.frase)
+        assertEquals("Mercado foi o que mais subiu: R$ 330,00 a mais que em dezembro.", p.fraseCategorias)
+        assertEquals("Dezembro inteiro", p.legendaMarca)
+        assertEquals("R$ 150,00 em dezembro inteiro", p.categorias[0].antes)
+        assertTrue("Dezembro inteiro, com 3 dias, fechou em R$ 720,00." in p.ritmo!!.descricao, p.ritmo.descricao)
+        val igual = g.copy(meses = listOf(g.meses[0], g.meses[1].copy(gasteiAteOMesmoPonto = 75500)))
+        assertEquals("Igual a dezembro inteiro (3 dias).", painel(igual).frase)
+        assertEquals("R$ 15,00 a mais que em dezembro até o mesmo dia.",
+            painel(g.copy(diasDecorridos = 3, dias = g.dias.take(3))).frase, "no último dia ainda é o mesmo dia")
+    }
+
+    @Test fun `com a lista de dias cortada o ate hoje vem pronto do script`() {
+        // Mês aberto há 80 dias: 5.000 gastos, dos quais só 755 nos dias mandados, e uma parcela de 100 ainda por vencer.
+        val g = gastos().let { it.copy(diasDecorridos = 80, gasteiAteHoje = 500000,
+            meses = listOf(it.meses[0].copy(gastei = 510000, sobrou = -90000), it.meses[1])) }
+        val p = painel(g)
+        assertEquals("Gastei até hoje", p.rotuloGastei)
+        assertEquals("R$ 5.000,00", p.gastei)
+        assertEquals("R$ 100,00", p.aindaVence)
+        assertNull(p.ritmo)
+        assertEquals(listOf(48000L, 21000L), p.categorias.filter { !it.semCategoria }.map { it.valor })
+        assertNotNull(p.avisoDiasCortados)
+    }
+
+    @Test fun `o mes anterior e o que o script diz, mesmo pulando um mes do calendario`() {
+        // Salários em 31/01 e 01/03: não existe fevereiro, e o anterior a março é janeiro.
+        val g = gastos().let { it.copy(mesAtual = "2027-03", inicioMesAtual = "2027-03-01", mesAnterior = "2027-01", primeiroGasto = "2026-12-05",
+            meses = listOf(it.meses[0].copy(mes = "2027-03", inicio = "2027-03-01"), it.meses[1].copy(mes = "2027-01", inicio = "2027-01-31"))) }
+        assertEquals("R$ 505,00 a mais que em janeiro até o mesmo dia.", painel(g).frase)
+        assertNotNull(painel(g).ritmo)
+    }
+
+    @Test fun `resumo que perdeu os meses anteriores nao diz que e o primeiro mes`() {
+        assertEquals("Os meses anteriores não couberam no resumo. Por isso não há comparação.", painel(soUmMes().copy(primeiroGasto = "2026-12-05")).frase)
     }
 }

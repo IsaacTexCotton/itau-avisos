@@ -13,12 +13,12 @@ const mov = (iso, valor, campos) => M.movimento(Object.assign({ id: 'm' + (++n),
   tipo: valor < 0 ? M.TIPO.SAIDA : M.TIPO.ENTRADA }, campos));
 const salario = (iso, v) => mov(iso, v || 350000, { categoria: 'Salário' });
 /** Põe a coluna Mês como a passada põe. */
-function comMes(lista) {
+function comMes(lista, agora) {
   const sal = M.diasDeSalario(lista);
-  lista.forEach((x) => { x.mes = M.mesFinanceiro(x.dataMs, 5, sal); });
+  lista.forEach((x) => { x.mes = M.mesDaLinha(x.dataMs, 5, sal, agora || AGORA); });
   return lista;
 }
-const montar = (lista, agora) => P.montarMeses(comMes(lista), aj(), agora || AGORA);
+const montar = (lista, agora) => P.montarMeses(comMes(lista, agora), aj(), agora || AGORA);
 const puro = (v) => JSON.parse(JSON.stringify(v));
 
 function base() {
@@ -158,7 +158,7 @@ test('tamanho: 12 categorias, 6 meses e 31 dias cabem em 6 KB', () => {
   datas.forEach((d) => cats.forEach((c, i) => lista.push(mov(d, -(123456789 + i), { categoria: c }))));
   for (let dia = 4; dia <= 31; dia++) lista.push(mov('2027-01-' + String(dia).padStart(2, '0'), -123456, { categoria: 'Mercado' }));
   const agora = ms('2027-02-03T15:00:00-03:00');
-  const r = P.montarMeses(comMes(lista), aj({ categoriasSaida: cats }), agora);
+  const r = P.montarMeses(comMes(lista, agora), aj({ categoriasSaida: cats }), agora);
   const bytes = Buffer.byteLength(JSON.stringify(r), 'utf8');
   assert.ok(r.por_categoria.length === 12 && r.meses.length === 6, 'o caso é de verdade grande');
   assert.ok(bytes < 6144, 'tamanho: ' + bytes);
@@ -178,7 +178,7 @@ test('Salário parado há meses: a lista de dias é limitada e o resumo continua
   const lista = [salario('2027-01-07')];
   for (let i = 0; i < 270; i += 3) lista.push(mov('2027-01-08', -1000, { categoria: 'Mercado', dataMs: ms('2027-01-08T12:00:00-03:00') + i * 86400000 }));
   const agora = ms('2027-01-07T12:00:00-03:00') + 270 * 86400000;
-  const r = P.montarMeses(comMes(lista), aj({ categoriasSaida: ['Mercado'] }), agora);
+  const r = P.montarMeses(comMes(lista, agora), aj({ categoriasSaida: ['Mercado'] }), agora);
   assert.ok(r.dias.length <= 45, 'dias: ' + r.dias.length);
   assert.strictEqual(r.dias[r.dias.length - 1].d, '2027-10-04', 'termina em hoje');
   assert.strictEqual(r.dias_decorridos, 271, 'o total de dias do mês continua verdadeiro');
@@ -262,4 +262,70 @@ test('resumo grande demais: sem o mês anterior some a comparação; juntando ca
   assert.strictEqual(curto.por_categoria.reduce((t, c) => t + c.ate_hoje, 0), total);
   assert.strictEqual(r.por_categoria.length, 70, 'o objeto recebido não muda');
   assert.ok('ate_o_mesmo_ponto' in r.por_categoria[0]);
+});
+
+// ---------- revisão independente de 22/12: cada teste abaixo falhava antes da correção ----------
+
+test('parcela que vence depois do próximo Salário esperado não é deste mês', () => {
+  // R$ 1.200 em 12x em 08/01, a primeira fatura em 09/02. O Salário seguinte ainda não caiu: é esperado em 07/02.
+  const cartao = { fechamento: 28, vencimento: 9 };
+  const compra = mov('2027-01-08', -120000, { categoria: 'Casa', meio: 'Cartão Roxo' });
+  const lista = [salario('2026-12-05'), salario('2027-01-07'), mov('2026-12-10', -5000, { categoria: 'Mercado' })]
+    .concat(M.parcelar(compra, 120000, 12, cartao));
+  const r = montar(lista);
+  assert.strictEqual(r.meses[0].gastei, 0, 'nenhuma parcela vence antes do próximo Salário');
+  assert.strictEqual(r.meses[0].sobrou, 350000);
+  assert.deepStrictEqual(r.meses.map((m) => m.mes), ['2027-01', '2026-12'], 'os meses que ainda não começaram não aparecem');
+  // Depois da virada, a parcela de 09/02 é a única do mês.
+  const fev = montar(lista.concat([salario('2027-02-05')]), ms('2027-02-06T15:00:00-03:00'));
+  assert.strictEqual(fev.meses[0].mes, '2027-02');
+  assert.strictEqual(fev.meses[0].gastei, 10000);
+});
+
+test('primeiro_gasto: o dia do primeiro gasto registrado, sem contar Salário nem parcela', () => {
+  // Os registros começaram em 22/12; o Salário de dezembro e uma compra antiga em parcelas foram lançados à mão depois.
+  const r = montar([salario('2026-12-05'), salario('2027-01-07'), mov('2026-12-22', -3000, { categoria: 'Mercado' }), mov('2027-01-08', -100),
+    mov('2026-11-09', -900, { categoria: 'Casa', parcela: '1/2 de 10/10/2026' }), mov('2026-12-06', -9000, { tipo: M.TIPO.PASSAGEM, categoria: M.CAT_PASSAGEM })]);
+  assert.strictEqual(r.primeiro_gasto, '2026-12-22');
+  assert.strictEqual(montar([salario('2027-01-07')]).primeiro_gasto, null);
+});
+
+test('gastei_ate_hoje vem pronto, mesmo com a lista de dias cortada', () => {
+  const r = montar(base().concat([mov('2027-01-20', -700, { categoria: 'Casa', parcela: '2/2 de 20/12/2026' })]));
+  assert.strictEqual(r.gastei_ate_hoje, 51500);
+  assert.strictEqual(r.gastei_ate_hoje, r.dias.reduce((t, d) => t + d.v, 0));
+  const parado = montar([salario('2026-11-20'), mov('2026-11-21', -8000, { categoria: 'Mercado' }), mov('2027-01-09', -2000, { categoria: 'Mercado' })]);
+  assert.ok(parado.dias.length < parado.dias_decorridos);
+  assert.strictEqual(parado.gastei_ate_hoje, 10000, 'os 80 do começo do mês, fora da lista de dias, também contam');
+});
+
+test('categoria que zerou no mês com um estorno continua na comparação', () => {
+  // Dezembro: comprou 80 no dia 2 e devolveu 80 no dia 20. No mesmo ponto de janeiro, dezembro estava em 80.
+  const lista = base().concat([mov('2026-12-06', -8000, { categoria: 'Viagem' }), mov('2026-12-24', 8000, { categoria: 'Viagem', tipo: M.TIPO.SAIDA })]);
+  const ajuste = aj({ categoriasSaida: M.CATEGORIAS_SAIDA_PADRAO.concat(['Viagem']) });
+  const r = P.montarMeses(comMes(lista), ajuste, AGORA);
+  const viagem = r.por_categoria.find((c) => c.categoria === 'Viagem');
+  assert.deepStrictEqual(puro(viagem), { categoria: 'Viagem', valores: [0, 0], ate_hoje: 0, ate_o_mesmo_ponto: 8000 });
+  assert.strictEqual(r.por_categoria.reduce((t, c) => t + c.ate_o_mesmo_ponto, 0), r.meses[1].gastei_ate_o_mesmo_ponto);
+});
+
+test('Salário que pula um mês do calendário: o anterior é o ciclo que veio antes (ADR 0001)', () => {
+  const lista = [salario('2027-01-31'), mov('2027-02-01', -500, { categoria: 'Mercado' }), salario('2027-03-01'), mov('2027-03-02', -700, { categoria: 'Mercado' })];
+  const r = montar(lista, ms('2027-03-04T15:00:00-03:00'));
+  assert.deepStrictEqual(r.meses.map((m) => m.mes), ['2027-03', '2027-01']);
+  assert.strictEqual(r.mes_anterior, '2027-01');
+  assert.strictEqual(r.dias_do_mes_anterior.length, 29);
+  assert.strictEqual(r.por_categoria[0].ate_o_mesmo_ponto, 500);
+  assert.strictEqual(montar([salario('2027-01-07')]).mes_anterior, '2026-12', 'vem mesmo sem linhas no mês anterior');
+});
+
+test('sem Salário e com o dia 30 em Ajustes, o mês anterior é o do rótulo anterior', () => {
+  const lista = [mov('2027-01-02', -500, { categoria: 'Mercado' }), mov('2027-01-30', -700, { categoria: 'Mercado' })];
+  lista.forEach((x) => { x.mes = M.mesFinanceiro(x.dataMs, 30, []); });
+  assert.deepStrictEqual(puro(P.mesesFinanceiros(lista, aj({ diaSalario: 30 }), ms('2027-01-31T15:00:00-03:00'))), ['2027-01', '2026-12']);
+});
+
+test('por categoria, o dia seguinte ao mesmo ponto fica de fora', () => {
+  const r = montar(base().concat([mov('2026-12-08', -2000, { categoria: 'Casa' }), mov('2026-12-09', -4000, { categoria: 'Casa' })])); // dias 4 e 5
+  assert.strictEqual(r.por_categoria.find((c) => c.categoria === 'Casa').ate_o_mesmo_ponto, 2000);
 });

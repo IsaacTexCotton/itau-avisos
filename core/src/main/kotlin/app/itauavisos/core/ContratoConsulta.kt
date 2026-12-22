@@ -37,6 +37,12 @@ data class Gastos(
     val semSalarioHaDias: Int?,
     /** O gasto de cada dia do mês imediatamente anterior, em centavos (script 0.9.0); vazio se não há ou se o script não mandou. */
     val diasMesAnterior: List<Long> = emptyList(),
+    /** O mês financeiro anterior ('AAAA-MM'), mesmo que não tenha linhas: o ciclo que veio antes, que pode pular um mês do calendário. */
+    val mesAnterior: String? = null,
+    /** O dia do primeiro gasto registrado: antes dele não há com o que comparar. */
+    val primeiroGasto: String? = null,
+    /** O gasto do mês atual até hoje, que vale mesmo com a lista de dias cortada. Os três vêm do script 0.9.0 em diante. */
+    val gasteiAteHoje: Long? = null,
 )
 
 /**
@@ -82,10 +88,12 @@ object ContratoConsulta {
                 (it.ateHoje?.let { v -> ",\"ate_hoje\":$v" } ?: "") + (it.ateOMesmoPonto?.let { v -> ",\"ate_o_mesmo_ponto\":$v" } ?: "") + "}"
         }
         val dias = g.dias.joinToString(",", "[", "]") { "{\"d\":" + Json.texto(it.dia) + ",\"v\":${it.valor}}" }
-        val gastos = "{" + listOf(
+        val gastos = "{" + listOfNotNull(
             "\"formato\":$FORMATO_GASTOS", "\"gerado_em\":" + Json.texto(Horas.isoBrasil(g.geradoEmMs)),
             "\"mes_atual\":" + Json.texto(g.mesAtual), "\"inicio_mes_atual\":" + Json.texto(g.inicioMesAtual),
-            "\"dias_decorridos\":${g.diasDecorridos}", "\"meses\":$meses", "\"por_categoria\":$categorias", "\"dias\":$dias",
+            "\"dias_decorridos\":${g.diasDecorridos}", g.mesAnterior?.let { "\"mes_anterior\":" + Json.texto(it) },
+            g.primeiroGasto?.let { "\"primeiro_gasto\":" + Json.texto(it) }, g.gasteiAteHoje?.let { "\"gastei_ate_hoje\":$it" },
+            "\"meses\":$meses", "\"por_categoria\":$categorias", "\"dias\":$dias",
             "\"dias_do_mes_anterior\":" + g.diasMesAnterior.joinToString(",", "[", "]"),
             "\"a_classificar\":${g.aClassificar}", "\"sem_salario_ha_dias\":${g.semSalarioHaDias ?: "null"}",
         ).joinToString(",") + "}"
@@ -145,6 +153,9 @@ object ContratoConsulta {
             aClassificar = naoNegativo(g["a_classificar"]),
             semSalarioHaDias = if (diasSemSalario == null) null else naoNegativo(diasSemSalario),
             diasMesAnterior = if ("dias_do_mes_anterior" in g) lista(g["dias_do_mes_anterior"], DIAS_MAXIMO).map { centavos(it) } else emptyList(),
+            mesAnterior = g["mes_anterior"]?.let { texto(it, padraoMes) },
+            primeiroGasto = g["primeiro_gasto"]?.let { texto(it, padraoDia) }, // null: nenhum gasto ainda
+            gasteiAteHoje = opcional(g, "gastei_ate_hoje"),
         )
     }
 

@@ -19,13 +19,19 @@ Sem cor de alarme para "a mais" (status sempre em palavras). Nada de "ainda pode
 ## Regras
 - "Até hoje" é a soma de `dias`. O `gastei` do mês inclui parcela com vencimento depois de hoje; comparar esse número com
   `gastei_ate_o_mesmo_ponto` dizia "a mais" sem ser verdade (erro da 0.6.0, corrigido aqui). `gastei - soma(dias)` é o que ainda vence.
-- Lista de dias cortada (mês aberto há mais de 45 dias): usa `gastei`, sem linha e sem "ainda vence".
+- Lista de dias cortada (mês aberto há mais de 45 dias): sem linha; o "até hoje" vem pronto em `gastei_ate_hoje`. Com o script antigo,
+  usa `gastei`, sem "ainda vence".
+- Mês passado registrado só a partir do meio: nenhuma comparação com ele (frase, linha, traços, categoria que mais subiu), e a tela diz
+  desde que dia ele foi registrado.
+- Este mês com mais dias que o passado: a comparação é "em <mês> inteiro (N dias)", não "até o mesmo dia".
+- Parcela que vence depois do próximo Salário esperado não é "ainda vence neste mês" (ADR 0001).
 - Primeiro mês: sem comparação, sem linha e sem Meses.
 - Script 0.8.0 com app 0.8.0: sem os campos novos, a linha vira barras do mesmo ponto de cada mês e as categorias ficam sem o traço.
 
 ## Contrato (formato 1, só campos a mais; o app 0.6.0 e o 0.7.0 ignoram)
 - `dias_do_mes_anterior`: centavos de cada dia do mês imediatamente anterior, do início à véspera do atual; `[]` se não há esse mês
   ou se ele passa de 45 dias.
+- `mes_anterior`, `primeiro_gasto` e `gastei_ate_hoje` (revisão independente de 22/12, ver docs/contrato.md).
 - em `por_categoria`: `ate_hoje` e, se há mês anterior, `ate_o_mesmo_ponto`.
 
 ## Abordagens

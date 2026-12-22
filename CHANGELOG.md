@@ -20,10 +20,19 @@ Segue o formato Keep a Changelog e versões SemVer.
 ### Corrigido (app 0.8.0)
 - Uma parcela que ainda vai vencer neste mês não conta mais na comparação "até o mesmo dia". Antes a tela podia dizer "a mais" sem
   você ter gasto nada a mais. Ela aparece à parte, em "Ainda vence neste mês".
+- Mês passado registrado só a partir do meio não entra em nenhuma comparação: a tela diz desde que dia ele foi registrado.
+- Quando este mês já tem mais dias que o passado, a tela compara com o mês passado inteiro e diz isso.
 
 ### Adicionado (script 0.9.0)
 - O resumo da tela Gastos ganhou os dias do mês anterior e, por categoria, o gasto até hoje e o do mês anterior até o mesmo dia
   (docs/contrato.md). Nenhuma descrição, loja ou texto de aviso. Publique o script para a tela mostrar tudo.
+- Também manda o nome do mês anterior, o dia do primeiro gasto registrado e o total até hoje.
+
+### Corrigido (script 0.9.0)
+- As parcelas que vencem depois do próximo Salário não contam mais no mês atual. Antes, uma compra em 12 vezes somava as 12 no mês em
+  aberto, no Resumo, no Painel e na tela Gastos.
+- Uma categoria em que compra e estorno se anulam no mês não some mais da comparação.
+- Sem Salário classificado e com o dia 29, 30 ou 31 em Ajustes, o "mês anterior" do Resumo podia ser o de dois meses antes.
 
 ## [0.7.0] - 2026-12-22
 

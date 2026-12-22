@@ -51,15 +51,22 @@ class ContratoConsultaTest {
         assertEquals(72_000L, g.diasMesAnterior.sum())
         assertEquals(48_000L, g.porCategoria[0].ateHoje)
         assertEquals(15_000L, g.porCategoria[0].ateOMesmoPonto)
+        assertEquals("2026-12", g.mesAnterior)
+        assertEquals("2026-12-05", g.primeiroGasto)
+        assertEquals(75_500L, g.gasteiAteHoje)
     }
 
     /** O script 0.8.0 não manda os campos do ritmo: a resposta continua valendo, só sem eles. */
     @Test fun `resposta do script 0-8-0, sem os campos novos, e lida`() {
         val corpo = exemplo("resposta-consulta.json").replace(Regex(",\"dias_do_mes_anterior\":\\[.*?\\]"), "")
             .replace(Regex(",\"ate_(hoje|o_mesmo_ponto)\":\\d+"), "")
-        assertTrue("ate_hoje" !in corpo && "dias_do_mes" !in corpo)
+            .replace(Regex("\"mes_anterior\":\"[^\"]*\",\"primeiro_gasto\":\"[^\"]*\",\"gastei_ate_hoje\":\\d+,"), "")
+        assertTrue("ate_hoje" !in corpo && "mes_anterior\"" !in corpo.replace("dias_do_mes_anterior", "") && "dias_do_mes" !in corpo)
         val g = ok(corpo)
         assertTrue(g.diasMesAnterior.isEmpty())
+        assertNull(g.mesAnterior)
+        assertNull(g.primeiroGasto)
+        assertNull(g.gasteiAteHoje)
         assertEquals(listOf(null, null), g.porCategoria.map { it.ateHoje })
         assertEquals(listOf(null, null), g.porCategoria.map { it.ateOMesmoPonto })
     }
@@ -67,13 +74,17 @@ class ContratoConsultaTest {
     @Test fun `a copia guardada volta igual, com e sem os campos novos`() {
         val g = ok()
         assertEquals(g, ok(ContratoConsulta.paraTexto(g)))
-        val antigo = g.copy(diasMesAnterior = emptyList(), porCategoria = g.porCategoria.map { it.copy(ateHoje = null, ateOMesmoPonto = null) })
+        val antigo = g.copy(diasMesAnterior = emptyList(), porCategoria = g.porCategoria.map { it.copy(ateHoje = null, ateOMesmoPonto = null) },
+            mesAnterior = null, primeiroGasto = null, gasteiAteHoje = null)
         assertEquals(antigo, ok(ContratoConsulta.paraTexto(antigo)))
     }
 
     @Test fun `campo novo fora do formato e ilegivel`() {
         val base = exemplo("resposta-consulta.json")
         listOf(
+            base.replace("\"mes_anterior\":\"2026-12\"", "\"mes_anterior\":\"dezembro\""),
+            base.replace("\"primeiro_gasto\":\"2026-12-05\"", "\"primeiro_gasto\":5"),
+            base.replace("\"gastei_ate_hoje\":75500", "\"gastei_ate_hoje\":\"75500\""),
             base.replace("\"ate_hoje\":48000", "\"ate_hoje\":\"48000\""),
             base.replace("\"dias_do_mes_anterior\":[", "\"dias_do_mes_anterior\":[null,"),
             base.replace(Regex("\"dias_do_mes_anterior\":\\[.*?\\]"), "\"dias_do_mes_anterior\":[" + List(200) { 1 }.joinToString(",") + "]"),

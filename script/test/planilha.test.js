@@ -304,3 +304,15 @@ test('Painel mostra o mês com o reembolso descontado da categoria de origem', (
   assert.strictEqual(achar('  Transporte'), 40);
   assert.strictEqual(achar('Entradas'), 0);
 });
+
+test('a passada deixa a parcela de depois do próximo Salário fora do mês atual, na coluna Mês e no resumo do app', () => {
+  const pl = nova((abas) => { abas[P.ABA.AJ][1].splice(5, 4, 'Principal', '#a1b2', 25, 9); });
+  let r = passar(pl, null, [entrada('Pix recebido', 'Você recebeu R$ 3.500,00 de EMPRESA EXEMPLO.', '2027-01-07T10:00:00-03:00'),
+    entrada('Compra aprovada', 'Compra de R$ 300,00 em 3x aprovada no cartão final #a1b2, em LOJA EXEMPLO.', '2027-01-08T10:00:00-03:00')]);
+  escolher(pl, movimentos(pl).find((x) => x.valor > 0).id, 'Salário');
+  r = passar(pl, r.estado);
+  assert.deepStrictEqual(movimentos(pl).filter((x) => x.parcela).map((x) => x.mes), ['2027-02', '2027-03', '2027-04']);
+  const app = JSON.parse(r.resumoApp);
+  assert.strictEqual(app.meses[0].mes, '2027-01');
+  assert.strictEqual(app.meses[0].gastei, 0);
+});

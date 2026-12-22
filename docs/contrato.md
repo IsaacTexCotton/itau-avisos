@@ -166,8 +166,14 @@ há muito tempo (Salário sem classificar) ele não vai do início do mês. Para
 Desde o script 0.9.0, para a comparação "até o mesmo dia" (o app 0.6.0 e o 0.7.0 ignoram esses campos, e o app 0.8.0 funciona sem eles):
 `dias_do_mes_anterior` é a lista de centavos de cada dia do mês **imediatamente anterior**, do início dele à véspera do atual (`[]` se
 esse mês não tem linhas ou passa de 45 dias), e soma o `gastei` dele; em cada item de `por_categoria`, `ate_hoje` é o gasto do mês atual
-até hoje e `ate_o_mesmo_ponto`, só quando existe o mês anterior, o gasto dele até o mesmo número de dias.
-O `gastei` e os `valores` do mês atual incluem a parcela que ainda vai vencer neste mês; `dias` e `ate_hoje` não. A diferença é o que ainda vence.
+até hoje e `ate_o_mesmo_ponto`, só quando existe o mês anterior, o gasto dele até o mesmo número de dias (uma categoria em que compra e
+estorno se anulam no mês continua na lista se algum desses dois não é zero). `gastei_ate_hoje` é o total do mês atual até hoje e vale mesmo
+com `dias` cortado. `mes_anterior` é o nome do mês financeiro anterior, com ou sem linhas: é o ciclo que veio antes, que pode pular um mês
+do calendário (Salários em 31/01 e 01/03). `primeiro_gasto` é o dia do primeiro gasto registrado (`null` se não há nenhum), sem contar
+Salário nem parcela, que podem ser lançados depois com data de antes: se ele é posterior ao `inicio` do mês anterior, aquele mês foi
+registrado só em parte e o app não compara.
+O `gastei` e os `valores` do mês atual incluem a parcela que ainda vai vencer neste mês (até a véspera do próximo Salário esperado, um mês depois do
+último; as de depois já são dos meses seguintes); `dias`, `ate_hoje` e `gastei_ate_hoje` não. A diferença é o que ainda vence.
 `recebi` é `salario` + `outras`; o `rendimento` dos cofrinhos fica à parte. Não há descrição, loja nem texto de aviso.
 Exemplo completo: `exemplos/resposta-consulta.json`.
 

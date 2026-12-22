@@ -194,7 +194,8 @@ class TelaCards : Activity() {
     }
 
     private fun card(g: Gasto): View {
-        val quando = Horas.quando(g.ms, agora())
+        // O extrato só traz o dia, sem a hora.
+        val quando = if (g.importadoMs > 0) Horas.nomeDoDia(g.ms, agora()) else Horas.quando(g.ms, agora())
         val v = coluna().apply {
             minimumHeight = dp(104)
             setPadding(dp(12), dp(10), dp(12), dp(10))

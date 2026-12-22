@@ -1,0 +1,145 @@
+package app.itauavisos.core
+
+import java.security.MessageDigest
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
+/** O que o app acha de cada linha do extrato, antes de qualquer coisa entrar. */
+enum class SituacaoItem {
+    NOVO,
+    /** O aviso do Itaú já trouxe este gasto. */
+    JA_AVISADO,
+    /** Um aviso tem o mesmo valor nesses dias, mas o nome ou o tipo não combina: quem decide é o Isaac. */
+    PARECE,
+    /** Já entrou por um extrato. */
+    JA_ENTROU,
+    /** Numa importação anterior, ele deixou de fora. */
+    DEIXADO,
+}
+
+/** Uma linha do extrato como gasto. [fecha]: false quando a soma do dia não bate com o saldo; null quando não há como conferir. */
+data class ItemExtrato(val gasto: Gasto, val situacao: SituacaoItem, val parecido: Gasto?, val fecha: Boolean?) {
+    /** Como a caixa começa na tela. */
+    val marcado: Boolean get() = situacao == SituacaoItem.NOVO && fecha != false
+}
+
+/**
+ * O extrato comparado com o que o caderno já tem. Só lê: nada entra até [LivroCategorias.importar]. As regras de repetição estão em
+ * docs/superpowers/specs/2026-12-22-extrato-pdf-design.md.
+ */
+class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferido: ConferenciaExtrato.Conferido, val futuros: Int) {
+
+    companion object {
+        private const val MEIO_DIA_MS = 12 * 3_600_000L
+        private const val TAMANHO_QUEM = 60
+        /** O que acontece num fim de semana ou feriado pode cair no extrato só no próximo dia útil. */
+        private const val DIAS_DE_FOLGA = 4L
+        private const val LETRAS_DE_UM_NOME = 5
+        private const val LETRAS_NA_CHAVE = 10
+        private val reMeu = Regex("cofrinho|^(saida|entrada)?aplic(acao|aut|$)|^resgate|cdb$|^invest")
+        /** Só a do cartão: "fatura" sozinha pode ser a da luz ou a do telefone, que são gasto. */
+        private val reFatura = Regex("itaucard|cartao(de)?credito|(fatura|pagto|pagamento|pag).*(cartao|cart$)")
+
+        fun montar(extrato: Extrato, livro: LivroCategorias, agoraMs: Long): PlanoExtrato {
+            val vezes = HashMap<String, Int>()
+            val hoje = Horas.dia(agoraMs)
+            // A linha com data de amanhã ainda pode mudar: vem no próximo extrato.
+            val (deHoje, futuras) = extrato.linhas.partition { it.dia <= hoje }
+            val gastos = deHoje.map { gasto(it, agoraMs, vezes) }
+            val conferido = ConferenciaExtrato.conferir(extrato)
+            // A linha que já entrou continua dona do aviso dela; só a que virou gasto próprio não tem aviso.
+            val pares = casar(gastos.filter { livro.gasto(it.id) == null }, livro.avisosParaCasar())
+            val itens = gastos.map { g ->
+                val marca = livro.marcaDoExtrato(g.id)
+                val (situacao, par) = when {
+                    marca == true -> SituacaoItem.JA_ENTROU to null
+                    g.id in pares -> pares.getValue(g.id)
+                    marca == false -> SituacaoItem.DEIXADO to null
+                    else -> SituacaoItem.NOVO to null
+                }
+                val dia = Horas.dia(g.ms)
+                val fecha = if (dia in conferido.fecham) true else if (conferido.naoFecham.any { dia in it.de..it.ate }) false else null
+                ItemExtrato(g, situacao, par, fecha)
+            }
+            return PlanoExtrato(itens, conferido, extrato.futuros + futuras.size)
+        }
+
+        // ---------- linha do extrato em gasto ----------
+
+        private fun gasto(l: LinhaExtrato, agoraMs: Long, vezes: MutableMap<String, Int>): Gasto {
+            val tipo = junto(l.tipo)
+            val saiu = l.centavos < 0
+            val especie = when {
+                "estorno" in tipo && !saiu -> Especie.ESTORNO
+                "pix" in tipo -> if (saiu) Especie.PIX_ENVIADO else Especie.PIX_RECEBIDO
+                "compra" in tipo && saiu -> Especie.COMPRA
+                else -> Especie.OUTRO
+            }
+            val categoria = when {
+                especie != Especie.OUTRO -> ""
+                tipo.startsWith("rend") && !saiu -> Categorias.OUTRAS_ENTRADAS
+                reMeu.containsMatchIn(tipo) || (saiu && reFatura.containsMatchIn(tipo)) -> Categorias.E_MEU
+                else -> ""
+            }
+            // A mesma linha tem sempre o mesmo código; a vez separa duas compras iguais no mesmo dia. Do nome vale só o começo: noutro
+            // extrato a página vira noutro lugar, e uma descrição de duas linhas pode sair cortada.
+            val chave = listOf(l.dia, l.centavos, tipo, junto(l.descricao).take(LETRAS_NA_CHAVE)).joinToString("|")
+            val vez = (vezes[chave] ?: 0) + 1
+            vezes[chave] = vez
+            val quem = if (especie == Especie.OUTRO) listOf(l.tipo, l.descricao).filter { it.isNotEmpty() }.joinToString(": ") else l.descricao
+            return Gasto(
+                id = sha256("extrato|$chave|$vez"), ms = minOf(Horas.inicioDoDia(l.dia) + MEIO_DIA_MS, agoraMs), especie = especie,
+                sinal = if (saiu) ResumoAviso.Sinal.SAIDA else ResumoAviso.Sinal.ENTRADA, centavos = kotlin.math.abs(l.centavos),
+                quem = quem.take(TAMANHO_QUEM), categoria = categoria, origem = if (categoria.isEmpty()) Origem.NINGUEM else Origem.APP,
+                importadoMs = agoraMs,
+            )
+        }
+
+        private fun junto(t: String) = LeituraAviso.normalizar(t).replace(" ", "")
+
+        private fun sha256(t: String) =
+            MessageDigest.getInstance("SHA-256").digest(t.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+
+        // ---------- extrato e avisos ----------
+
+        /** Cada aviso casa com uma linha só. Primeiro os do mesmo dia, depois os de 1 dia antes, e assim por diante; por fim, os parecidos. */
+        private fun casar(linhas: List<Gasto>, avisos: List<Gasto>): Map<String, Pair<SituacaoItem, Gasto>> {
+            val usados = HashSet<String>()
+            val pares = HashMap<String, Pair<SituacaoItem, Gasto>>()
+            for (certo in listOf(true, false)) for (dias in 0..DIAS_DE_FOLGA) for (l in linhas) {
+                if (l.id in pares) continue
+                val a = avisos.firstOrNull { it.id !in usados && diasAntes(it, l) == dias && if (certo) mesmoGasto(it, l) else mesmoValor(it, l) } ?: continue
+                usados.add(a.id)
+                pares[l.id] = (if (certo) SituacaoItem.JA_AVISADO else SituacaoItem.PARECE) to a
+            }
+            return pares
+        }
+
+        private fun mesmoValor(aviso: Gasto, linha: Gasto) = aviso.centavos == linha.centavos && diasAntes(aviso, linha) in 0..DIAS_DE_FOLGA &&
+            (aviso.sinalCerto == linha.sinal || aviso.sinalCerto == ResumoAviso.Sinal.NENHUM)
+
+        /** O aviso e a linha do extrato contam o mesmo gasto. */
+        internal fun mesmoGasto(aviso: Gasto, linha: Gasto) = mesmoValor(aviso, linha) && aviso.parcelas == 1 &&
+            aviso.especie == linha.especie && linha.especie != Especie.OUTRO && nomesCombinam(aviso.quem, linha.quem)
+
+        private fun diasAntes(aviso: Gasto, linha: Gasto) =
+            ChronoUnit.DAYS.between(LocalDate.parse(Horas.dia(aviso.ms)), LocalDate.parse(Horas.dia(linha.ms)))
+
+        /** O extrato corta e abrevia: basta o nome mais curto caber no outro, palavra por palavra. Sem nome de um dos lados, combina. */
+        internal fun nomesCombinam(a: String, b: String): Boolean {
+            val pa = palavras(a)
+            val pb = palavras(b)
+            if (pa.isEmpty() || pb.isEmpty()) return true
+            val ja = pa.joinToString("")
+            val jb = pb.joinToString("")
+            if (minOf(ja.length, jb.length) >= LETRAS_DE_UM_NOME && (ja.startsWith(jb) || jb.startsWith(ja))) return true
+            return (pa.size <= pb.size && cabe(pa, pb)) || (pb.size <= pa.size && cabe(pb, pa))
+        }
+
+        private fun palavras(t: String) = LeituraAviso.normalizar(t).split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+
+        private fun cabe(curto: List<String>, longo: List<String>): Boolean = curto.withIndex().all { (i, p) ->
+            longo.any { it == p || (i == curto.lastIndex && it.startsWith(p)) }
+        }
+    }
+}

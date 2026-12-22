@@ -29,6 +29,10 @@ _Avoid_: pendência, cartão (cartão é o de crédito)
 O sentido do movimento: Saída, Entrada, Passagem, Inicial, Não explicado ou desconhecido. Não é a categoria.
 _Avoid_: categoria, natureza
 
+**Extrato**:
+O PDF da conta corrente que o Isaac baixa do Itaú e coloca no app. Cada linha confirmada vira movimento, como se tivesse chegado por aviso.
+_Avoid_: fatura (é a do cartão de crédito)
+
 **Passagem**:
 Dinheiro que muda de lugar entre contas do próprio Isaac (conta, cofrinho, pagamento de fatura). Não é gasto nem entrada.
 _Avoid_: transferência

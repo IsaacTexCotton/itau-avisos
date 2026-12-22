@@ -86,7 +86,7 @@ data class LeituraAviso(
         }
 
         /** Sem CPF, CNPJ nem número longo, numa linha só. */
-        private fun limpar(t: String): String =
+        internal fun limpar(t: String): String =
             t.replace(reCnpj, "****").replace(reCnpjMascarado, "****").replace(reNumeroLongo, "****").replace(reEspacos, " ").trim()
 
         /** Minúsculas e sem acento, para comparar textos (igual ao normalizar do script). */

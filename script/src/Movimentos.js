@@ -579,11 +579,15 @@ function categoriasConhecidas(escolhas, categorias) {
   });
 }
 
-/** O movimento de um lançamento feito à mão no app (sem aviso). O sinal vem depois, da categoria. */
-function lancadoNoApp(id, lancar) {
+/**
+ * O movimento que não teve aviso: o salário lançado à mão (o sinal vem depois, da categoria) ou uma linha do extrato em PDF, que já nasce
+ * com o sinal certo, porque uma data já conferida é compensada na hora em que a linha entra.
+ */
+function lancadoNoApp(id, lancar, sinal) {
   return movimento({
-    id: id, dataMs: Date.parse(lancar.hora), tipo: TIPO.DESCONHECIDO, meio: MEIO_CONTA, valor: lancar.centavos,
-    descricao: umaLinha(limparDocumento(lancar.descricao)), fonte: FONTE.MANUAL
+    id: id, dataMs: Date.parse(lancar.hora), meio: MEIO_CONTA, valor: sinal === 'saida' ? -lancar.centavos : lancar.centavos,
+    tipo: sinal === 'saida' ? TIPO.SAIDA : sinal === 'entrada' ? TIPO.ENTRADA : TIPO.DESCONHECIDO,
+    descricao: umaLinha(limparDocumento(lancar.descricao)), fonte: lancar.origem === 'extrato' ? FONTE.EXTRATO : FONTE.MANUAL
   });
 }
 

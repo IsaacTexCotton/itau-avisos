@@ -12,8 +12,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // A propriedade "versaoCodigoTeste" só existe no teste de atualização do emulador (monta N e N+1).
-        versionCode = (findProperty("versaoCodigoTeste") as String?)?.toInt() ?: 26
-        versionName = "0.9.0"
+        versionCode = (findProperty("versaoCodigoTeste") as String?)?.toInt() ?: 27
+        versionName = "0.10.0"
     }
 
     // Assinatura fixa do release (docs/assinatura.md). A chave nunca está no repositório: o GitHub a entrega
@@ -66,6 +66,10 @@ dependencies {
     implementation(project(":core"))
     // Envio em segundo plano: só com internet, tenta de novo com intervalos crescentes e sobrevive ao reinício.
     implementation("androidx.work:work-runtime:2.12.0")
+    // Leitura do extrato em PDF, só no celular (Apache 2.0). O BouncyCastle (11 MB) só serve para PDF protegido por certificado: fica de fora.
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
+        exclude(group = "org.bouncycastle")
+    }
 
     // Testes do ícone fixo, do vigia e do religamento, sem celular (rodam no GitHub Actions).
     testImplementation("junit:junit:4.13.2")

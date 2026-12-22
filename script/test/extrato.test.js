@@ -78,6 +78,13 @@ test('valores e datas do OFX', () => {
 
 const ms = (iso) => Date.parse(iso);
 
+test('linha que já entrou pelo extrato em PDF do app liga com a do OFX, em vez de entrar de novo', () => {
+  const trs = E.lerOfx(ofxSgml(TRS)).transacoes.slice(0, 1);
+  const doPdf = M.movimento({ id: 'pdf1', dataMs: trs[0].dataMs, valor: trs[0].valor, fonte: M.FONTE.EXTRATO });
+  const r = E.casarExtrato(trs, [doPdf], {});
+  assert.deepStrictEqual([r.ligar.map((x) => x.id), r.novas.length], [['pdf1'], 0]);
+});
+
 test('casamento: aviso igual liga; dois iguais, possível repetido; sem par, a classificar; importar de novo não repete', () => {
   const trs = E.lerOfx(ofxSgml(TRS)).transacoes;
   const avisoPix = M.movimento({ id: 'av1', dataMs: ms('2027-01-04T10:00:00-03:00'), valor: -4590 });

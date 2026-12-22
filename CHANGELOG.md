@@ -4,6 +4,22 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+## [0.10.0] - 2026-12-22
+
+### Adicionado (app 0.10.0, extrato em PDF)
+- **Colocar o extrato (PDF)**, na Lista de gastos: você escolhe o arquivo, o app lê no próprio celular, mostra cada lançamento e só guarda
+  o que ficar marcado. O PDF não é copiado nem enviado. O que não tem categoria vira card.
+- **Conferência pelo saldo**: o app soma as linhas e compara com o saldo de cada dia. Se um dia não fecha, ele diz qual e quanto falta, e as
+  linhas dele começam desmarcadas.
+- **Sem repetir**: o que já chegou por aviso começa desmarcado, o que só parece mostra com qual aviso, e o mesmo extrato colocado de novo não
+  entra duas vezes.
+- Cofrinho e pagamento de fatura entram como "É meu". Lançamentos futuros ficam de fora.
+- O que vem do extrato fica 60 dias na lista a partir do dia em que entrou, mesmo que o gasto seja mais antigo.
+
+### Adicionado (script 0.11.0)
+- Recebe as linhas do extrato confirmadas no app (data, valor, tipo e categoria; nunca o nome da loja ou da pessoa) e as soma na tela Gastos.
+  A comparação com o mês passado continua começando nos avisos, porque o extrato da conta não traz as compras no crédito.
+
 ## [0.9.0] - 2026-12-22
 
 ### Adicionado (app 0.9.0, categorias escolhidas no app)

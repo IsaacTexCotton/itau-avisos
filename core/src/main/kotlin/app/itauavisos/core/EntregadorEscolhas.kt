@@ -4,7 +4,8 @@ import java.io.IOException
 
 /**
  * Pedido e resposta das escolhas de categoria (docs/contrato.md, formato_escolhas 1, decisão D15). Vai o ID do aviso e a
- * categoria: nunca a loja, a pessoa nem o texto do aviso, que o script já tem.
+ * categoria: nunca a loja, a pessoa nem o texto do aviso, que o script já tem. O que não teve aviso (salário à mão, linha de
+ * extrato) leva também a data e o valor.
  */
 object ContratoEscolhas {
     const val FORMATO = 1
@@ -26,12 +27,22 @@ object ContratoEscolhas {
         "\"reembolso_de\":" + Json.texto(g.reembolsoDe),
         "\"sinal\":" + Json.texto(g.sinalCerto.name.lowercase()),
         "\"vez\":" + g.vez,
-        if (!g.manual) null else "\"lancar\":{" + listOf(
+        if (!g.semAviso) null else "\"lancar\":{" + listOfNotNull(
             "\"centavos\":" + g.centavos,
             "\"hora\":" + Json.texto(Horas.isoBrasil(g.ms)),
-            "\"descricao\":" + Json.texto(g.quem),
+            "\"descricao\":" + Json.texto(if (g.manual) g.quem else tipoNoExtrato(g.especie)),
+            if (g.manual) null else "\"origem\":\"extrato\"",
         ).joinToString(",") + "}",
     ).joinToString(",") + "}"
+
+    /** Do extrato, o script recebe só o tipo: o nome da loja ou da pessoa fica no celular. */
+    private fun tipoNoExtrato(e: Especie) = when (e) {
+        Especie.COMPRA -> "Compra no débito"
+        Especie.PIX_ENVIADO -> "Pix enviado"
+        Especie.PIX_RECEBIDO -> "Pix recebido"
+        Especie.ESTORNO -> "Estorno"
+        Especie.OUTRO -> "Movimento da conta"
+    }
 
     sealed class Resposta {
         data class Ok(val recebidas: Set<String>) : Resposta()

@@ -3,6 +3,7 @@ package app.itauavisos
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DatePickerDialog
+import android.content.Intent
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.method.DigitsKeyListener
@@ -30,11 +31,13 @@ import java.security.SecureRandom
 import java.time.LocalDate
 
 /**
- * Lista de gastos: os últimos 60 dias, por dia, com a categoria de cada um. Aqui se confere o que o app pôs sozinho e se corrige
+ * Lista de gastos: os últimos 60 dias (e o que entrou por um extrato), por dia, com a categoria de cada um. Aqui se confere o que o app pôs sozinho e se corrige
  * qualquer um: só aquele, aquele e os próximos do mesmo lugar, ou "perguntar sempre" para o lugar que vende de tudo.
  */
 class TelaLista : Activity() {
     private lateinit var conteudo: LinearLayout
+    /** Um extrato traz centenas de gastos: montar todos de uma vez deixaria a tela lenta. */
+    private var mostrando = DE_CADA_VEZ
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,15 +74,17 @@ class TelaLista : Activity() {
         botao(if (lugares.isEmpty()) "Lugares que o app lembra: nenhum ainda" else "Lugares que o app lembra (${lugares.size})") { mostrarLugares() }
             .isEnabled = lugares.isNotEmpty()
         botao("O salário caiu e o Itaú não avisou") { pedirSalario() }
+        botao("Colocar o extrato (PDF)") { startActivity(Intent(this, TelaExtrato::class.java)) }
 
         val todos = livro.todos
         if (todos.isEmpty()) texto("Ainda não há gastos aqui. Eles aparecem quando o Itaú avisar.", 15f, topo = dp(16))
-        todos.groupBy { Horas.dia(it.ms) }.values.forEach { doDia ->
+        todos.take(mostrando).groupBy { Horas.dia(it.ms) }.values.forEach { doDia ->
             texto(Horas.nomeDoDia(doDia.first().ms, agora).replaceFirstChar { it.uppercase() }, 16f, forte = true, topo = dp(18)).also {
                 if (android.os.Build.VERSION.SDK_INT >= 28) it.isAccessibilityHeading = true
             }
             doDia.forEach { linhaDoGasto(it) }
         }
+        if (todos.size > mostrando) botao("Mostrar mais antigos (${todos.size - mostrando})") { mostrando += DE_CADA_VEZ; desenhar() }
     }
 
     private fun linhaDoGasto(g: Gasto) {
@@ -277,6 +282,7 @@ class TelaLista : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
+        private const val DE_CADA_VEZ = 100
         private const val MEIO_DIA_MS = 12 * 3_600_000L
 
         /** As categorias que servem para este gasto. Sem saber se entrou ou saiu, aparecem todas. */
@@ -299,7 +305,7 @@ class TelaLista : Activity() {
 /** O que dizer quando o script não aceitou as escolhas. Null quando não há nada para o Isaac fazer: elas vão sozinhas. */
 internal fun explicarErroEscolhas(codigo: String): String? = when (codigo) {
     // O script antigo não conhece o pedido das escolhas.
-    "formato_invalido" -> "Suas escolhas estão guardadas no celular, mas o script publicado ainda não sabe recebê-las. Publique o script 0.10.0 e elas vão sozinhas."
+    "formato_invalido" -> "Suas escolhas estão guardadas no celular, mas o script publicado ainda não sabe recebê-las. Publique o script 0.11.0 e elas vão sozinhas."
     "chave_invalida", "chave_ilegivel" -> "Suas escolhas estão guardadas no celular, mas o script recusou a chave. Na tela principal, cole a chave de novo e toque em Salvar."
     "sem_planilha" -> "Suas escolhas estão guardadas no celular, mas o script não está ligado a uma planilha."
     else -> null

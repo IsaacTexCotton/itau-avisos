@@ -82,7 +82,7 @@ function validarEscolhas(corpo, chaveEsperada) {
   return corpo.escolhas.every(escolhaValida) ? { ok: true } : invalido;
 }
 
-/** categoria vazia: o Isaac devolveu o gasto (volta a ficar sem categoria). lancar: só no que foi lançado à mão no app. */
+/** categoria vazia: o Isaac devolveu o gasto (volta a ficar sem categoria). lancar: só no que não teve aviso (salário à mão, linha do extrato em PDF). */
 function escolhaValida(e) {
   if (!e || typeof e !== 'object' || typeof e.id !== 'string' || !PADRAO_ID.test(e.id)) return false;
   if (e.categoria !== '' && !nomeDeCategoriaValido(e.categoria)) return false;
@@ -93,7 +93,7 @@ function escolhaValida(e) {
   if (e.lancar === undefined) return true;
   var l = e.lancar;
   return !!l && typeof l === 'object' && inteiroNaoNegativo(l.centavos) && l.centavos > 0 && horaValida(l.hora) &&
-    typeof l.descricao === 'string' && l.descricao.length <= 80;
+    typeof l.descricao === 'string' && l.descricao.length <= 80 && (l.origem === undefined || l.origem === 'extrato');
 }
 
 function avisoValido(a) {

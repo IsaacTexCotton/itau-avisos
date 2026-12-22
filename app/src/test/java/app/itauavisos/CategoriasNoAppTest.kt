@@ -195,7 +195,8 @@ class CategoriasNoAppTest {
     }
 
     @Test fun `a lista mostra o que o app pos sozinho e corrige este e os proximos`() {
-        Livro.guarda(app).mudar { it.escolher(compra("LOJA A").id, "Mercado") }
+        val a = compra("LOJA A")
+        Livro.guarda(app).mudar { it.escolher(a.id, "Mercado") }
         val b = compra("LOJA A", "10,00")
         val tela = lista()
         assertTrue(textos(tela).toString(), "Mercado · posta pelo app" in textos(tela))
@@ -255,7 +256,8 @@ class CategoriasNoAppTest {
     }
 
     @Test fun `lugar conhecido nao pergunta, e aviso velho so vai para os cards`() {
-        Livro.guarda(app).mudar { it.escolher(compra("LOJA A").id, "Mercado") }
+        val a = compra("LOJA A")
+        Livro.guarda(app).mudar { it.escolher(a.id, "Mercado") }
         barra.cancelAll()
         compra("LOJA A")
         compra("LOJA B", ms = agora - 7 * 3_600_000L)
@@ -266,7 +268,9 @@ class CategoriasNoAppTest {
     @Test fun `tocar no palpite guarda, cada gasto com o seu, e a confirmacao some sozinha`() {
         val a = compra("LOJA A"); val b = compra("LOJA B")
         val doB = shadowOf(barra).getNotification(b.id, Perguntas.ID_PERGUNTA)
-        doB.actions[1].actionIntent.send()
+        val toque = shadowOf(doB.actions[1].actionIntent).savedIntent
+        assertEquals(RespostaPergunta::class.java.name, toque.component?.className)
+        RespostaPergunta().onReceive(app, toque)
         ShadowLooper.idleMainLooper(); Perguntas.esperarFila()
         assertEquals("Restaurante", b.agora().categoria)
         assertEquals("", a.agora().categoria)
@@ -314,6 +318,13 @@ class CategoriasNoAppTest {
         val principal = Robolectric.buildActivity(TelaAvisos::class.java).setup().get()
         botao(principal, "Organizar gastos (1)").performClick()
         assertEquals(TelaCards::class.java.name, shadowOf(principal).nextStartedActivity.component?.className)
+        val gastos = Robolectric.buildActivity(TelaGastos::class.java).setup().get()
+        assertNotNull(botao(gastos, "Organizar gastos (1)"))
+        Livro.guarda(app).mudar { x -> x.pendentes.forEach { x.escolher(it.id, "Casa") } }
+        val depois = Robolectric.buildActivity(TelaGastos::class.java).setup().get()
+        assertTrue(vistas(depois).filterIsInstance<Button>().none { it.text.startsWith("Organizar") })
+        botao(depois, "Lista de gastos").performClick()
+        assertEquals(TelaLista::class.java.name, shadowOf(depois).nextStartedActivity.component?.className)
     }
 
     // ---------- ajuda ----------

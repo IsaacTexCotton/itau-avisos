@@ -84,6 +84,24 @@ class TelaCardsFotoTest {
         tocar(t, "Entrou R$ 2.900,00"); tocar(t, "Mercado"); foto("7-cards-categoria-aberta", t)
     }
 
+    @Test fun `foto com o card no ar, em cima de uma categoria`() {
+        val t = cards()
+        foto("12-cards-arrastando", t)
+        val card = vista(t.window.decorView, "R$ 27,90")!!
+        val alvo = vista(t.window.decorView, "Saúde")!!
+        fun centro(v: View) = IntArray(2).also { v.getLocationOnScreen(it) }.let { it[0] + v.width / 2f to it[1] + v.height / 2f }
+        fun toque(acao: Int, onde: Pair<Float, Float>) =
+            android.view.MotionEvent.obtain(0L, 10L, acao, onde.first, onde.second, 0).let { card.dispatchTouchEvent(it); it.recycle() }
+        val (inicio, fim) = centro(card) to centro(alvo)
+        toque(android.view.MotionEvent.ACTION_DOWN, inicio)
+        toque(android.view.MotionEvent.ACTION_MOVE, inicio.first + 80 to inicio.second + 80)
+        foto("12-cards-arrastando", t)          // desenha as opções de novo antes de o dedo chegar nelas
+        toque(android.view.MotionEvent.ACTION_MOVE, fim)
+        foto("12-cards-arrastando", t)
+        toque(android.view.MotionEvent.ACTION_UP, fim)
+        assertTrue(Livro.ler(app).todos.any { it.categoria == "Saúde" })
+    }
+
     @Test fun `foto da lista`() {
         foto("8-lista", Robolectric.buildActivity(TelaLista::class.java).setup().get(), inteira = true)
     }

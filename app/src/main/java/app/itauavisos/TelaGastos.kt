@@ -97,8 +97,8 @@ class TelaGastos : Activity() {
     private fun desenhar() {
         conteudo.removeAllViews()
         texto("Gastos", tamanho = 20f, negrito = true)
-        botao(if (esperam > 0) "Organizar gastos ($esperam)" else "Organizar gastos") { startActivity(Intent(this, TelaCards::class.java)) }
-        botao("Lista de gastos") { startActivity(Intent(this, TelaLista::class.java)) }
+        // Só quando falta algo: sem pendência, a tela abre direto no número.
+        if (esperam > 0) botao("Organizar gastos ($esperam)") { startActivity(Intent(this, TelaCards::class.java)) }
         val g = copia
         if (g == null) {
             texto(
@@ -114,6 +114,7 @@ class TelaGastos : Activity() {
         // Em destaque quando a cópia aparece junto de um problema (ex.: sem internet): a cópia pode estar velha.
         problema?.let { texto(it, negrito = true, cor = CoresGastos.VERMELHO, topo = dp(12)) }
         if (buscando && g != null) texto("Atualizando...")
+        botao("Lista de gastos") { startActivity(Intent(this, TelaLista::class.java)) }
         botao("Atualizar") { buscar() }
     }
 

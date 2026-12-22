@@ -112,7 +112,12 @@ class TelaCards : Activity() {
             clipChildren = false
             clipToPadding = false
         }
-        dica = rotulo("", 14f, CoresGastos.CINZA_TEXTO).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        dica = rotulo("", 14f, CoresGastos.CINZA_TEXTO).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            // Sempre o espaço de duas linhas: trocar a frase não mexe no resto da tela.
+            minLines = 2
+            gravity = Gravity.BOTTOM
+        }
         baixo = coluna()
         val folha = coluna().apply {
             background = moldura(Color.WHITE, 0)
@@ -188,7 +193,7 @@ class TelaCards : Activity() {
             isFocusable = true
             addView(rotulo((if (g.pedeEntrada) "+ " else "") + TextosGastos.reais(g.centavos), 20f, forte = true).apply { maxLines = 1; encolher(this, 12, 20) },
                 LinearLayout.LayoutParams(MATCH, sp(28f)))
-            addView(rotulo(g.resumo, 15f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(MATCH, WRAP, 1f))
+            addView(rotulo(g.resumo, 15f).apply { maxLines = if (resources.configuration.fontScale > 1.2f) 3 else 2; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(MATCH, WRAP, 1f))
             addView(rotulo(quando, 13f, CoresGastos.CINZA_TEXTO))
             for (i in 0 until childCount) getChildAt(i).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             contentDescription = (if (g.pedeEntrada) "Entrou " else "") + TextosGastos.reais(g.centavos) + ", " + g.resumo + ", " + quando
@@ -375,9 +380,10 @@ class TelaCards : Activity() {
                     if (!a.andou && hypot(e.rawX - a.x, e.rawY - a.y) >= folga) levantar(a)
                     if (a.andou) {
                         v.translationX = e.rawX - a.x
-                        v.translationY = e.rawY - a.y - dp(46)
+                        v.translationY = e.rawY - a.y - dp(SOBE_DP)
                         val sob = alvoEm(e.rawX, e.rawY)
                         alvos.forEach { (vista, nome) -> pintarAlvo(vista, nome, vista === sob?.first) }
+                        dizer(sob?.let { "Solte para pôr em ${Categorias.rotulo(it.second)}." } ?: fraseSolte(a.gasto))
                     }
                 }
                 MotionEvent.ACTION_UP -> if (a != null && a.vista === v) {
@@ -397,7 +403,7 @@ class TelaCards : Activity() {
         escolhido = a.gasto.id
         vistasCards.forEach { (_, v) -> pintarCard(v, false) }
         if (grade != Grade.REEMBOLSO) desenharBaixo(gradePara(a.gasto))
-        dizer(if (a.gasto.pedeEntrada) "Solte em cima do que é este dinheiro." else "Solte em cima da categoria.")
+        dizer(fraseSolte(a.gasto))
         cards.translationZ = dp(24).toFloat()          // passa por cima da folha branca
         (a.vista.parent as View).translationZ = dp(8).toFloat()
         a.vista.translationZ = dp(12).toFloat()
@@ -406,6 +412,8 @@ class TelaCards : Activity() {
         a.vista.rotation = -2f
         a.vista.alpha = .95f
     }
+
+    private fun fraseSolte(g: Gasto) = if (g.pedeEntrada) "Solte em cima do que é este dinheiro." else "Solte em cima da categoria."
 
     private fun soltar(a: Arraste, nome: String?) {
         baixar(a)
@@ -504,6 +512,8 @@ class TelaCards : Activity() {
     companion object {
         private const val ESCOLHIDO = "escolhido"
         private const val CARDS_NA_TELA = 4
+        /** O card na mão fica acima do dedo o bastante para não tapar o nome da categoria. */
+        private const val SOBE_DP = 74
         private const val PASSOS_PARA_DESFAZER = 30
         private const val TRES_DIAS_MS = 3 * 86_400_000L
         private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT

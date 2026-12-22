@@ -37,8 +37,15 @@ object VigiaLeitura {
         return ligados.split(':').any { ComponentName.unflattenFromString(it) == eu }
     }
 
-    /** Uma conferência. Devolve o que foi feito, para os testes. */
-    fun conferir(ctx: Context, agoraMs: Long = System.currentTimeMillis()): Vigia.Acao {
+    /** Uma conferência. Devolve o que foi feito, para os testes. No fim, redesenha o widget (estado e hora "conferido"). */
+    fun conferir(ctx: Context, agoraMs: Long = System.currentTimeMillis()): Vigia.Acao =
+        try {
+            conferirLeitura(ctx, agoraMs)
+        } finally {
+            WidgetTela.atualizar(ctx, agoraMs)
+        }
+
+    private fun conferirLeitura(ctx: Context, agoraMs: Long): Vigia.Acao {
         IconeFixo.garantir(ctx)
         // Fecha o autoteste do dia, se passou do prazo, e confere versão do sistema e ajustes.
         val autotesteForcou = AutotesteDiario.concluir(ctx, agoraMs) == Autoteste.Resultado.FALHOU
@@ -91,6 +98,7 @@ object VigiaLeitura {
         ConferirAjustes.conferir(ctx)
         Envio.garantirSinalDeVida(ctx)
         if (Caderno.ler(ctx).totalPendentes > 0) Envio.pedir(ctx)
+        WidgetTela.atualizar(ctx)
     }
 }
 

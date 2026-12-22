@@ -85,7 +85,9 @@ class TrabalhoEnvio(ctx: Context, params: WorkerParameters) : Worker(ctx, params
             val entregador = Entregador(
                 TransporteOkHttp(endereco, Envio.cliente), Envio.versaoApp(ctx), ambiente = { Envio.ambiente(ctx) },
             )
-            when (entregador.enviar(guarda, chave, inputData.getBoolean(Envio.SINAL, false)) { isStopped }) {
+            val resultado = entregador.enviar(guarda, chave, inputData.getBoolean(Envio.SINAL, false)) { isStopped }
+            WidgetTela.atualizar(ctx)
+            when (resultado) {
                 Entregador.Resultado.TUDO_ENTREGUE, Entregador.Resultado.PARADO -> Result.success()
                 Entregador.Resultado.TENTAR_DEPOIS -> Result.retry()
             }

@@ -101,3 +101,18 @@ com os seus números. A tela só mostra o que o script já calculou.
 | Script antigo | (só se o script ainda for o 0.7.x) | "O script publicado é antigo...": publique o 0.8.0 |
 | Sem categoria | Deixe uma compra sem categoria na planilha | A tela diz quanto falta classificar e manda escolher na planilha |
 | Dado velho | (só se a passada do script parar por mais de 24 horas) | Aviso amarelo "há mais de 24 horas" |
+
+## 6. Widget da tela inicial (app 0.7.0)
+O widget só mostra o que o app já guarda no celular; não usa internet.
+
+| Caso | O que fazer | Esperado |
+|---|---|---|
+| Pôr na tela | Segure num espaço vazio da tela inicial → Widgets → "Avisos Itaú" | Quadro com o estado da leitura, "conferido" com dia e hora e os últimos movimentos escondidos ("R$ •••") |
+| Olho | Toque no olho | Valores e nomes aparecem; outro toque esconde de novo |
+| Aviso novo | Espere um aviso real (ou um Pix de teste) | Em poucos segundos a primeira linha mostra o movimento novo |
+| Abrir o app | Toque no texto do widget | Abre a tela principal do app |
+| Reiniciar | Reinicie o celular e espere uns minutos | O widget volta, e a hora "conferido" anda em até 15 minutos |
+| Um dia depois | Olhe o widget no dia seguinte | "conferido" com hora recente; se estiver velha, o HyperOS parou o app: abra o app e mande o diagnóstico |
+| Tema escuro | Ligue o tema escuro | O widget continua legível |
+
+Anote se o lançador do HyperOS não oferecer o widget ou se o quadro ficar cortado, e mande ao Claude.

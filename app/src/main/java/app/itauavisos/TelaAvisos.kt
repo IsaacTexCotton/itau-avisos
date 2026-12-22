@@ -47,6 +47,7 @@ class TelaAvisos : Activity() {
         // Com a tela aberta o Android sempre deixa ligar o ícone fixo.
         IconeFixo.garantir(this)
         desenhar()
+        WidgetTela.atualizar(this)
     }
 
     private fun desenhar() {

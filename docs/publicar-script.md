@@ -17,23 +17,22 @@ Abra https://script.google.com/home/usersettings e ligue **API Google Apps Scrip
    termos do Cloud Shell e pode pedir a verificação em duas etapas. Não precisa de cartão nem de criar projeto.
 2. Cole isto no terminal e aperte Enter:
    ```
-   mkdir -p ~/itau && cd ~/itau
-   echo '{"scriptId":"x"}' > .clasp.json
-   echo '{"oauthScopes":["https://www.googleapis.com/auth/script.projects","https://www.googleapis.com/auth/script.deployments"]}' > appsscript.json
-   npm_config_ignore_scripts=true npx --yes @google/clasp@3.4.1 -A ~/itau/autorizacao.json login --no-localhost --use-project-scopes
+   bash <(curl -fsSL https://raw.githubusercontent.com/IsaacTexCotton/itau-avisos/main/ferramentas/autorizar-script.sh)
    ```
-3. Aparece um link comprido. Clique nele, escolha a **mesma conta**, marque **as duas caixas** e continue. O nome que aparece é
-   "clasp", a ferramenta oficial do Google para o Apps Script.
-4. O navegador vai parar numa página de erro que começa com `localhost`. **É assim mesmo.** Copie o endereço inteiro dessa página, cole
-   no terminal e aperte Enter. Se ele disser que você entrou como "unknown user", também está certo.
-5. Mostre a autorização: `cat ~/itau/autorizacao.json`
+3. Aparece um link comprido, em várias linhas. **Não clique nele:** selecione tudo, de `https` até o final, copie e cole na barra de
+   endereço de uma aba nova. Se o Google mostrar "Erro 400", o link veio pela metade: copie de novo.
+4. Escolha a **mesma conta**, marque **as duas caixas** e continue. O nome que aparece é "clasp", a ferramenta oficial do Google para o
+   Apps Script.
+5. O navegador vai parar numa página de erro que começa com `localhost`. **É assim mesmo.** Copie o endereço inteiro dela, cole no terminal
+   e aperte Enter. Se faltar algo, o terminal diz o quê e pergunta de novo.
+6. Aparece "DEU CERTO" e, embaixo, a autorização.
 
 ### 3. Guardar os três segredos no GitHub
 Abra https://github.com/IsaacTexCotton/itau-avisos/settings/secrets/actions/new e crie um de cada vez:
 
 | Nome | O que colar |
 |---|---|
-| `SCRIPT_AUTORIZACAO` | tudo o que o passo 2.5 mostrou, do primeiro `{` ao último `}` |
+| `SCRIPT_AUTORIZACAO` | tudo o que apareceu depois de "DEU CERTO", do primeiro `{` ao último `}` |
 | `SCRIPT_ID` | o endereço da barra do navegador com o editor do script aberto (termina em `/edit`) |
 | `SCRIPT_IMPLANTACAO` | no editor: **Implantar → Gerenciar implantações** → o endereço do **App da Web** que o celular usa (termina em `/exec`) |
 

@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="nome_app">Avisos Itaú</string>
-    <string name="nome_ouvinte">Avisos Itaú: leitura dos avisos</string>
+    <string name="nome_app">Canhoto</string>
+    <string name="nome_ouvinte">Canhoto: leitura dos avisos</string>
     <string name="nome_conferencia">Conferir os ajustes</string>
     <string name="nome_diagnostico">Diagnóstico</string>
+    <string name="nome_verificacoes">Verificações</string>
     <string name="nome_gastos">Gastos</string>
     <string name="nome_lista">Lista de gastos</string>
     <string name="nome_extrato">Colocar o extrato</string>
-    <string name="widget_nome">Avisos Itaú</string>
+    <string name="widget_nome">Canhoto</string>
     <string name="widget_descricao">Mostra se a leitura dos avisos está funcionando e os 3 últimos movimentos.</string>
-    <string name="widget_carregando">Avisos Itaú: carregando…</string>
+    <string name="widget_carregando">Canhoto: carregando…</string>
     <string name="widget_mostrar">Mostrar valores e nomes</string>
     <string name="widget_esconder">Esconder valores e nomes</string>
 </resources>

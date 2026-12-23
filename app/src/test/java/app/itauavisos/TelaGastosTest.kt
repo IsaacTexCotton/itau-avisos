@@ -61,6 +61,7 @@ class TelaGastosTest {
         // Configurado sem Keystore (que só existe no celular): endereço certo e uma chave qualquer guardada.
         app.getSharedPreferences("configuracao", Context.MODE_PRIVATE).edit()
             .putString("endereco", "https://script.google.com/macros/s/"+"A".repeat(30)+"/exec").putString("chave_cifrada", "x").commit()
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         TelaGastos.executar = { it.run() }
         TelaGastos.agora = { geradoEm + 60 * 60 * 1000 }
         TelaGastos.buscador = { BuscaGastos.Resultado.SemRede }
@@ -82,7 +83,7 @@ class TelaGastosTest {
         val tela = abrir()
         assertEquals(1, fila.size)
         val t = textos(tela)
-        assertTrue(t.toString(), "Janeiro, desde 7/1" in t)
+        assertTrue(t.toString(), "Janeiro, desde 7/1. Gastei até hoje:" in t)
         assertTrue(t.toString(), "R$ 735,00" in t)
         assertTrue(t.toString(), "Atualizando..." in t)
     }
@@ -198,24 +199,16 @@ class TelaGastosTest {
         TelaGastos.buscador = { chamadas++; BuscaGastos.Resultado.SemRede }
         val tela = abrir()
         assertEquals(1, chamadas)
-        botao(tela, "Atualizar").performClick()
+        atualizar(tela).performClick()
         assertEquals(2, chamadas)
-    }
-
-    @Test fun `a tela principal leva a tela mesmo sem envio configurado, porque organizar nao depende dele`() {
-        app.getSharedPreferences("configuracao", Context.MODE_PRIVATE).edit().clear().commit()
-        val tela = Robolectric.buildActivity(TelaAvisos::class.java).setup().get()
-        botao(tela, "Gastos").performClick()
-        assertEquals(TelaGastos::class.java.name, shadowOf(tela).nextStartedActivity.component?.className)
     }
 
     @Test fun `a tela so le e nao muda a fila de avisos`() {
         TelaGastos.guarda(app).gravar(gastos())
         val antes = Caderno.ler(app).paraTexto()
         val tela = abrir()
-        botao(tela, "Atualizar").performClick()
+        atualizar(tela).performClick()
         assertEquals(antes, Caderno.ler(app).paraTexto())
-        assertNull(shadowOf(tela).nextStartedService)
     }
 
     // ---------- o desenho novo (0.8.0) ----------
@@ -236,6 +229,7 @@ class TelaGastosTest {
         assertEquals(1, vistas(tela).filterIsInstance<GraficoRitmo>().size)
         assertTrue(vistas(tela).any { it.contentDescription == "R$ 150,00 em dezembro até o mesmo dia" })
         assertTrue(vistas(tela).any { it.contentDescription == "Dia 8: 690 reais" })
+        assertTrue(t.toString(), "Cada quadradinho vale R$ 50." in t)
     }
 
     @Test fun `com o script antigo a tela abre sem a linha e com as barras do mesmo dia`() {
@@ -279,8 +273,7 @@ class TelaGastosTest {
         return todas
     }
 
-    private fun textos(a: Activity) = vistas(a).filter { it !is Button && it is TextView }.map { (it as TextView).text.toString() }
+    private fun atualizar(a: Activity) = vistas(a).first { it.contentDescription == "Atualizar" }
 
-    private fun botao(a: Activity, texto: String): Button =
-        vistas(a).filterIsInstance<Button>().firstOrNull { it.text.toString() == texto } ?: error("Sem o botão: $texto")
+    private fun textos(a: Activity) = vistas(a).filter { it !is Button && it is TextView }.map { (it as TextView).text.toString() }
 }

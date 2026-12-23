@@ -371,4 +371,23 @@ class PainelGastosTest {
     @Test fun `resumo que perdeu os meses anteriores nao diz que e o primeiro mes`() {
         assertEquals("Os meses anteriores não couberam no resumo. Por isso não há comparação.", painel(soUmMes().copy(primeiroGasto = "2026-12-05")).frase)
     }
+
+    // ---------- o visual do Canhoto (0.12.0) ----------
+
+    @Test fun `a comparacao diz se subiu ou desceu, para a tela por o desenho certo`() {
+        assertEquals(Sentido.A_MAIS, painel().sentido)
+        val g = gastos()
+        fun comAntes(v: Long) = g.copy(meses = listOf(g.meses[0], g.meses[1].copy(gasteiAteOMesmoPonto = v)))
+        assertEquals(Sentido.A_MENOS, painel(comAntes(90000)).sentido)
+        assertNull(painel(comAntes(75500)).sentido, "igual não é nem mais nem menos")
+        assertNull(painel(soUmMes()).sentido, "sem comparação não há sentido")
+    }
+
+    @Test fun `cada quadradinho vale um valor redondo e a barra nunca passa de 20`() {
+        mapOf(1L to 100L, 20_00L to 1_00L, 20_01L to 2_00L, 480_00L to 50_00L, 1_000_00L to 50_00L, 1_000_01L to 100_00L, 123_456_789L to 100_000_00L)
+            .forEach { (maior, vale) -> assertEquals(vale, ConstrutorPainel.valorDoQuadrado(maior), "maior $maior") }
+        val p = painel()
+        assertEquals(50_00L, p.valorDoQuadrado)
+        assertEquals(480f / 50f, p.quadradosNaMaior, 0.0001f)
+    }
 }

@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
+import androidx.work.testing.WorkManagerTestInitHelper
 import app.itauavisos.core.BuscaGastos
 import app.itauavisos.core.GastoCategoria
 import app.itauavisos.core.Gastos
@@ -37,8 +38,11 @@ class TelaGastosFotoTest {
     }
 
     private fun foto(nome: String, dados: Gastos): Bitmap {
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
         Caderno.recomecar()
         Livro.recomecar()
+        android.provider.Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners",
+            android.content.ComponentName(app, OuvinteItau::class.java).flattenToString())
         app.getSharedPreferences("configuracao", Context.MODE_PRIVATE).edit()
             .putString("endereco", "https://script.google.com/macros/s/" + "A".repeat(30) + "/exec").putString("chave_cifrada", "x").commit()
         TelaGastos.guarda(app).gravar(dados)
@@ -67,7 +71,7 @@ class TelaGastosFotoTest {
 
     @Test fun `foto da tela completa`() {
         val f = foto("1-completa", GastosInventados.completo())
-        assertTrue(tem(f, CoresGastos.AZUL) && tem(f, CoresGastos.CINZA_BARRA) && tem(f, CoresGastos.TONS[4].first))
+        assertTrue(tem(f, Cores.TANGERINA_ESCURA) && tem(f, Cores.CINZA) && tem(f, Cores.TONS[4].first))
     }
 
     @Test fun `foto do primeiro mes`() {
@@ -76,18 +80,18 @@ class TelaGastosFotoTest {
             meses = listOf(GastosInventados.mes("2027-03", "2027-03-05", 0, 184, 52, null)),
             porCategoria = listOf(GastoCategoria("Mercado", listOf(7400), 7400), GastoCategoria("Restaurante", listOf(3800), 3800), GastoCategoria("Transporte", listOf(2000), 2000)),
         ))
-        assertTrue(tem(f, CoresGastos.AZUL))
+        assertTrue(tem(f, Cores.TANGERINA_ESCURA))
     }
 
     @Test fun `foto com o script antigo`() {
         val f = foto("3-script-antigo", GastosInventados.completo().let { g ->
             g.copy(diasMesAnterior = emptyList(), porCategoria = g.porCategoria.map { it.copy(ateHoje = null, ateOMesmoPonto = null) })
         })
-        assertTrue(tem(f, CoresGastos.AZUL))
+        assertTrue(tem(f, Cores.TANGERINA_ESCURA))
     }
 
     @Test @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi", fontScale = 1.5f)
     fun `foto em celular estreito com letra grande`() {
-        assertTrue(tem(foto("4-letra-grande", GastosInventados.completo()), CoresGastos.AZUL))
+        assertTrue(tem(foto("4-letra-grande", GastosInventados.completo()), Cores.TANGERINA_ESCURA))
     }
 }

@@ -1,101 +1,78 @@
 package app.itauavisos
 
-import android.Manifest
-import android.app.Activity
-import android.content.pm.PackageManager
 import android.content.Intent
-import android.graphics.Typeface
-import android.os.Build
-import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
 import android.view.View
-import android.widget.Button
 import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
 import android.widget.Toast
+import app.itauavisos.core.AlertaGastos
 import app.itauavisos.core.Autoteste
 import app.itauavisos.core.Horas
+import app.itauavisos.core.PainelWidget
 import app.itauavisos.core.RegistroAvisos
 
-/** Tela do app: leitura ligada ou não, configuração do envio, situação da fila e avisos lidos. */
-class TelaAvisos : Activity() {
-    private lateinit var conteudo: LinearLayout
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        conteudo = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val p = dp(16)
-            setPadding(p, p, p, p)
-        }
-        setContentView(ScrollView(this).apply {
-            fitsSystemWindows = true
-            addView(conteudo)
-        })
-        // Pede só ao abrir a tela e no botão do ícone. Pedir em onResume repetia o pedido logo depois de
-        // um "não", porque a janela de permissão pausa a tela e a devolve.
-        if (savedInstanceState == null) pedirPermissaoDoIcone()
-    }
-
+/**
+ * O que não é gasto: leitura ligada ou não, proteção contra o desligamento, envio e avisos lidos. Era a tela principal até a 0.11.0; desde
+ * a 0.12.0 o app abre em Gastos e chega aqui pelo botão do topo, pelo alerta ou por "Mais" (pedido do Isaac, 23/12/2026).
+ */
+class TelaVerificacoes : TelaDeTextos() {
     override fun onResume() {
         super.onResume()
-        Envio.garantirSinalDeVida(this)
-        VigiaLeitura.agendar(this)
-        // Com a tela aberta o Android sempre deixa ligar o ícone fixo.
-        IconeFixo.garantir(this)
-        Livro.acompanharNaTela(this)
+        Partida.aoMostrar(this)
         desenhar()
-        WidgetTela.atualizar(this)
     }
 
     private fun desenhar() {
         conteudo.removeAllViews()
         val ligado = leituraLigada()
         val registro = Caderno.ler(this)
+        val podeNotificar = ColetaDiagnostico.podeNotificar(this)
 
-        texto(getString(R.string.nome_app) + " · versão " + Envio.versaoApp(this), tamanho = 20f, negrito = true)
+        AlertaGastos.montar(registro, ligado, Configuracao.configurado(this), podeNotificar, System.currentTimeMillis())
+            ?.let { por(if (it.nivel == PainelWidget.Nivel.PARADO) p.parada(it.texto) else p.recado(it.texto), 8) }
         texto(
-            if (ligado) "Leitura dos avisos: ligada" else "Leitura dos avisos: desligada. Toque no botão abaixo e ligue \"Avisos Itaú\".",
-            negrito = true,
+            if (ligado) "Leitura dos avisos: ligada" else "Leitura dos avisos: desligada. Toque no botão abaixo e ligue \"${getString(R.string.nome_app)}\".",
+            negrito = true, topo = 8,
         )
-        botao("Abrir acesso às notificações") {
+        botao("Abrir acesso às notificações", principal = !ligado) {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
-        val esperam = Livro.quantosEsperam(this)
-        botao(if (esperam > 0) "Gastos ($esperam para organizar)" else "Gastos") { startActivity(Intent(this, TelaGastos::class.java)) }
-        botao("Lista de gastos") { startActivity(Intent(this, TelaLista::class.java)) }
+        if (!podeNotificar) {
+            texto("Sem a permissão de notificações, o ícone fixo e o teste da leitura não funcionam.")
+            botao("Abrir a permissão de notificações", principal = ligado) {
+                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            }
+        }
+        if (registro.ultimaConexaoMs > 0) texto("Última ligação da leitura: " + Horas.curtaBrasil(registro.ultimaConexaoMs))
+        if (registro.pacotesParecidos.isNotEmpty()) {
+            texto("Outros apps com \"itau\" no nome vistos: " + registro.pacotesParecidos.joinToString(", "))
+        }
         botao("Atualizar") { desenhar() }
         botao("Ver o diagnóstico") { startActivity(Intent(this, TelaDiagnostico::class.java)) }
 
         desenharProtecao(registro)
         desenharEnvio(registro)
 
-        if (registro.ultimaConexaoMs > 0) texto("Última ligação da leitura: " + Horas.curtaBrasil(registro.ultimaConexaoMs))
-        if (registro.pacotesParecidos.isNotEmpty()) {
-            texto("Outros apps com \"itau\" no nome vistos: " + registro.pacotesParecidos.joinToString(", "))
-        }
-
+        secao("Avisos lidos")
         val itens = registro.itensFila.sortedByDescending { it.aviso.horaItauMs }
-        texto("Avisos lidos: ${itens.size}", negrito = true, topo = dp(16))
-        if (itens.isEmpty()) texto("Nenhum aviso do Itaú ainda.")
+        texto(if (itens.isEmpty()) "Nenhum aviso do Itaú ainda." else "${itens.size} no celular.", cor = Cores.TINTA_CLARA)
         for (item in itens) {
             val a = item.aviso
             val marca = if (item.gmailId != null) "entregue" else "na fila"
-            texto("#${item.sequencia} · " + Horas.curtaBrasil(a.horaItauMs) + " · " + a.titulo + " · " + marca, negrito = true, topo = dp(12))
-            texto(a.texto)
+            texto("#${item.sequencia} · " + Horas.curtaBrasil(a.horaItauMs) + " · " + a.titulo + " · " + marca, negrito = true, topo = 12)
+            texto(a.texto, topo = 2)
         }
+        texto(getString(R.string.nome_app) + " · versão " + Envio.versaoApp(this), tamanho = 13f, topo = 24, cor = Cores.TINTA_CLARA)
     }
 
     private fun desenharProtecao(r: RegistroAvisos) {
-        texto("Proteção contra o desligamento", tamanho = 18f, negrito = true, topo = dp(16))
+        secao("Proteção contra o desligamento")
         val icone = IconeFixo.ligado(this)
         texto("Ícone fixo na barra: " + if (icone) "ligado" else "desligado")
         botao(if (icone) "Desligar o ícone fixo" else "Ligar o ícone fixo") {
             IconeFixo.definir(this, !icone)
-            pedirPermissaoDoIcone()
+            Partida.pedirPermissaoDoIcone(this)
             desenhar()
         }
         texto(
@@ -146,17 +123,8 @@ class TelaAvisos : Activity() {
         Autoteste.Resultado.SEM_PERMISSAO -> "o app está sem permissão de mostrar notificações"
     }
 
-    /** No Android 13 em diante, o ícone só aparece na barra com a permissão de notificações. */
-    private fun pedirPermissaoDoIcone() {
-        if (Build.VERSION.SDK_INT >= 33 && IconeFixo.ligado(this) &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-        }
-    }
-
     private fun desenharEnvio(r: RegistroAvisos) {
-        texto("Envio para o seu Gmail", tamanho = 18f, negrito = true, topo = dp(16))
+        secao("Envio para o seu Gmail")
         val configurado = Configuracao.configurado(this)
         if (!configurado) {
             texto("Ainda não configurado. Cole o endereço do script e a chave que ele mostrou, e toque em Salvar.")
@@ -218,32 +186,17 @@ class TelaAvisos : Activity() {
 
     private fun aviso(t: String) = Toast.makeText(this, t, Toast.LENGTH_LONG).show()
 
-    private fun texto(t: String, tamanho: Float = 15f, negrito: Boolean = false, topo: Int = dp(6)) {
-        conteudo.addView(TextView(this).apply {
-            text = t
-            textSize = tamanho
-            setTextIsSelectable(true)
-            if (negrito) setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, topo, 0, 0)
-        })
-    }
-
     private fun campo(dica: String, valor: String, tipo: Int): EditText = EditText(this).apply {
         hint = dica
         setText(valor)
+        textSize = 16f
         inputType = tipo
+        // O campo de senha troca a letra por uma de máquina.
+        typeface = Pecas.letra(context)
         isSingleLine = true
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-    }.also { conteudo.addView(it) }
+    }.also { por(it, 6) }
 
-    private fun botao(t: String, acao: (View) -> Unit) {
-        conteudo.addView(Button(this).apply {
-            text = t
-            setOnClickListener(acao)
-        })
-    }
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 }
 
 /** Texto para o Isaac de cada código de erro do envio. */

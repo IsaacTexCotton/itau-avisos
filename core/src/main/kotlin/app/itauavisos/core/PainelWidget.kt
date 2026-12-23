@@ -50,9 +50,12 @@ data class PainelWidget(
             )
         }
 
-        /** Do mais grave ao mais leve. A hora do último aviso não entra: um dia sem gasto não é leitura parada. */
-        private fun estado(r: RegistroAvisos, acesso: Boolean, agoraMs: Long): Pair<Nivel, String> {
-            fun passou(ms: Long, horas: Long) = agoraMs - ms > horas * HORA_MS
+        /**
+         * Do mais grave ao mais leve. A hora do último aviso não entra: um dia sem gasto não é leitura parada.
+         * [contarQuemNaoRodou]: o vigia e o autoteste que nunca rodaram (app recém-instalado) contam como atrasados?
+         */
+        internal fun estado(r: RegistroAvisos, acesso: Boolean, agoraMs: Long, contarQuemNaoRodou: Boolean = true): Pair<Nivel, String> {
+            fun atrasou(ms: Long, horas: Long) = if (ms == 0L) contarQuemNaoRodou else agoraMs - ms > horas * HORA_MS
             val v = r.vigia
             val t = r.autoteste
             return when {
@@ -60,9 +63,9 @@ data class PainelWidget(
                 v.faltasSeguidas >= 2 -> Nivel.PARADO to "Leitura parada: desconectada"
                 t.ultimoResultado == Autoteste.Resultado.FALHOU && t.falhasSeguidas > 0 -> Nivel.PARADO to "Leitura parada: o autoteste falhou"
                 v.faltasSeguidas == 1 -> Nivel.ATENCAO to "Atenção: leitura desconectada na última conferência"
-                v.ultimaMs == 0L || passou(v.ultimaMs, Diagnostico.HORAS_SEM_VIGIA) ->
+                atrasou(v.ultimaMs, Diagnostico.HORAS_SEM_VIGIA) ->
                     Nivel.ATENCAO to "Atenção: o vigia não confere há mais de ${Diagnostico.HORAS_SEM_VIGIA} horas"
-                t.ultimoResultadoMs == 0L || passou(t.ultimoResultadoMs, Diagnostico.HORAS_SEM_AUTOTESTE) ->
+                atrasou(t.ultimoResultadoMs, Diagnostico.HORAS_SEM_AUTOTESTE) ->
                     Nivel.ATENCAO to "Atenção: autoteste atrasado"
                 t.ultimoResultado == Autoteste.Resultado.SEM_PERMISSAO -> Nivel.ATENCAO to "Atenção: autoteste sem permissão de notificação"
                 r.parado.isNotEmpty() -> Nivel.ATENCAO to "Atenção: envio ao Gmail parado"

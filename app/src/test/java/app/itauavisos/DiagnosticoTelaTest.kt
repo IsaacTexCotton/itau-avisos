@@ -56,8 +56,8 @@ class DiagnosticoTelaTest {
         return Robolectric.buildActivity(TelaDiagnostico::class.java).setup().get()
     }
 
-    @Test fun `a tela principal leva ao diagnostico`() {
-        val tela = Robolectric.buildActivity(TelaAvisos::class.java).setup().get()
+    @Test fun `a tela Verificacoes leva ao diagnostico`() {
+        val tela = Robolectric.buildActivity(TelaVerificacoes::class.java).setup().get()
         botao(tela, "Ver o diagnóstico").performClick()
         assertEquals(TelaDiagnostico::class.java.name, shadowOf(tela).nextStartedActivity.component?.className)
     }

@@ -54,7 +54,7 @@ object Perguntas {
 
     private fun pergunta(ctx: Context, g: Gasto, palpites: List<String>): Notification {
         val b = Notification.Builder(ctx, CANAL)
-            .setSmallIcon(R.drawable.ic_aviso)
+            .setSmallIcon(R.drawable.ic_canhoto_notificacao)
             .setContentTitle(TextosGastos.reais(g.centavos) + " · " + g.resumo)
             .setContentText(if (g.pedeEntrada) "O que é este dinheiro?" else "Em que categoria entra?")
             .setContentIntent(abrirCards(ctx, g.id))
@@ -76,7 +76,7 @@ object Perguntas {
         perguntasNaBarra(ctx).forEach { gerente(ctx).cancel(it, ID_PERGUNTA) }
         val titulo = if (sobraram == 1) "Falta 1 sem categoria" else "Faltam $sobraram sem categoria"
         gerente(ctx).notify(ID_LEMBRETE, Notification.Builder(ctx, CANAL)
-            .setSmallIcon(R.drawable.ic_aviso)
+            .setSmallIcon(R.drawable.ic_canhoto_notificacao)
             .setContentTitle(titulo)
             .setContentText("Toque para organizar.")
             .setContentIntent(abrirCards(ctx, null))
@@ -108,7 +108,7 @@ object Perguntas {
             ctx, 5, Intent(ctx, TelaLista::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         gerente(ctx).notify(id, ID_PERGUNTA, Notification.Builder(ctx, CANAL)
-            .setSmallIcon(R.drawable.ic_aviso)
+            .setSmallIcon(R.drawable.ic_canhoto_notificacao)
             .setContentTitle(TextosGastos.reais(gasto.centavos) + " · " + gasto.resumo)
             .setContentText(texto)
             .setContentIntent(lista)

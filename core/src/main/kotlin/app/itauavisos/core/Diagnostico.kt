@@ -54,7 +54,7 @@ object Diagnostico {
         if (!a.envioConfigurado) add("O envio para o Gmail não está configurado.")
         else {
             if (r.parado.isNotEmpty()) add("O envio está parado (${r.parado}).")
-            if (r.ultimoContatoMs == 0L) add("O script ainda não respondeu: toque em \"Enviar agora e testar o script\" na tela principal.")
+            if (r.ultimoContatoMs == 0L) add("O script ainda não respondeu: toque em \"Enviar agora e testar o script\" em Verificações.")
             else if (passou(r.ultimoContatoMs, HORAS_SEM_SCRIPT)) add("O script não responde há mais de $HORAS_SEM_SCRIPT horas.")
         }
         if (r.totalRetidos > 0) add("${r.totalRetidos} aviso(s) retido(s) no celular: não puderam sair (motivo no relatório). Nenhum foi apagado.")
@@ -66,7 +66,7 @@ object Diagnostico {
         else if (passou(v.ultimaMs, HORAS_SEM_VIGIA)) add("O vigia não confere a leitura há mais de $HORAS_SEM_VIGIA horas.")
         val t = r.autoteste
         if (t.falhasSeguidas > 0) add("O autoteste falhou ${t.falhasSeguidas} vez(es) seguida(s).")
-        if (t.ultimoResultadoMs == 0L) add("O autoteste ainda não rodou: toque em \"Testar a leitura agora\" na tela principal.")
+        if (t.ultimoResultadoMs == 0L) add("O autoteste ainda não rodou: toque em \"Testar a leitura agora\" em Verificações.")
         else if (passou(t.ultimoResultadoMs, HORAS_SEM_AUTOTESTE)) add("O autoteste não roda há mais de $HORAS_SEM_AUTOTESTE horas.")
         if (r.sistema.precisaConferir) add("O sistema do celular foi atualizado: confira os ajustes.")
     }

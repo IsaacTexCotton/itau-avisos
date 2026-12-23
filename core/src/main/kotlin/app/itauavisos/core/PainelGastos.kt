@@ -98,6 +98,8 @@ data class PainelGastos(
     val gastei: String,
     /** A comparação com o mês passado até o mesmo dia, em palavras, ou por que ela não existe. */
     val frase: String,
+    /** Para o desenho e a cor da frase; null quando está igual ou não há com o que comparar. */
+    val sentido: Sentido?,
     val ritmo: Ritmo?,
     val mesmoPonto: List<BarraMes>,
     /** Null (os dois) quando não há entrada no mês; [semEntrada] diz por quê. */
@@ -109,6 +111,9 @@ data class PainelGastos(
     /** O que já está lançado para depois de hoje neste mês (parcelas); null se nada. */
     val aindaVence: String?,
     val categorias: List<LinhaCategoria>,
+    /** A barra de "Onde foi" é feita de quadradinhos: quanto cada um vale, em centavos, e quantos cabem na maior barra. */
+    val valorDoQuadrado: Long,
+    val quadradosNaMaior: Float,
     val fraseCategorias: String?,
     /** O que o traço das categorias quer dizer; null se nenhuma tem traço. */
     val legendaMarca: String?,
@@ -125,6 +130,9 @@ data class PainelGastos(
     val avisoVelho: String?,
 )
 
+/** Gastei mais ou menos que no mês passado até o mesmo dia. */
+enum class Sentido { A_MAIS, A_MENOS }
+
 /** Em que pé estão as escolhas de categoria que os números do script podem ainda não ter. */
 enum class Escolhas { NENHUMA, A_CAMINHO, PARADAS }
 
@@ -132,6 +140,7 @@ object ConstrutorPainel {
     const val VELHO_APOS_MS = 24L * 60 * 60 * 1000
     const val SEM_CATEGORIA = "Sem categoria"
     private const val BARRAS_DO_MESMO_PONTO = 4
+    private const val QUADRADOS_NO_MAXIMO = 20
 
     /**
      * [esperamNoApp]: quantos movimentos esperam categoria no celular. [escolhas]: se há escolha que as barras ainda não mostram, e se
@@ -157,14 +166,17 @@ object ConstrutorPainel {
         val recebi = atual?.recebi ?: 0L
 
         val ritmo = if (atual == null || anterior == null || !completo || g.diasMesAnterior.isEmpty()) null else ritmo(g, atual, anterior, inteiro)
-        val categorias = categorias(g, pos, atual, if (sabeHoje) ateHoje else null, anterior, inteiro != null)
+        val (categorias, maior) = categorias(g, pos, atual, if (sabeHoje) ateHoje else null, anterior, inteiro != null)
+        val vale = valorDoQuadrado(maior)
+        val (frase, sentido) = frase(g, atual, vizinho, ateHoje, inteiro)
         val temMarca = categorias.any { it.marca != null }
         return PainelGastos(
             cabecalho = if (atual == null) "Sem meses ainda" else TextosGastos.mes(atual.mes) + ", desde " + TextosGastos.diaCurto(atual.inicio),
             atualizadoEm = "Atualizado em " + Horas.curtaBrasil(g.geradoEmMs),
             rotuloGastei = if (sabeHoje) "Gastei até hoje" else "Gastei no mês",
             gastei = TextosGastos.reais(ateHoje),
-            frase = frase(g, atual, vizinho, ateHoje, inteiro),
+            frase = frase,
+            sentido = sentido,
             ritmo = ritmo,
             mesmoPonto = if (ritmo != null || atual == null || anterior == null) emptyList() else mesmoPonto(g, atual, ateHoje),
             recebi = if (recebi > 0) TextosGastos.reais(recebi) else null,
@@ -173,6 +185,8 @@ object ConstrutorPainel {
             semEntrada = if (recebi > 0) null else "Nenhuma entrada registrada neste mês ainda. Por isso não mostro a sobra.",
             aindaVence = (gastei - ateHoje).takeIf { it > 0 }?.let { TextosGastos.reais(it) },
             categorias = categorias,
+            valorDoQuadrado = vale,
+            quadradosNaMaior = maior.toFloat() / vale,
             fraseCategorias = when {
                 !temAteHoje(g) && gastei > ateHoje -> "Inclui o que ainda vence neste mês."
                 anterior == null -> null
@@ -202,21 +216,21 @@ object ConstrutorPainel {
         )
     }
 
-    private fun frase(g: Gastos, atual: MesGasto?, anterior: MesGasto?, ateHoje: Long, inteiro: Int?): String {
+    private fun frase(g: Gastos, atual: MesGasto?, anterior: MesGasto?, ateHoje: Long, inteiro: Int?): Pair<String, Sentido?> {
         val primeiro = g.primeiroGasto
         if (atual == null || g.meses.size < 2) {
-            return if (atual != null && primeiro != null && primeiro < atual.inicio) "Os meses anteriores não couberam no resumo. Por isso não há comparação."
-                else "Este é o primeiro mês. A comparação aparece quando o próximo começar."
+            return (if (atual != null && primeiro != null && primeiro < atual.inicio) "Os meses anteriores não couberam no resumo. Por isso não há comparação."
+                else "Este é o primeiro mês. A comparação aparece quando o próximo começar.") to null
         }
         val antes = anterior?.gasteiAteOMesmoPonto
         val nome = TextosGastos.mes(nomeDoAnterior(g, atual) ?: "").lowercase()
         val quando = nome + ateQuando(inteiro != null) + if (inteiro != null) " ($inteiro dias)" else ""
         return when {
-            antes == null || (primeiro != null && primeiro >= atual.inicio) -> "Não há gastos de $nome para comparar."
+            antes == null || (primeiro != null && primeiro >= atual.inicio) -> "Não há gastos de $nome para comparar." to null
             !registradoInteiro(g, anterior) -> TextosGastos.mes(anterior.mes) + " começou a ser registrado no dia ${TextosGastos.diaDoMes(primeiro ?: "")}. " +
-                "A comparação aparece no próximo mês."
-            antes == ateHoje -> "Igual a $quando."
-            else -> TextosGastos.diferenca(ateHoje, antes) + " que em $quando."
+                "A comparação aparece no próximo mês." to null
+            antes == ateHoje -> "Igual a $quando." to null
+            else -> TextosGastos.diferenca(ateHoje, antes) + " que em $quando." to if (ateHoje > antes) Sentido.A_MAIS else Sentido.A_MENOS
         }
     }
 
@@ -272,7 +286,17 @@ object ConstrutorPainel {
         return valores.map { (nome, v) -> BarraMes(nome, v, proporcao(v, maior)) }
     }
 
-    private fun categorias(g: Gastos, pos: Int, atual: MesGasto?, ateHoje: Long?, anterior: MesGasto?, inteiro: Boolean): List<LinhaCategoria> {
+    /** O menor valor redondo (1, 2 ou 5 vezes R$ 1, 10, 100...) que deixa a maior barra com até 20 quadradinhos. */
+    internal fun valorDoQuadrado(maior: Long): Long {
+        var base = 100L
+        while (true) {
+            for (m in listOf(1L, 2L, 5L)) if (maior <= base * m * QUADRADOS_NO_MAXIMO) return base * m
+            base *= 10
+        }
+    }
+
+    /** As linhas e o valor que enche a barra maior. */
+    private fun categorias(g: Gastos, pos: Int, atual: MesGasto?, ateHoje: Long?, anterior: MesGasto?, inteiro: Boolean): Pair<List<LinhaCategoria>, Long> {
         class Item(val nome: String, val valor: Long, val antes: Long)
         val itens = g.porCategoria.map { c ->
             Item(c.categoria, c.ateHoje.takeIf { ateHoje != null } ?: c.valores.getOrNull(pos) ?: 0L, if (anterior != null) c.ateOMesmoPonto ?: 0L else 0L)
@@ -287,7 +311,7 @@ object ConstrutorPainel {
             LinhaCategoria(it.nome, it.valor, proporcao(it.valor, maior), if (it.antes > 0L) proporcao(it.antes, maior) else null,
                 antes = if (it.antes > 0L) TextosGastos.reais(it.antes) + " em $nomeAntes" + ateQuando(inteiro) else null)
         }
-        return if (sem == 0L) linhas else linhas + LinhaCategoria(SEM_CATEGORIA, sem, proporcao(sem, maior), null, semCategoria = true)
+        return (if (sem == 0L) linhas else linhas + LinhaCategoria(SEM_CATEGORIA, sem, proporcao(sem, maior), null, semCategoria = true)) to maior
     }
 
     /** O script mandou o gasto até hoje de cada categoria (0.9.0 em diante). Sem categorias, não falta nada. */

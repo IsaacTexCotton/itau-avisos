@@ -9,38 +9,84 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** As peças com que a tela Gastos se desenha: texto, botão e moldura, iguais em todos os blocos. */
+/** As peças com que as telas se desenham: texto, botão, recado e moldura, iguais em todas. A letra vem do tema (Figtree). */
 internal class Pecas(private val ctx: Context) {
     fun coluna() = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
     fun linha() = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
 
-    fun rotulo(t: String, tamanho: Float, cor: Int = CoresGastos.TINTA, forte: Boolean = false) = TextView(ctx).apply {
+    fun rotulo(t: String, tamanho: Float, cor: Int = Cores.TINTA, forte: Boolean = false) = TextView(ctx).apply {
         text = t
         textSize = tamanho
         setTextColor(cor)
         if (forte) setTypeface(typeface, Typeface.BOLD)
     }
 
-    fun titulo(t: String, tamanho: Float = 18f) = rotulo(t, tamanho, forte = true).also { if (Build.VERSION.SDK_INT >= 28) it.isAccessibilityHeading = true }
+    fun titulo(t: String, tamanho: Float = 17f) = rotulo(t, tamanho, forte = true).also { if (Build.VERSION.SDK_INT >= 28) it.isAccessibilityHeading = true }
 
-    /** Botão de texto comum, sem maiúsculas, com a altura mínima de toque e o fundo claro das telas. */
-    fun botao(t: String, fundo: Int = CoresGastos.TRILHO, acao: () -> Unit) = Button(ctx).apply {
+    /** Botão de texto, sem maiúsculas, com a altura mínima de toque. Em areia; em tinta, é a ação principal da tela. */
+    fun botao(t: String, fundo: Int = Cores.AREIA, acao: () -> Unit) = Button(ctx).apply {
         text = t
         isAllCaps = false
-        setTextColor(CoresGastos.TINTA)
+        textSize = 15f
+        setTypeface(typeface, Typeface.BOLD)
+        val letra = if (fundo == Cores.TINTA) Color.WHITE else Cores.TINTA
+        // Desligado, a letra fica apagada.
+        setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(letra and 0x80FFFFFF.toInt(), letra)))
         minHeight = dp(TOQUE_DP)
         minimumHeight = dp(TOQUE_DP)
         stateListAnimator = null
         background = tocavel(moldura(fundo, 12))
         setPadding(dp(16), 0, dp(16), 0)
         setOnClickListener { acao() }
+    }
+
+    fun desenho(res: Int, lado: Int) = ImageView(ctx).apply {
+        setImageResource(res)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        layoutParams = LinearLayout.LayoutParams(dp(lado), dp(lado))
+    }
+
+    /** Botão só com desenho, para a faixa do topo. [nome] é o que o leitor de tela diz e o que aparece ao segurar. */
+    fun botaoDeDesenho(res: Int, nome: String, acao: () -> Unit) = ImageButton(ctx).apply {
+        setImageResource(res)
+        contentDescription = nome
+        tooltipText = nome
+        background = RippleDrawable(ColorStateList.valueOf(ONDA), null, null)
+        layoutParams = LinearLayout.LayoutParams(dp(TOQUE_DP), dp(TOQUE_DP))
+        setOnClickListener { acao() }
+    }
+
+    /** Uma frase que o Isaac precisa ver. Com [aoTocar], pede uma ação: borda e texto em vinho, e o toque leva a quem resolve. */
+    fun recado(t: String, aoTocar: (() -> Unit)? = null) = faixa(t, R.drawable.ic_atencao, if (aoTocar == null) Cores.TINTA else Cores.VINHO, aoTocar).apply {
+        background = if (aoTocar == null) moldura(Cores.AREIA, 12) else tocavel(moldura(Color.WHITE, 12, Cores.VINHO, 2))
+    }
+
+    /** A leitura parou: o recado mais forte, todo em vinho. */
+    fun parada(t: String, aoTocar: (() -> Unit)? = null) = faixa(t, R.drawable.ic_parado, Color.WHITE, aoTocar).apply {
+        background = moldura(Cores.VINHO, 12).let { if (aoTocar == null) it else tocavel(it) }
+    }
+
+    private fun faixa(t: String, desenho: Int, cor: Int, aoTocar: (() -> Unit)?) = rotulo(t, 15f, cor, forte = true).apply {
+        minHeight = dp(TOQUE_DP)
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        compoundDrawablePadding = dp(10)
+        setCompoundDrawablesRelative(ctx.getDrawable(desenho)?.apply { setBounds(0, 0, dp(22), dp(22)) }, null, null, null)
+        if (aoTocar != null) {
+            isFocusable = true
+            accessibilityDelegate = comoBotao("abrir as Verificações")
+            setOnClickListener { aoTocar() }
+        }
     }
 
     fun moldura(cor: Int, raio: Int, borda: Int? = null, largura: Int = 1) = GradientDrawable().apply {
@@ -51,7 +97,7 @@ internal class Pecas(private val ctx: Context) {
 
     /** A onda que o Android mostra debaixo do dedo, por cima de [fundo]. Sem fundo, ela fica no retângulo da vista. */
     fun tocavel(fundo: Drawable?): Drawable =
-        RippleDrawable(ColorStateList.valueOf(Color.parseColor("#22000000")), fundo, if (fundo == null) moldura(Color.WHITE, 0) else null)
+        RippleDrawable(ColorStateList.valueOf(ONDA), fundo, if (fundo == null) moldura(Color.WHITE, 0) else null)
 
     /** O texto encolhe até caber na largura, em vez de sair cortado. */
     fun encolher(v: TextView, menor: Int, maior: Int) = v.setAutoSizeTextTypeUniformWithConfiguration(menor, maior, 1, TypedValue.COMPLEX_UNIT_SP)
@@ -64,6 +110,10 @@ internal class Pecas(private val ctx: Context) {
         const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
         /** A menor altura que se toca bem com o polegar (recomendação do Android). */
         const val TOQUE_DP = 48
+        private const val ONDA = 0x22000000
+
+        /** A letra do Canhoto para quem desenha direto na tela (os gráficos). */
+        fun letra(ctx: Context): Typeface = ctx.resources.getFont(R.font.figtree)
 
         /** O leitor de tela diz "botão" (e "selecionado") nas caixas e linhas que se tocam. [acao]: o que o toque faz, em palavras. */
         fun comoBotao(acao: String? = null) = object : View.AccessibilityDelegate() {

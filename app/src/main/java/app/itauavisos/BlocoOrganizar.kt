@@ -44,10 +44,10 @@ internal class BlocoOrganizar(
 
     private val p = Pecas(tela)
     val vista: LinearLayout = p.coluna()
-    private val titulo = p.titulo("", 18f)
+    private val titulo = p.titulo("")
     private val desfazer = p.botao("Desfazer", Color.WHITE) { voltarAtras() }
     private val cards = p.coluna()
-    private val dica = p.rotulo("", 14f, CoresGastos.CINZA_TEXTO)
+    private val dica = p.rotulo("", 13f, Cores.TINTA_CLARA)
     private val baixo = p.coluna()
 
     private var livro = LivroCategorias()
@@ -117,7 +117,7 @@ internal class BlocoOrganizar(
     // ---------- desenho ----------
 
     private fun montar() {
-        desfazer.background = p.tocavel(p.moldura(Color.WHITE, 12, CoresGastos.EIXO))
+        desfazer.background = p.tocavel(p.moldura(Color.WHITE, 12, Cores.EIXO))
         val topo = p.linha().apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(titulo, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = p.dp(8) })
@@ -130,12 +130,10 @@ internal class BlocoOrganizar(
             gravity = Gravity.BOTTOM
         }
         vista.apply {
-            background = p.moldura(CoresGastos.PAINEL, 16)
             // Sem sombra: o bloco sobe por cima dos gráficos só enquanto um card está no ar.
             outlineProvider = null
             clipChildren = false
             clipToPadding = false
-            setPadding(p.dp(12), p.dp(8), p.dp(12), p.dp(6))
             addView(topo, LinearLayout.LayoutParams(MATCH, WRAP))
             addView(cards, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = p.dp(8) })
             addView(dica, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = p.dp(2); bottomMargin = p.dp(8) })
@@ -178,7 +176,7 @@ internal class BlocoOrganizar(
             if (par.size == 1) l.addView(View(tela), LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginStart = p.dp(8) })
             cards.addView(l, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = p.dp(8) })
         }
-        if (esperam.size > naTela.size) cards.addView(p.rotulo("E mais ${esperam.size - naTela.size} depois destes.", 13f, CoresGastos.CINZA_TEXTO))
+        if (esperam.size > naTela.size) cards.addView(p.rotulo("E mais ${esperam.size - naTela.size} depois destes.", 13f, Cores.TINTA_CLARA))
         if (temCards) desenharBaixo(gradePara(focado() ?: naTela.first().takeIf { naTela.all { g -> g.pedeEntrada } })) else alturaDasOpcoes = 0
         dizer(mensagem ?: dicaPadrao())
         visitaNova = false
@@ -195,7 +193,7 @@ internal class BlocoOrganizar(
             addView(p.rotulo((if (g.pedeEntrada) "+ " else "") + TextosGastos.reais(g.centavos), 20f, forte = true).apply { maxLines = 1; p.encolher(this, 8, 20) },
                 LinearLayout.LayoutParams(MATCH, p.sp(28f)))
             addView(p.rotulo(g.resumo, 15f).apply { maxLines = if (resources.configuration.fontScale > 1.2f) 3 else 2; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(MATCH, WRAP, 1f))
-            addView(p.rotulo(quando, 13f, CoresGastos.CINZA_TEXTO))
+            addView(p.rotulo(quando, 13f, Cores.TINTA_CLARA))
             for (i in 0 until childCount) getChildAt(i).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             contentDescription = (if (g.pedeEntrada) "Entrou " else "") + TextosGastos.reais(g.centavos) + ", " + g.resumo + ", " + quando
             accessibilityDelegate = comoBotao
@@ -209,7 +207,7 @@ internal class BlocoOrganizar(
 
     private fun pintarCard(v: View, marcado: Boolean) {
         v.isSelected = marcado
-        v.background = p.tocavel(p.moldura(Color.WHITE, 14, if (marcado) CoresGastos.AZUL else CoresGastos.GRADE, if (marcado) 3 else 1))
+        v.background = p.tocavel(p.moldura(if (marcado) Cores.PESSEGO else Color.WHITE, 12, if (marcado) Cores.TINTA else Cores.LINHA, if (marcado) 2 else 1))
     }
 
     private fun desenharBaixo(nova: Grade) {
@@ -255,8 +253,9 @@ internal class BlocoOrganizar(
         minimumHeight = p.dp(Pecas.TOQUE_DP)
         setPadding(p.dp(4), p.dp(4), p.dp(4), p.dp(4))
         isFocusable = true
+        VisualDaCategoria.de(nome)?.let { addView(p.desenho(it.desenho, 20)) }
         addView(p.rotulo(Categorias.rotulo(nome), 14f, forte = true).apply { gravity = Gravity.CENTER; maxLines = 1; p.encolher(this, 9, 14) }, LinearLayout.LayoutParams(MATCH, p.sp(20f)))
-        if (legenda.isNotEmpty()) addView(p.rotulo(legenda, 12f, CoresGastos.CINZA_TEXTO).apply { gravity = Gravity.CENTER; maxLines = 2 })
+        if (legenda.isNotEmpty()) addView(p.rotulo(legenda, 13f, Cores.TINTA_CLARA).apply { gravity = Gravity.CENTER; maxLines = 2 })
         for (i in 0 until childCount) getChildAt(i).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         contentDescription = Categorias.rotulo(nome) + (if (legenda.isEmpty()) "" else ", $legenda")
         accessibilityDelegate = comoBotao
@@ -266,11 +265,11 @@ internal class BlocoOrganizar(
     }
 
     private fun pintarAlvo(v: View, nome: String, sobre: Boolean) {
-        val cor = CORES[nome]
+        val fundo = VisualDaCategoria.de(nome)?.fundo
         v.background = p.tocavel(when {
-            sobre -> p.moldura(AMARELO_FORTE, 12, CoresGastos.TINTA, 2)
-            cor != null -> p.moldura(cor, 12)
-            else -> p.moldura(Color.WHITE, 12, CoresGastos.EIXO)
+            sobre -> p.moldura(Cores.TANGERINA, 12, Cores.TINTA, 2)
+            fundo != null -> p.moldura(fundo, 12)
+            else -> p.moldura(Color.WHITE, 12, Cores.EIXO)
         })
         v.scaleX = if (sobre) 1.06f else 1f
         v.scaleY = v.scaleX
@@ -577,13 +576,6 @@ internal class BlocoOrganizar(
         const val ENTROU = "Entrou dinheiro"
         const val FOI_GASTO = "Foi gasto"
         const val CANCELAR = "Cancelar"
-        private val AMARELO_FORTE = Color.parseColor("#FFB300")
         private val comoBotao = Pecas.comoBotao()
-
-        /** Fundo claro de cada categoria, com o texto sempre escuro. A cor só ajuda a achar: o nome está sempre escrito. */
-        private val CORES = mapOf(
-            "Mercado" to "#DDF7D4", "Restaurante" to "#F9E0D2", "Transporte" to "#D2E9F9", "Casa" to "#E4D2F9", "Saúde" to "#F9D2DC",
-            "Lazer" to "#F9D2F9", "Assinaturas" to "#D2D5F9", "Compras" to "#F9ECD2", "Outros" to "#D2E4F9",
-        ).mapValues { Color.parseColor(it.value) }
     }
 }

@@ -230,7 +230,7 @@ class CategoriasNoAppTest {
             val tela = cards()
             assertTrue(textos(tela).any { it.startsWith("Sem internet agora") })
             TelaGastos.executar = { }
-            botao(tela, "Atualizar").performClick()
+            vista(tela, "Atualizar").performClick()
             assertTrue(textos(tela).any { it.startsWith("Sem internet agora") } && "Atualizando..." in textos(tela))
         } finally { desconfigurar() }
     }
@@ -357,7 +357,7 @@ class CategoriasNoAppTest {
             TelaGastos.guarda(app).gravar(resumo())
             TelaGastos.buscador = { BuscaGastos.Resultado.Novo(resumo()) }
             val tela = cards()
-            fun barra() = vistas(tela).filterIsInstance<BarraComMarca>().first()
+            fun barra() = vistas(tela).filterIsInstance<BarraDeQuadrados>().first()
             val antes = barra()
             WorkManagerTestInitHelper.initializeTestWorkManager(app)
             tocar(tela, "R$ 32,50"); tocar(tela, "Mercado")
@@ -449,8 +449,8 @@ class CategoriasNoAppTest {
             TelaGastos.guarda(app).gravar(resumo())
             val tela = cards()
             val t = textos(tela)
-            assertTrue(t.toString(), listOf("Gastei até hoje", "R$ 90,00", "1 para organizar", "Onde foi").all { it in t })
-            assertTrue("1 espera categoria, no começo desta tela." in t)
+            assertTrue(t.toString(), listOf("R$ 90,00", "1 para organizar", "Onde foi").all { it in t })
+            assertTrue(t.toString(), t.any { it.endsWith("Gastei até hoje:") } && "1 espera categoria, no começo desta tela." in t)
             tocar(tela, "R$ 32,50"); tocar(tela, "Mercado")
             assertTrue(textos(tela).any { it == "As categorias que você escolheu estão guardadas e entram nestes números quando o envio voltar." })
             assertEquals(1, androidx.work.WorkManager.getInstance(app).getWorkInfosForUniqueWork("envio").get().size)
@@ -468,7 +468,7 @@ class CategoriasNoAppTest {
             val tela = cards(); medir(tela)
             val card = vista(tela, "R$ 32,50"); val (x, y) = centro(card)
             evento(card, MotionEvent.ACTION_DOWN, x, y); segurar(); evento(card, MotionEvent.ACTION_MOVE, x + 60, y + 60)
-            botao(tela, "Atualizar").performClick()
+            vista(tela, "Atualizar").performClick()
             fila.removeFirst().run()
             tela.onWindowFocusChanged(true)
             assertTrue("nada foi redesenhado", "R$ 90,00" in textos(tela) && vista(tela, "R$ 32,50") === card)
@@ -538,7 +538,7 @@ class CategoriasNoAppTest {
             assertTrue(textos(tela).toString(), Livro.SEM_GRAVAR in textos(tela))
             Perguntas.responderFora(app, a.id, "Casa", null); Perguntas.esperarFila()
             Caderno.guardar(app, Aviso("d".repeat(64), "com.itau", agora, agora, "Feito. Pix enviado", "Você enviou R$ 1,00 para Fulano."))
-            Robolectric.buildActivity(TelaAvisos::class.java).setup()
+            Robolectric.buildActivity(TelaVerificacoes::class.java).setup()
         } finally { trava.delete() }
         assertEquals("", a.agora().categoria)
     }
@@ -693,6 +693,20 @@ class CategoriasNoAppTest {
         assertTrue(vista(cards(i.getStringExtra(Perguntas.ID_GASTO)), "R$ 32,50, " + velho.resumo).isSelected)
     }
 
+    @Test fun `outra pergunta tocada com a tela aberta troca o card marcado`() {
+        val um = compra("LOJA A", "10,00")
+        val dois = compra("LOJA B", "20,00")
+        val i = { id: String -> Intent(app, TelaGastos::class.java).putExtra(Perguntas.ID_GASTO, id) }
+        val c = Robolectric.buildActivity(TelaGastos::class.java, i(um.id)).setup()
+        ShadowLooper.idleMainLooper()
+        assertTrue(vista(c.get(), "R$ 10,00").isSelected)
+        // O Android sempre pausa a tela antes de entregar o novo pedido e depois a retoma.
+        c.pause().newIntent(i(dois.id)).resume()
+        ShadowLooper.idleMainLooper()
+        assertFalse(vista(c.get(), "R$ 10,00").isSelected)
+        assertTrue(vista(c.get(), "R$ 20,00").isSelected)
+    }
+
     @Test fun `um lembrete por noite junta as perguntas e nao mostra valor`() {
         compra("LOJA A"); compra("LOJA B")
         assertTrue(Perguntas.lembrarSeForHora(app, agora))
@@ -717,13 +731,9 @@ class CategoriasNoAppTest {
         assertEquals(1, Livro.quantosEsperam(app))
     }
 
-    @Test fun `a tela principal diz quantos faltam e tem um caminho so para os gastos`() {
+    @Test fun `sem nada para organizar o bloco some, e a Lista continua a um toque`() {
         compra("LOJA A")
-        val principal = Robolectric.buildActivity(TelaAvisos::class.java).setup().get()
-        botao(principal, "Gastos (1 para organizar)").performClick()
-        assertEquals(TelaGastos::class.java.name, shadowOf(principal).nextStartedActivity.component?.className)
         Livro.guarda(app).mudar { x -> x.pendentes.forEach { x.escolher(it.id, "Casa") } }
-        assertNotNull(botao(Robolectric.buildActivity(TelaAvisos::class.java).setup().get(), "Gastos"))
         val depois = cards()
         assertTrue("sem nada para organizar, o bloco não aparece", vistas(depois).none { it.isShown && it.contentDescription?.startsWith("Mercado") == true })
         assertFalse("Tudo organizado" in textos(depois))

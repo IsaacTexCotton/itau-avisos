@@ -9,31 +9,14 @@ import android.graphics.Typeface
 import android.view.View
 import app.itauavisos.core.Ritmo
 import app.itauavisos.core.TextosGastos
-
-/** As cores da tela Gastos (o app só tem tema claro). O sentido nunca depende só da cor: sempre há texto junto. */
-internal object CoresGastos {
-    val AZUL = Color.parseColor("#1565C0")
-    val CINZA_TEXTO = Color.parseColor("#5F5F5F")
-    val CINZA_BARRA = Color.parseColor("#8B8B8B")
-    val TRILHO = Color.parseColor("#EEF1F4")
-    val GRADE = Color.parseColor("#E7E7E7")
-    val EIXO = Color.parseColor("#C2C2C2")
-    val PAINEL = Color.parseColor("#F3F6FA")
-    val TINTA = Color.parseColor("#191919")
-    val VERMELHO = Color.parseColor("#B71C1C")
-    val AMARELO = Color.parseColor("#FFE082")
-
-    /** Fundo e texto de cada tom do calendário, do dia sem gasto ao gasto maior. */
-    val TONS = listOf("#F1F3F5" to "#5F5F5F", "#D6E7FA" to "#191919", "#A9CDF5" to "#191919", "#4A8FDC" to "#0B0B0B", "#0F4A96" to "#FFFFFF")
-        .map { (fundo, texto) -> Color.parseColor(fundo) to Color.parseColor(texto) }
-}
+import kotlin.math.floor
 
 /** Barra horizontal de 0 a 1 com um traço opcional em [marca] (o mês passado, ou o que recebi). Sem biblioteca de gráfico. */
 internal class BarraComMarca(ctx: Context, private val fracao: Float, private val marca: Float?, cor: Int) : View(ctx) {
     private val d = resources.displayMetrics.density
-    private val trilho = Paint().apply { color = CoresGastos.TRILHO }
+    private val trilho = Paint().apply { color = Cores.AREIA }
     private val cheio = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = cor }
-    private val tinta = Paint().apply { color = CoresGastos.TINTA }
+    private val tinta = Paint().apply { color = Cores.TINTA }
     private val folga = Paint().apply { color = Color.WHITE }
 
     override fun onMeasure(larguraSpec: Int, alturaSpec: Int) =
@@ -60,20 +43,67 @@ internal class BarraComMarca(ctx: Context, private val fracao: Float, private va
     private companion object { const val ALTURA_DP = 20 }
 }
 
-/** O gasto somado dia a dia: este mês em azul até hoje, o mês passado inteiro em cinza. Os números estão também em texto na tela. */
+/**
+ * A barra de "Onde foi", em quadradinhos do mesmo valor, com um traço no mês passado. [noMaior] é quantos quadradinhos tem a barra maior
+ * da tela (até 20); o último aparece só em parte. Sem trilho: contar os quadradinhos já diz o tamanho.
+ */
+internal class BarraDeQuadrados(ctx: Context, private val fracao: Float, private val marca: Float?, private val noMaior: Float, cor: Int) : View(ctx) {
+    private val d = resources.displayMetrics.density
+    private val cheio = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = cor }
+    private val tinta = Paint().apply { color = Cores.TINTA }
+    private val folga = Paint().apply { color = Color.WHITE }
+
+    override fun onMeasure(larguraSpec: Int, alturaSpec: Int) =
+        setMeasuredDimension(MeasureSpec.getSize(larguraSpec), (ALTURA_DP * d).toInt())
+
+    override fun onDraw(canvas: Canvas) {
+        val passo = minOf(width / CABEM, (ALTURA_DP - 4 + FOLGA_DP) * d)
+        val lado = passo - FOLGA_DP * d
+        val topo = (height - lado) / 2
+        /** Um valor cheio cai no meio da folga entre dois quadradinhos. */
+        fun x(quadrados: Float): Float = floor(quadrados).let { inteiros ->
+            val parte = quadrados - inteiros
+            inteiros * passo + if (parte < 0.001f) -FOLGA_DP * d / 2 else parte * lado
+        }
+        val tem = fracao.coerceIn(0f, 1f) * noMaior
+        var i = 0
+        while (i < tem - 0.001f) {
+            val parte = minOf(1f, tem - i)
+            val comeco = i * passo
+            // Um gasto pequeno ainda aparece.
+            val fim = comeco + maxOf(lado * parte, 2 * d)
+            val raio = minOf(2 * d, (fim - comeco) / 2)
+            canvas.drawRoundRect(comeco, topo, fim, topo + lado, raio, raio, cheio)
+            i++
+        }
+        val m = marca ?: return
+        val meio = x(m.coerceIn(0f, 1f) * noMaior).coerceIn(2 * d, width - 2 * d)
+        canvas.drawRect(meio - 2.5f * d, 0f, meio + 2.5f * d, height.toFloat(), folga)
+        canvas.drawRect(meio - 1.5f * d, 0f, meio + 1.5f * d, height.toFloat(), tinta)
+    }
+
+    private companion object {
+        const val ALTURA_DP = 18
+        const val FOLGA_DP = 3
+        const val CABEM = 20f
+    }
+}
+
+/** O gasto somado dia a dia: este mês em tangerina escura até hoje, o mês passado inteiro em cinza. Os números estão também em texto na tela. */
 internal class GraficoRitmo(ctx: Context, private val r: Ritmo) : View(ctx) {
     private val d = resources.displayMetrics.density
     private val letra = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = CoresGastos.CINZA_TEXTO
+        color = Cores.TINTA_CLARA
+        typeface = Pecas.letra(ctx)
         // sp: acompanha o tamanho de letra que o Isaac escolheu no celular.
-        textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics)
+        textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 13f, resources.displayMetrics)
     }
-    private val letraHoje = Paint(letra).apply { color = CoresGastos.TINTA; typeface = Typeface.DEFAULT_BOLD }
-    private val grade = Paint().apply { color = CoresGastos.GRADE; strokeWidth = d }
-    private val eixo = Paint().apply { color = CoresGastos.EIXO; strokeWidth = d }
-    private val azul = traco(CoresGastos.AZUL, 3f)
-    private val cinza = traco(CoresGastos.CINZA_BARRA, 2f)
-    private val ponto = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CoresGastos.AZUL }
+    private val letraHoje = Paint(letra).apply { color = Cores.TINTA; typeface = Typeface.create(Pecas.letra(ctx), Typeface.BOLD) }
+    private val grade = Paint().apply { color = Cores.LINHA; strokeWidth = d }
+    private val eixo = Paint().apply { color = Cores.EIXO; strokeWidth = d }
+    private val deste = traco(Cores.TANGERINA_ESCURA, 3f)
+    private val doPassado = traco(Cores.CINZA, 2f)
+    private val ponto = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Cores.TANGERINA_ESCURA }
     private val anel = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
     init { contentDescription = r.descricao }
@@ -109,8 +139,8 @@ internal class GraficoRitmo(ctx: Context, private val r: Ritmo) : View(ctx) {
             moveTo(x(0), y(0))
             valores.forEachIndexed { i, v -> lineTo(x(i + 1), y(v)) }
         }
-        canvas.drawPath(caminho(r.anterior), cinza)
-        canvas.drawPath(caminho(r.atual), azul)
+        canvas.drawPath(caminho(r.anterior), doPassado)
+        canvas.drawPath(caminho(r.atual), deste)
 
         val px = x(r.atual.size)
         val py = y(r.atual.last())

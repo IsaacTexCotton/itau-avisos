@@ -69,12 +69,12 @@ object IconeFixo {
     fun notificacao(ctx: Context): Notification {
         criarCanal(ctx)
         val abrir = PendingIntent.getActivity(
-            ctx, 0, Intent(ctx, TelaAvisos::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ctx, 0, TelaGastos.comoOIcone(ctx), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return Notification.Builder(ctx, CANAL)
-            .setSmallIcon(R.drawable.ic_aviso)
+            .setSmallIcon(R.drawable.ic_canhoto_notificacao)
             .setContentTitle("Lendo os avisos do Itaú")
-            .setContentText("Toque para ver a fila e o envio.")
+            .setContentText("Toque para abrir os gastos.")
             .setContentIntent(abrir)
             .setOngoing(true)
             .setShowWhen(false)

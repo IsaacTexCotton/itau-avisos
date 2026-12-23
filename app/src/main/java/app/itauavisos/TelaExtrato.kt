@@ -2,7 +2,6 @@ package app.itauavisos
 
 import android.app.Activity
 import android.content.Intent
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -34,12 +33,14 @@ import kotlin.math.abs
  * (docs/superpowers/specs/2026-12-22-extrato-pdf-design.md). O arquivo não é copiado nem enviado, e nada dele vai para o log.
  */
 class TelaExtrato : Activity() {
+    private lateinit var p: Pecas
     private var plano: PlanoExtrato? = null
     private val marcados = LinkedHashSet<String>()
     private lateinit var guardar: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        p = Pecas(this)
         mostrarInicio()
     }
 
@@ -53,8 +54,8 @@ class TelaExtrato : Activity() {
     private fun mostrarInicio(problema: String? = null) = pagina {
         if (problema != null) addView(destaque(problema))
         addView(texto("Escolha o PDF do extrato da conta. O app lê aqui no celular, mostra o que achou e só guarda o que você confirmar.", 16f))
-        addView(texto("O arquivo não sai do celular. Compras no crédito não vêm no extrato da conta: elas entram pelos avisos.", 15f, CoresGastos.CINZA_TEXTO))
-        addView(botao("Escolher o PDF") { pedirArquivo() })
+        addView(texto("O arquivo não sai do celular. Compras no crédito não vêm no extrato da conta: elas entram pelos avisos.", 15f, Cores.TINTA_CLARA))
+        addView(botao("Escolher o PDF", principal = true) { pedirArquivo() })
     }
 
     private fun pedirArquivo() {
@@ -78,7 +79,7 @@ class TelaExtrato : Activity() {
         }
     }
 
-    /** Fora da tela principal. O erro já vem com a frase para o Isaac, e nunca com nada do arquivo. */
+    /** Fora da linha principal do Android. O erro já vem com a frase para o Isaac, e nunca com nada do arquivo. */
     private fun ler(uri: Uri): Result<PlanoExtrato> {
         fun erro(frase: String) = Result.failure<PlanoExtrato>(Exception(frase))
         return try {
@@ -118,16 +119,15 @@ class TelaExtrato : Activity() {
             addHeaderView(cabecalho(p, this), null, false)
             adapter = Linhas(p.itens.filter { it.situacao != SituacaoItem.JA_ENTROU }, p.conferido)
         }
-        guardar = botao("") { guardarMarcados() }
+        guardar = botao("", principal = true) { guardarMarcados() }
         val barra = LinearLayout(this).apply {
             setPadding(dp(16), dp(8), dp(16), dp(8))
             addView(guardar, LinearLayout.LayoutParams(MATCH, WRAP))
         }
-        setContentView(LinearLayout(this).apply {
+        porPagina(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            fitsSystemWindows = true
             addView(lista, LinearLayout.LayoutParams(MATCH, 0, 1f))
-            addView(View(context).apply { setBackgroundColor(CoresGastos.GRADE) }, LinearLayout.LayoutParams(MATCH, dp(1)))
+            addView(View(context).apply { setBackgroundColor(Cores.LINHA) }, LinearLayout.LayoutParams(MATCH, dp(1)))
             addView(barra)
         })
         contarMarcados()
@@ -136,7 +136,7 @@ class TelaExtrato : Activity() {
     private fun cabecalho(p: PlanoExtrato, lista: ListView): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(12), dp(16), dp(4))
-        addView(texto(plural(p.itens.size, "lançamento", "lançamentos") + periodo(p), 20f, forte = true).apply {
+        addView(texto(plural(p.itens.size, "lançamento", "lançamentos") + periodo(p), 17f, forte = true).apply {
             if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
         })
         val abertos = p.conferido.naoFecham
@@ -160,7 +160,7 @@ class TelaExtrato : Activity() {
             quantos(SituacaoItem.JA_ENTROU) to ("já tinha entrado por um extrato" to "já tinham entrado por um extrato"),
             p.futuros to ("lançamento futuro ficou de fora" to "lançamentos futuros ficaram de fora"),
         ).filter { it.first > 0 }.forEach { (n, frases) -> addView(texto("· " + plural(n, frases.first, frases.second), 15f, topo = dp(2))) }
-        addView(texto("Toque numa linha para tirar ou pôr.", 15f, CoresGastos.CINZA_TEXTO))
+        addView(texto("Toque numa linha para tirar ou pôr.", 15f, Cores.TINTA_CLARA))
         val presos = p.itens.filter { it.situacao == SituacaoItem.NOVO && it.fecha == false }
         if (presos.isNotEmpty()) addView(botao("Marcar também os dias que não fecham") {
             presos.forEach { marcados.add(it.gasto.id) }
@@ -216,7 +216,7 @@ class TelaExtrato : Activity() {
     private inner class LinhaDoExtrato : LinearLayout(this) {
         private val caixa = CheckBox(context).apply { isClickable = false; isFocusable = false }
         private val nome = texto("", 15f, topo = 0)
-        private val detalhe = texto("", 14f, CoresGastos.CINZA_TEXTO, topo = 0)
+        private val detalhe = texto("", 13f, Cores.TINTA_CLARA, topo = 0)
         private val valor = texto("", 15f, forte = true, topo = 0)
 
         init {
@@ -289,7 +289,7 @@ class TelaExtrato : Activity() {
         pagina {
             addView(texto("Guardei " + plural(entraram, "lançamento", "lançamentos") + ".", 22f, forte = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })
             addView(texto(if (novos == 0) "Todos já têm categoria." else plural(novos, "espera", "esperam") + " a sua categoria nos cards.", 16f))
-            addView(texto("Eles ficam na lista por 60 dias a partir de hoje, e os totais continuam na tela Gastos. Pode apagar o PDF se quiser.", 15f, CoresGastos.CINZA_TEXTO))
+            addView(texto("Eles ficam na lista por 60 dias a partir de hoje, e os totais continuam na tela Gastos. Pode apagar o PDF se quiser.", 15f, Cores.TINTA_CLARA))
             if (livro.pendentes.isNotEmpty()) addView(botao("Organizar gastos (${livro.pendentes.size})") { startActivity(TelaGastos.paraOrganizar(context)) })
             addView(botao("Ver a lista de gastos") {
                 // O extrato também se abre pela tela Gastos: a lista pode não estar por baixo.
@@ -309,31 +309,16 @@ class TelaExtrato : Activity() {
             setPadding(p, p, p, p)
             conteudo()
         }
-        setContentView(ScrollView(this).apply {
-            fitsSystemWindows = true
-            addView(coluna)
-        })
+        porPagina(ScrollView(this).apply { addView(coluna) })
     }
 
-    private fun destaque(t: String) = texto(t, 15f, forte = true).apply {
-        setBackgroundColor(CoresGastos.AMARELO)
-        val p = dp(10)
-        setPadding(p, p, p, p)
-    }
+    private fun destaque(t: String) = p.recado(t).apply { layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) } }
 
-    private fun texto(t: String, tamanho: Float, cor: Int = CoresGastos.TINTA, forte: Boolean = false, topo: Int = dp(6)) = TextView(this).apply {
-        text = t
-        textSize = tamanho
-        setTextColor(cor)
-        setPadding(0, topo, 0, dp(2))
-        if (forte) setTypeface(typeface, Typeface.BOLD)
-    }
+    private fun texto(t: String, tamanho: Float, cor: Int = Cores.TINTA, forte: Boolean = false, topo: Int = dp(6)) =
+        p.rotulo(t, tamanho, cor, forte).apply { setPadding(0, topo, 0, dp(2)) }
 
-    private fun botao(t: String, acao: () -> Unit) = Button(this).apply {
-        text = t
-        isAllCaps = false
-        minHeight = dp(48)
-        setOnClickListener { acao() }
+    private fun botao(t: String, principal: Boolean = false, acao: () -> Unit) = p.botao(t, if (principal) Cores.TINTA else Cores.AREIA, acao).apply {
+        layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) }
     }
 
     private fun plural(n: Int, um: String, varios: String) = "$n " + if (n == 1) um else varios

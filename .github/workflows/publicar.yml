@@ -109,7 +109,7 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "itau-avisos-$VERSAO.apk"
           node ferramentas/versao.js notas "$VERSAO" > notas.md
           gh release create "v$VERSAO" "itau-avisos-$VERSAO.apk" --repo "$GITHUB_REPOSITORY" \
-            --target "$SHA" --title "Avisos Itaú $VERSAO" --notes-file notas.md
+            --target "$SHA" --title "Canhoto $VERSAO" --notes-file notas.md
 
       - name: Apagar a chave do computador do GitHub
         if: always()

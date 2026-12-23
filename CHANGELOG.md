@@ -8,6 +8,25 @@ Segue o formato Keep a Changelog e versões SemVer.
 - **O GitHub publica o script sozinho** quando a mudança entra na main, no mesmo endereço, sem copiar e colar. Confere antes e depois, e volta à
   versão anterior se algo falhar. A autorização é feita uma vez (`docs/publicar-script.md`).
 
+## [0.12.0] - 2026-12-23
+
+### Alterado (app 0.12.0, o app virou Canhoto)
+- **Nome e ícone novos:** o app agora se chama Canhoto, no celular, no widget e na lista de permissões. Continua o mesmo app: instala por cima,
+  com os seus dados e ajustes.
+- **O app abre em Gastos.** A leitura, a proteção, o envio e os avisos lidos foram para outra tela, "Verificações", que abre pelo botão no alto,
+  à direita, ou em "Mais". O ícone, o widget e a notificação fixa abrem Gastos.
+- **Aviso em Gastos quando algo para:** leitura parada, envio parado ou permissão faltando aparecem logo abaixo do topo, e um toque leva a
+  Verificações. Na primeira vez, é por ali que se liga a leitura e se configura o envio.
+- **Visual novo em todas as telas:** topo laranja com o total do mês, letra Figtree, um desenho para cada categoria e botões iguais.
+- Recebi, Ainda vence e Sobra subiram para junto do total.
+- "Onde foi" mostra quadradinhos: cada um vale um valor redondo, escrito embaixo, e o traço preto continua sendo o mês passado.
+- Gastou mais aparece em vinho, com seta para cima; gastou menos, em verde-azulado, com seta para baixo. As palavras continuam lá.
+- Widget: topo laranja quando está lendo, branco com vinho em "Atenção" e todo vinho quando a leitura parou.
+- Todas as telas têm um botão de voltar no topo. Aberta por uma notificação, ele leva a Gastos.
+
+### Adicionado (app 0.12.0)
+- Em Verificações, um botão para a permissão de notificações, quando ela falta.
+
 ## [0.11.0] - 2026-12-23
 
 ### Alterado (app 0.11.0, uma tela só para os gastos)

@@ -2,6 +2,7 @@ package app.itauavisos
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -18,6 +19,7 @@ import android.widget.TextView
 import android.widget.Toast
 import app.itauavisos.Pecas.Companion.MATCH
 import app.itauavisos.Pecas.Companion.WRAP
+import app.itauavisos.core.AlertaGastos
 import app.itauavisos.core.BuscaGastos
 import app.itauavisos.core.Categorias
 import app.itauavisos.core.ConstrutorPainel
@@ -28,14 +30,17 @@ import app.itauavisos.core.Horas
 import app.itauavisos.core.LinhaCategoria
 import app.itauavisos.core.LivroCategorias
 import app.itauavisos.core.PainelGastos
+import app.itauavisos.core.PainelWidget
 import app.itauavisos.core.SemanaCalendario
+import app.itauavisos.core.Sentido
 import app.itauavisos.core.TextosGastos
 import app.itauavisos.core.TransporteOkHttp
 import java.io.File
 
 /**
- * A tela dos gastos, uma só (pedido do Isaac, 23/12/2026): quanto gastei, os gastos para organizar ([BlocoOrganizar]) e para onde o
- * dinheiro foi. Desenho em docs/superpowers/specs/2026-12-23-tela-unica-gastos-design.md.
+ * A primeira tela do app e a única dos gastos (pedidos do Isaac, 23/12/2026): quanto gastei, os gastos para organizar ([BlocoOrganizar])
+ * e para onde o dinheiro foi. O que não é gasto fica em [TelaVerificacoes]; se a leitura ou o envio pararem, um alerta aqui leva até lá.
+ * Desenho em docs/superpowers/specs/2026-12-23-tela-unica-gastos-design.md e 2026-12-23-canhoto-visual-design.md.
  *
  * Os números vêm prontos do script: a tela abre na hora com a última cópia guardada no aparelho, pergunta em segundo plano e troca quando
  * chegam. Sem internet, a cópia continua com um aviso. O texto vindo do script (nome de categoria) é só exibido, nunca interpretado, e a
@@ -45,7 +50,6 @@ class TelaGastos : Activity() {
     private lateinit var p: Pecas
     private lateinit var rolagem: ScrollView
     private lateinit var topo: LinearLayout
-    private lateinit var titulo: TextView
     private lateinit var situacao: TextView
     private lateinit var avisos: LinearLayout
     private lateinit var numeros: LinearLayout
@@ -58,7 +62,7 @@ class TelaGastos : Activity() {
     private var problema: String? = null
     private var semRede = false
     /** O que está desenhado: uma escolha de categoria não precisa refazer os gráficos. */
-    private var avisosNaTela: List<String>? = null
+    private var avisosNaTela: Pair<AlertaGastos?, List<String>>? = null
     private var painelNaTela: PainelGastos? = null
     private var esperavam = 0
     private lateinit var espera: TextView
@@ -75,7 +79,7 @@ class TelaGastos : Activity() {
             clipToPadding = false
             // Só para o foco: o leitor de tela continua lendo cada parte sozinha, e não a tela toda como uma coisa só.
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            setPadding(p.dp(16), p.dp(8), p.dp(16), p.dp(24))
+            setPadding(0, 0, 0, p.dp(24))
             // O foco fica aqui: redesenhar um bloco não leva a tela de volta para o começo.
             isFocusableInTouchMode = true
             descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
@@ -83,15 +87,16 @@ class TelaGastos : Activity() {
         rolagem = ScrollView(this).apply {
             id = R.id.rolagem_gastos
             fitsSystemWindows = true
+            background = FundoComFaixa(this)
             addView(conteudo)
         }
         organizar = BlocoOrganizar(this, rolagem, ::abrirCategoria, ::desenharNumeros)
         conteudo.addView(topo)
-        // O bloco vai um pouco além do texto, para os cards terem largura.
-        conteudo.addView(organizar.vista, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = p.dp(12); marginStart = -p.dp(6); marginEnd = -p.dp(6) })
-        conteudo.addView(painel)
+        conteudo.addView(organizar.vista, naMargem().apply { topMargin = p.dp(12) })
+        conteudo.addView(painel, naMargem())
         setContentView(rolagem)
         if (savedInstanceState == null) lerPedido(intent) else organizar.escolher(savedInstanceState.getString(ESCOLHIDO))
+        if (savedInstanceState == null) Partida.pedirPermissaoDoIcone(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -121,6 +126,7 @@ class TelaGastos : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Partida.aoMostrar(this)
         copia = guarda(this).ler()
         organizar.recomecarVisita()
         atualizar()
@@ -152,7 +158,7 @@ class TelaGastos : Activity() {
     private fun buscar() {
         if (buscando) return
         if (!Configuracao.configurado(this)) {
-            problema = "O envio ainda não está configurado. Na tela principal, cole o endereço e a chave do script."
+            problema = "O envio ainda não está configurado. Em Verificações, cole o endereço e a chave do script."
             desenharNumeros()
             return
         }
@@ -192,23 +198,37 @@ class TelaGastos : Activity() {
     }
 
     /**
-     * O começo da tela. A linha do mês e o botão ficam os mesmos do começo ao fim: o foco do teclado e do leitor de tela não se perde ao
-     * tocar em Atualizar, e o leitor conta quando a busca termina ou quando aparece um aviso.
+     * O começo da tela: a faixa tangerina com a marca, os dois botões e os números do mês, e embaixo dela os avisos. A faixa fica a mesma do
+     * começo ao fim: o foco do teclado e do leitor de tela não se perde ao tocar em Atualizar, e o leitor conta quando a busca termina ou
+     * quando aparece um aviso.
      */
     private fun montarTopo() = p.coluna().apply {
-        titulo = p.titulo("Este mês")
-        situacao = p.rotulo("", 13f, CoresGastos.CINZA_TEXTO).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        situacao = p.rotulo("", 13f).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         avisos = p.coluna().apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         numeros = p.coluna()
-        val nomes = p.coluna().apply { addView(titulo); addView(situacao) }
-        por(p.linha().apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(nomes, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = p.dp(8) })
-            addView(p.botao("Atualizar") { if (!organizar.ocupado) atualizar() }, LinearLayout.LayoutParams(WRAP, WRAP))
-        })
-        por(avisos, topo = 0)
-        por(numeros, topo = 0)
+        val nomes = p.coluna().apply { addView(p.titulo(getString(R.string.nome_app))); addView(situacao) }
+        addView(p.coluna().apply {
+            setBackgroundColor(Cores.TANGERINA)
+            setPadding(p.dp(16), p.dp(4), p.dp(16), p.dp(14))
+            clipToPadding = false
+            // O desenho do último botão fica na margem; a área de toque passa dela.
+            addView(p.linha().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(p.desenho(R.drawable.ic_marca, 28))
+                addView(nomes, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = p.dp(10); marginEnd = p.dp(8) })
+                addView(p.botaoDeDesenho(R.drawable.ic_atualizar, "Atualizar") { if (!organizar.ocupado) atualizar() })
+                addView(p.botaoDeDesenho(R.drawable.ic_verificacoes, getString(R.string.nome_verificacoes), ::abrirVerificacoes))
+            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { marginEnd = -p.dp(12) })
+            por(numeros, topo = 6)
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
+        addView(avisos, naMargem())
     }
+
+    private fun letraGrande() = resources.configuration.fontScale > 1.3f
+
+    private fun naMargem() = LinearLayout.LayoutParams(MATCH, WRAP).apply { marginStart = p.dp(16); marginEnd = p.dp(16) }
+
+    private fun abrirVerificacoes() = startActivity(Intent(this, TelaVerificacoes::class.java))
 
     /** Tudo menos o bloco dos cards. Com um card no ar, espera: mudar a altura do começo da tela tiraria as categorias de baixo do dedo. */
     private fun desenharNumeros() {
@@ -218,7 +238,6 @@ class TelaGastos : Activity() {
         val esperam = livro.pendentes.size
         val dados = g?.let { ConstrutorPainel.montar(it, agora(), esperam, escolhas(livro)) }
         segurarCategorias()
-        titulo.text = dados?.cabecalho ?: "Este mês"
         // No mesmo lugar da hora: começar e terminar a busca não empurra o resto da tela.
         situacao.mudar(if (buscando) "Atualizando..." else dados?.atualizadoEm ?: "Sem números ainda")
         desenharAvisos(listOfNotNull(dados?.avisoVelho, problema, explicarErroEscolhas(livro.erro), dados?.avisoSalario))
@@ -253,13 +272,18 @@ class TelaGastos : Activity() {
         })
     }
 
+    /** O alerta da leitura vem primeiro. Um aviso que fala da tela Verificações leva até ela. */
     private fun desenharAvisos(textos: List<String>) {
-        if (textos == avisosNaTela) return
-        avisosNaTela = textos
+        val alerta = AlertaGastos.montar(Caderno.ler(this), VigiaLeitura.acessoLigado(this), Configuracao.configurado(this),
+            ColetaDiagnostico.podeNotificar(this), System.currentTimeMillis())
+        if (alerta to textos == avisosNaTela) return
+        avisosNaTela = alerta to textos
         avisos.removeAllViews()
-        textos.forEach { avisos.destaque(it) }
+        alerta?.let { avisos.por(if (it.nivel == PainelWidget.Nivel.PARADO) p.parada(it.texto, ::abrirVerificacoes) else p.recado(it.texto, ::abrirVerificacoes), topo = 12) }
+        textos.forEach { t -> avisos.por(p.recado(t, if (getString(R.string.nome_verificacoes) in t) ::abrirVerificacoes else null), topo = 12) }
     }
 
+    /** Dentro da faixa tangerina: só texto em tinta. O que subiu ou desceu vai numa caixa branca, para a cor dele aparecer. */
     private fun LinearLayout.desenharTotal(d: PainelGastos?) {
         if (d == null) {
             texto(
@@ -268,13 +292,37 @@ class TelaGastos : Activity() {
                     problema == null -> "Ainda não há números guardados."
                     else -> "Ainda não há números guardados neste aparelho."
                 },
-                topo = 12,
+                topo = 0,
             )
             return
         }
-        texto(d.rotuloGastei, tamanho = 14f, cor = CoresGastos.CINZA_TEXTO, topo = 10)
-        texto(d.gastei, tamanho = 34f, negrito = true, topo = 0)
-        texto(d.frase, tamanho = 16f, topo = 2)
+        texto(d.cabecalho + ". " + d.rotuloGastei + ":", topo = 0)
+        por(p.rotulo(d.gastei, 38f, forte = true).apply { maxLines = 1; p.encolher(this, 18, 38) }, topo = 0, altura = p.sp(48f))
+        if (d.sentido == null) texto(d.frase, topo = 2) else por(comparacao(d.frase, d.sentido!!), topo = 4)
+        val tres = listOfNotNull(d.recebi?.let { "Recebi" to it }, d.aindaVence?.let { "Ainda vence" to it }, d.sobra?.let { d.rotuloSobra to it })
+        // Lado a lado, o valor em cima: os nomes podem ter duas linhas sem desalinhar os números. Com letra grande, um embaixo do outro.
+        if (letraGrande()) tres.forEach { (nome, valor) -> por(par(nome, valor), topo = 6) }
+        else if (tres.isNotEmpty()) por(p.linha().apply {
+            tres.forEachIndexed { i, (nome, valor) ->
+                addView(p.coluna().apply {
+                    addView(p.rotulo(valor, 15f, forte = true))
+                    addView(p.rotulo(nome, 13f))
+                }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { if (i > 0) marginStart = p.dp(10) })
+            }
+        }, topo = 10)
+        d.semEntrada?.let { texto(it, tamanho = 13f, topo = 8) }
+    }
+
+    private fun comparacao(t: String, sentido: Sentido): View {
+        val (cor, desenho) = if (sentido == Sentido.A_MAIS) Cores.VINHO to R.drawable.ic_subiu else Cores.VERDE to R.drawable.ic_desceu
+        return p.rotulo(t, 15f, cor, forte = true).apply {
+            background = p.moldura(Color.WHITE, 12)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(p.dp(10), p.dp(6), p.dp(10), p.dp(6))
+            compoundDrawablePadding = p.dp(8)
+            setCompoundDrawablesRelative(getDrawable(desenho)?.apply { setBounds(0, 0, p.dp(20), p.dp(20)) }, null, null, null)
+            setTextIsSelectable(true)
+        }
     }
 
     /** Numa escolha de categoria só a frase da espera muda: os gráficos ficam como estão. */
@@ -298,42 +346,40 @@ class TelaGastos : Activity() {
 
     /** Uma pergunta por bloco. */
     private fun LinearLayout.desenharPainel(d: PainelGastos, esperam: Int) {
+        if (d.ritmo != null || d.mesmoPonto.isNotEmpty()) secao("Ritmo do mês", null)
         d.ritmo?.let {
-            por(GraficoRitmo(context, it), topo = 12)
-            legenda(CoresGastos.AZUL to it.nomeAtual, CoresGastos.CINZA_BARRA to it.nomeAnterior)
+            por(GraficoRitmo(context, it), topo = 8)
+            legenda(Cores.TANGERINA_ESCURA to it.nomeAtual, Cores.CINZA to it.nomeAnterior)
         }
         if (d.mesmoPonto.isNotEmpty()) {
-            texto("Gasto até o mesmo dia de cada mês", tamanho = 13f, cor = CoresGastos.CINZA_TEXTO, topo = 16)
+            texto("Gasto até o mesmo dia de cada mês", tamanho = 13f, cor = Cores.TINTA_CLARA, topo = 2)
             d.mesmoPonto.forEachIndexed { i, b ->
                 por(par(b.nome, TextosGastos.reais(b.valor)), topo = 8)
-                por(BarraComMarca(context, b.fracao, null, if (i == 0) CoresGastos.AZUL else CoresGastos.CINZA_BARRA))
+                por(BarraComMarca(context, b.fracao, null, if (i == 0) Cores.TANGERINA_ESCURA else Cores.CINZA))
             }
         }
-        d.recebi?.let { por(par("Recebi", it), topo = 14) }
-        d.aindaVence?.let { por(par("Ainda vence neste mês", it), topo = 4) }
-        d.sobra?.let { por(par(d.rotuloSobra, it), topo = 4) }
-        d.semEntrada?.let { texto(it, tamanho = 14f, cor = CoresGastos.CINZA_TEXTO, topo = 12) }
 
         secao("Onde foi", d.fraseCategorias)
         if (d.categorias.isEmpty()) texto("Nenhum gasto neste mês.")
-        else texto("Toque numa categoria para ver os gastos dela.", tamanho = 14f, cor = CoresGastos.CINZA_TEXTO, topo = 2)
-        d.categorias.forEach { por(linhaDaCategoria(it, esperam), topo = 4) }
-        d.legendaMarca?.let { legenda(CoresGastos.TINTA to it) }
-        espera = p.rotulo("", 14f)
+        else texto("Toque numa categoria para ver os gastos dela.", tamanho = 13f, cor = Cores.TINTA_CLARA, topo = 2)
+        d.categorias.forEach { por(linhaDaCategoria(it, esperam, d.quadradosNaMaior), topo = 4) }
+        if (d.categorias.isNotEmpty()) texto("Cada quadradinho vale R$ ${TextosGastos.inteiros(d.valorDoQuadrado)}.", tamanho = 13f, cor = Cores.TINTA_CLARA)
+        d.legendaMarca?.let { legenda(Cores.TINTA to it) }
+        espera = p.rotulo("", 13f)
         por(espera, topo = 10)
 
         secao("Em que dias", d.fraseSemana)
-        d.avisoDiasCortados?.let { texto(it, tamanho = 13f, cor = CoresGastos.CINZA_TEXTO) }
+        d.avisoDiasCortados?.let { texto(it, tamanho = 13f, cor = Cores.TINTA_CLARA) }
         if (d.semanas.isNotEmpty()) calendario(d.semanas)
 
         if (d.meses.isNotEmpty()) {
             secao("Meses", "Barra antes do traço: fechou no azul.")
             for (m in d.meses) {
                 por(par(m.nome, m.situacao, forte = false), topo = 12)
-                texto(m.valores, tamanho = 13f, cor = CoresGastos.CINZA_TEXTO, topo = 0)
-                por(BarraComMarca(context, m.fracao, m.marca, CoresGastos.AZUL))
+                texto(m.valores, tamanho = 13f, cor = Cores.TINTA_CLARA, topo = 0)
+                por(BarraComMarca(context, m.fracao, m.marca, Cores.TANGERINA_ESCURA))
             }
-            legenda(CoresGastos.AZUL to "Gastei", CoresGastos.TINTA to "Recebi")
+            legenda(Cores.TANGERINA_ESCURA to "Gastei", Cores.TINTA to "Recebi")
         }
     }
 
@@ -341,14 +387,21 @@ class TelaGastos : Activity() {
         secao("Mais", null)
         por(p.botao("Lista de gastos") { startActivity(Intent(context, TelaLista::class.java)) }, topo = 10)
         por(p.botao("Colocar o extrato (PDF)") { startActivity(Intent(context, TelaExtrato::class.java)) }, topo = 8)
+        por(p.botao(getString(R.string.nome_verificacoes), acao = ::abrirVerificacoes), topo = 8)
     }
 
-    /** Nome, valor e barra numa linha só de toque. "Sem categoria" leva aos cards, quando há. */
-    private fun linhaDaCategoria(c: LinhaCategoria, esperam: Int): View = p.coluna().apply {
+    /** Desenho, nome, valor e barra numa linha só de toque. "Sem categoria" leva aos cards, quando há. */
+    private fun linhaDaCategoria(c: LinhaCategoria, esperam: Int, noMaior: Float): View = p.linha().apply {
         val toca = !c.semCategoria || esperam > 0
-        addView(par(c.nome, TextosGastos.reais(c.valor), seta = toca), LinearLayout.LayoutParams(MATCH, WRAP))
-        addView(BarraComMarca(context, c.fracao, c.marca, if (c.semCategoria) CoresGastos.CINZA_BARRA else CoresGastos.AZUL).apply { contentDescription = c.antes },
-            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = p.dp(2) })
+        gravity = Gravity.CENTER_VERTICAL
+        // Um nome que o app não conhece fica com o desenho de "Outros".
+        addView(p.desenho(if (c.semCategoria) R.drawable.cat_sem else VisualDaCategoria.de(c.nome)?.desenho ?: R.drawable.cat_outros, 24))
+        addView(p.coluna().apply {
+            // Com letra grande a seta sai, para o nome caber numa linha.
+            addView(par(c.nome, TextosGastos.reais(c.valor), seta = toca && !letraGrande()), LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(BarraDeQuadrados(context, c.fracao, c.marca, noMaior, if (c.semCategoria) Cores.CINZA else Cores.TANGERINA_ESCURA).apply { contentDescription = c.antes },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = p.dp(2) })
+        }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = p.dp(12) })
         minimumHeight = p.dp(Pecas.TOQUE_DP)
         setPadding(0, p.dp(4), 0, p.dp(4))
         if (!toca) return@apply
@@ -376,8 +429,8 @@ class TelaGastos : Activity() {
         }
         val cabeca = p.coluna().apply {
             setPadding(p.dp(24), p.dp(20), p.dp(24), p.dp(8))
-            addView(p.titulo(Categorias.rotulo(nome) + ", neste mês", 20f))
-            addView(p.rotulo(explica, 14f, CoresGastos.CINZA_TEXTO), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = p.dp(4) })
+            addView(p.titulo(Categorias.rotulo(nome) + ", neste mês"))
+            addView(p.rotulo(explica, 15f, Cores.TINTA_CLARA), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = p.dp(4) })
         }
         AlertDialog.Builder(this)
             .setCustomTitle(cabeca)
@@ -412,9 +465,9 @@ class TelaGastos : Activity() {
     // ---------- peças da tela ----------
 
     private fun LinearLayout.secao(t: String, frase: String?) {
-        por(View(context).apply { setBackgroundColor(CoresGastos.GRADE) }, topo = 20, altura = p.dp(1))
+        por(View(context).apply { setBackgroundColor(Cores.LINHA) }, topo = 20, altura = p.dp(1))
         por(p.titulo(t), topo = 14)
-        frase?.let { texto(it, tamanho = 14f, cor = CoresGastos.CINZA_TEXTO, topo = 2) }
+        frase?.let { texto(it, tamanho = 13f, cor = Cores.TINTA_CLARA, topo = 2) }
     }
 
     /** Nome à esquerda e valor à direita. O nome quebra a linha se for comprido; o valor nunca é cortado. */
@@ -422,7 +475,7 @@ class TelaGastos : Activity() {
         gravity = Gravity.CENTER_VERTICAL
         addView(p.rotulo(nome, 15f), LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = p.dp(10) })
         addView(p.rotulo(valor, 15f, forte = forte), LinearLayout.LayoutParams(WRAP, WRAP))
-        if (seta) addView(p.rotulo("›", 18f, CoresGastos.CINZA_TEXTO).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+        if (seta) addView(p.rotulo("›", 18f, Cores.TINTA_CLARA).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
             LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = p.dp(8) })
     }
 
@@ -430,14 +483,14 @@ class TelaGastos : Activity() {
         for ((cor, nome) in itens) {
             val linha = p.linha().apply { gravity = Gravity.CENTER_VERTICAL }
             linha.addView(View(context).apply { setBackgroundColor(cor) }, LinearLayout.LayoutParams(p.dp(16), p.dp(3)).apply { marginEnd = p.dp(8) })
-            linha.addView(p.rotulo(nome, 13f, CoresGastos.CINZA_TEXTO))
+            linha.addView(p.rotulo(nome, 13f, Cores.TINTA_CLARA))
             por(linha, topo = 4)
         }
     }
 
     private fun LinearLayout.calendario(semanas: List<SemanaCalendario>) {
         val cabeca = p.linha()
-        DIAS_DA_SEMANA.forEach { cabeca.addView(p.rotulo(it, 11f, CoresGastos.CINZA_TEXTO).apply { gravity = Gravity.CENTER; maxLines = 1 }, casa()) }
+        DIAS_DA_SEMANA.forEach { cabeca.addView(p.rotulo(it, 13f, Cores.TINTA_CLARA).apply { gravity = Gravity.CENTER; maxLines = 1; p.encolher(this, 7, 13) }, casa(p.sp(20f))) }
         por(cabeca, topo = 10)
         for (s in semanas) {
             val linha = p.linha()
@@ -445,21 +498,21 @@ class TelaGastos : Activity() {
                 if (c == null) {
                     linha.addView(View(context), casa())
                 } else {
-                    val (fundo, tinta) = CoresGastos.TONS[c.tom.coerceIn(0, CoresGastos.TONS.size - 1)]
+                    val (fundo, tinta) = Cores.TONS[c.tom.coerceIn(0, Cores.TONS.size - 1)]
                     linha.addView(celula(c.dia.toString(), c.texto, tinta).apply {
-                        background = GradientDrawable().apply { setColor(fundo); cornerRadius = p.dp(5).toFloat() }
+                        background = GradientDrawable().apply { setColor(fundo); cornerRadius = p.dp(6).toFloat() }
                         contentDescription = "Dia ${c.dia}: ${c.texto} reais"
                     }, casa())
                 }
             }
-            linha.addView(celula("", s.total, CoresGastos.TINTA).apply { contentDescription = "Total da semana: ${s.total} reais" }, casa())
+            linha.addView(celula("", s.total, Cores.TINTA).apply { contentDescription = "Total da semana: ${s.total} reais" }, casa())
             por(linha, topo = 3)
         }
     }
 
     private fun celula(dia: String, valor: String, tinta: Int) = p.coluna().apply {
         setPadding(0, p.dp(3), 0, p.dp(3))
-        addView(p.rotulo(dia, 11f, tinta).apply { gravity = Gravity.CENTER })
+        addView(p.rotulo(dia, 13f, tinta).apply { gravity = Gravity.CENTER; maxLines = 1 })
         addView(p.rotulo(valor, 13f, tinta, forte = true).apply {
             gravity = Gravity.CENTER
             maxLines = 1
@@ -468,17 +521,12 @@ class TelaGastos : Activity() {
         }, LinearLayout.LayoutParams(MATCH, p.sp(20f)))
     }
 
-    private fun casa() = LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginEnd = p.dp(3) }
+    private fun casa(altura: Int = MATCH) = LinearLayout.LayoutParams(0, altura, 1f).apply { marginEnd = p.dp(3) }
 
     private fun LinearLayout.por(v: View, topo: Int = 2, altura: Int = WRAP) =
         addView(v, LinearLayout.LayoutParams(MATCH, altura).apply { topMargin = p.dp(topo) })
 
-    private fun LinearLayout.destaque(t: String) = por(p.rotulo(t, 15f, Color.BLACK, forte = true).apply {
-        background = p.moldura(CoresGastos.AMARELO, 8)
-        setPadding(p.dp(10), p.dp(10), p.dp(10), p.dp(10))
-    }, topo = 8)
-
-    private fun LinearLayout.texto(t: String, tamanho: Float = 15f, negrito: Boolean = false, topo: Int = 6, cor: Int = CoresGastos.TINTA) =
+    private fun LinearLayout.texto(t: String, tamanho: Float = 15f, negrito: Boolean = false, topo: Int = 6, cor: Int = Cores.TINTA) =
         por(p.rotulo(t, tamanho, cor, negrito).apply { setTextIsSelectable(true) }, topo = topo)
 
     companion object {
@@ -492,6 +540,16 @@ class TelaGastos : Activity() {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(ORGANIZAR, true)
             .apply { if (id != null) putExtra(Perguntas.ID_GASTO, id) }
+
+        /**
+         * O mesmo pedido do ícone do app: com o app aberto, volta para onde ele estava em vez de abrir outra tela por cima. É o do widget e o
+         * da notificação fixa.
+         */
+        internal fun comoOIcone(ctx: Context): Intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .setComponent(ComponentName(ctx, ICONE)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        /** O nome da entrada do app no Android. Nunca muda: se mudar, o ícone some da tela inicial do celular na atualização. */
+        internal const val ICONE = "app.itauavisos.TelaAvisos"
 
         /** Troca a busca de verdade, nos testes. */
         internal var buscador: ((Context) -> BuscaGastos.Resultado)? = null
@@ -520,8 +578,8 @@ internal fun explicarBusca(r: BuscaGastos.Resultado, temCopia: Boolean = true): 
     BuscaGastos.Resultado.AppAntigo -> "O script é mais novo que este app. Atualize o app."
     BuscaGastos.Resultado.Ilegivel -> "O endereço respondeu algo que não é o script. Confira se a implantação está com acesso \"Qualquer pessoa\"."
     is BuscaGastos.Resultado.ErroDoScript -> when (r.codigo) {
-        "chave_invalida" -> "O script recusou a chave. Na tela principal, cole a chave de novo e toque em Salvar."
-        "chave_ilegivel" -> "Não consegui ler a chave guardada. Na tela principal, cole a chave de novo e toque em Salvar."
+        "chave_invalida" -> "O script recusou a chave. Em Verificações, cole a chave de novo e toque em Salvar."
+        "chave_ilegivel" -> "Não consegui ler a chave guardada. Em Verificações, cole a chave de novo e toque em Salvar."
         "sem_planilha" -> "O script ainda não está ligado a uma planilha. Ligue a planilha (docs/planilha.md)."
         "sem_dados" -> "O script ainda não preparou os totais. Espere uns 5 minutos e toque em Atualizar."
         else -> "O script respondeu com um erro que o app não conhece." + if (temCopia) " Mostrando a última cópia." else ""

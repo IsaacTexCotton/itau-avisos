@@ -71,7 +71,11 @@ object WidgetTela {
     internal fun vista(ctx: Context, p: PainelWidget): RemoteViews {
         val v = RemoteViews(ctx.packageName, R.layout.widget_avisos)
         v.setTextViewText(R.id.widget_estado, p.estado)
-        v.setTextColor(R.id.widget_estado, cor(p.nivel))
+        val topo = topo(p.nivel)
+        v.setInt(R.id.widget_topo, "setBackgroundResource", topo.fundo)
+        v.setImageViewResource(R.id.widget_desenho, topo.desenho)
+        v.setTextColor(R.id.widget_estado, ctx.getColor(topo.tinta))
+        v.setInt(R.id.widget_olho, "setColorFilter", ctx.getColor(topo.tinta))
         v.setTextViewText(R.id.widget_conferido, p.conferido)
         v.setTextViewText(R.id.widget_ultimo, p.ultimo)
         listOf(R.id.widget_linha1, R.id.widget_linha2, R.id.widget_linha3).forEachIndexed { i, id ->
@@ -86,18 +90,20 @@ object WidgetTela {
             R.id.widget_olho, ctx.getString(if (p.escondido) R.string.widget_mostrar else R.string.widget_esconder),
         )
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        v.setOnClickPendingIntent(R.id.widget_raiz, PendingIntent.getActivity(ctx, 0, Intent(ctx, TelaAvisos::class.java), flags))
+        v.setOnClickPendingIntent(R.id.widget_raiz, PendingIntent.getActivity(ctx, 0, TelaGastos.comoOIcone(ctx), flags))
         v.setOnClickPendingIntent(
             R.id.widget_olho, PendingIntent.getBroadcast(ctx, 0, Intent(ctx, OlhoWidget::class.java).setAction(ACAO_OLHO), flags),
         )
         return v
     }
 
-    /** A cor reforça, mas o estado está sempre escrito. */
-    private fun cor(n: PainelWidget.Nivel): Int = when (n) {
-        PainelWidget.Nivel.LENDO -> 0xFF1B6E33.toInt()
-        PainelWidget.Nivel.ATENCAO -> 0xFF8A5300.toInt()
-        PainelWidget.Nivel.PARADO -> 0xFFB3261E.toInt()
+    private class Topo(val fundo: Int, val desenho: Int, val tinta: Int)
+
+    /** Cor e desenho reforçam, mas o estado está sempre escrito. Com problema, o topo deixa de ser laranja. */
+    private fun topo(n: PainelWidget.Nivel): Topo = when (n) {
+        PainelWidget.Nivel.LENDO -> Topo(R.drawable.widget_topo_lendo, R.drawable.ic_marca, R.color.tinta)
+        PainelWidget.Nivel.ATENCAO -> Topo(R.drawable.widget_topo_atencao, R.drawable.ic_atencao, R.color.vinho)
+        PainelWidget.Nivel.PARADO -> Topo(R.drawable.widget_topo_parado, R.drawable.ic_parado, R.color.branco)
     }
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

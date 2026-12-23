@@ -1,12 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- O tema do Canhoto, só claro. Cada tela desenha a própria faixa de cima (Pagina.kt), por isso não há barra do Android. -->
+    <style name="TemaCanhotoBase" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/tangerina</item>
+        <item name="android:colorPrimaryDark">@color/tangerina</item>
+        <item name="android:statusBarColor">@color/tangerina</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">@color/tinta</item>
+        <item name="android:textColorPrimary">@color/tinta</item>
+        <item name="android:windowBackground">@color/branco</item>
+        <item name="android:fontFamily">@font/figtree</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:alertDialogTheme">@style/JanelaCanhoto</item>
+    </style>
+
+    <style name="TemaCanhoto" parent="TemaCanhotoBase" />
+
+    <style name="JanelaCanhoto" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">@color/tinta</item>
+        <item name="android:textColorPrimary">@color/tinta</item>
+        <item name="android:fontFamily">@font/figtree</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+    </style>
+
     <!-- Uma linha de movimento no widget: cabe numa linha só e corta o fim se não couber. -->
     <style name="LinhaWidget">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:maxLines">1</item>
         <item name="android:ellipsize">end</item>
-        <item name="android:textColor">#FF1F1F1F</item>
+        <item name="android:textColor">@color/tinta</item>
         <item name="android:textSize">13sp</item>
     </style>
 </resources>

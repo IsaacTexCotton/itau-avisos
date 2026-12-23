@@ -1,18 +1,10 @@
 package app.itauavisos
 
-import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.provider.Settings
-import android.view.View
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
 import android.widget.Toast
 import app.itauavisos.core.FiltroItau
 import app.itauavisos.core.Horas
@@ -22,22 +14,7 @@ import app.itauavisos.core.Horas
  * liberação de bateria do Android o app confere sozinho; o resto a Xiaomi não deixa um app verificar,
  * então a tela pede que o Isaac confira e toque em "Conferi tudo".
  */
-class TelaConferencia : Activity() {
-    private lateinit var conteudo: LinearLayout
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        conteudo = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val p = dp(16)
-            setPadding(p, p, p, p)
-        }
-        setContentView(ScrollView(this).apply {
-            fitsSystemWindows = true
-            addView(conteudo)
-        })
-    }
-
+class TelaConferencia : TelaDeTextos() {
     override fun onResume() {
         super.onResume()
         // Ao voltar de um ajuste, a tela já mostra o novo estado.
@@ -48,7 +25,6 @@ class TelaConferencia : Activity() {
     private fun desenhar() {
         conteudo.removeAllViews()
         val s = Caderno.ler(this).sistema
-        texto("Conferir os ajustes do celular", tamanho = 20f, negrito = true)
         if (s.precisaConferir) {
             texto("O sistema do celular foi atualizado em " + Horas.curtaBrasil(s.mudouEmMs) +
                 ". Atualizações às vezes desfazem estes ajustes. Confira cada um e toque em \"Conferi tudo\" no fim.")
@@ -59,12 +35,12 @@ class TelaConferencia : Activity() {
 
         val acesso = VigiaLeitura.acessoLigado(this)
         val bateria = IconeFixo.semOtimizacaoDeBateria(this)
-        texto("O app confere sozinho", tamanho = 18f, negrito = true, topo = dp(16))
+        secao("O app confere sozinho")
         texto("Acesso a notificações: " + if (acesso) "ligado (bom)" else "DESLIGADO", negrito = !acesso)
         texto("Liberação de bateria do Android: " + if (bateria) "ligada (bom)" else "desligada", negrito = !bateria)
         botao("Abrir a liberação de bateria do Android") { abrir(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
 
-        texto("Os sete ajustes", tamanho = 18f, negrito = true, topo = dp(16))
+        secao("Os sete ajustes")
         item(
             "1. Configurações restritas",
             "No menu de três pontos desta página, toque em Permitir configurações restritas (se aparecer).",
@@ -72,7 +48,7 @@ class TelaConferencia : Activity() {
         ) { abrir(detalhesDoApp()) }
         item(
             "2. Acesso a notificações" + if (acesso) " (ligado)" else " (DESLIGADO)",
-            "Ligue \"Avisos Itaú\".",
+            "Ligue \"${getString(R.string.nome_app)}\".",
             "Abrir acesso às notificações",
         ) { abrir(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         item(
@@ -110,7 +86,7 @@ class TelaConferencia : Activity() {
             abrir(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, FiltroItau.PACOTE_ITAU))
         }
 
-        botao("Conferi tudo", topo = dp(16)) {
+        botao("Conferi tudo", principal = true, topo = 20) {
             ConferirAjustes.marcarConferido(this)
             Toast.makeText(this, "Obrigado. O app avisa de novo se algo mudar.", Toast.LENGTH_LONG).show()
             finish()
@@ -138,32 +114,11 @@ class TelaConferencia : Activity() {
         }
     }
 
-    private fun item(titulo: String, explicacao: String, rotulo: String?, acao: (View) -> Unit) {
-        texto(titulo, negrito = true, topo = dp(12))
-        texto(explicacao)
+    private fun item(titulo: String, explicacao: String, rotulo: String?, acao: () -> Unit) {
+        texto(titulo, negrito = true, topo = 16)
+        texto(explicacao, topo = 2)
         if (rotulo != null) botao(rotulo, acao = acao)
     }
-
-    private fun texto(t: String, tamanho: Float = 15f, negrito: Boolean = false, topo: Int = dp(6)) {
-        conteudo.addView(TextView(this).apply {
-            text = t
-            textSize = tamanho
-            setTextIsSelectable(true)
-            if (negrito) setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, topo, 0, 0)
-        })
-    }
-
-    private fun botao(t: String, topo: Int = 0, acao: (View) -> Unit) {
-        conteudo.addView(Button(this).apply {
-            text = t
-            setOnClickListener(acao)
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = topo
-        })
-    }
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
         /** App Segurança da Xiaomi, onde fica a trava de apps. */

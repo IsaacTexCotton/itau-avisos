@@ -54,10 +54,10 @@ O app instalado hoje foi assinado por outra chave, então desta vez é preciso d
 1. No app, toque em "Ver o diagnóstico" e confira **0 pendentes**. Se houver, toque em "Enviar agora e testar o script"
    e espere zerar. Pendentes só existem no celular e somem com a desinstalação.
 2. Tenha à mão o endereço `.../exec` e a chave do script (Propriedades do script → `CHAVE`). Eles não mudam.
-3. Desinstale "Avisos Itaú".
+3. Desinstale "Canhoto" (ou "Avisos Itaú", até a 0.11.0).
 4. No navegador do celular, entre no GitHub com a sua conta (o repositório é privado), abra o repositório → Releases
    → a versão mais nova → `itau-avisos-X.Y.Z.apk`. Baixe e instale.
-5. Permita as configurações restritas de novo: Configurações → Apps → Avisos Itaú → ⋮ → "Permitir configurações
+5. Permita as configurações restritas de novo: Configurações → Apps → Canhoto → ⋮ → "Permitir configurações
    restritas".
 6. Abra o app: cole o endereço e a chave, toque em "Salvar" e em "Enviar agora e testar o script". Depois em
    "Conferir os ajustes do celular", faça os sete ajustes e toque em "Conferi tudo". Por fim, "Ver o diagnóstico".

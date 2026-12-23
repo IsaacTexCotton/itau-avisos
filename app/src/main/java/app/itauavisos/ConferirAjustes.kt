@@ -75,7 +75,7 @@ object ConferirAjustes {
         val texto = "O script não responde há mais de ${AlertaLocal.HORAS_SEM_RESPOSTA} horas. " +
             "Os avisos continuam guardados no celular. Abra o diagnóstico para ver o motivo."
         val n = Notification.Builder(ctx, CANAL)
-            .setSmallIcon(R.drawable.ic_aviso)
+            .setSmallIcon(R.drawable.ic_canhoto_notificacao)
             .setContentTitle("Os avisos não estão chegando ao Gmail")
             .setContentText(texto)
             .setStyle(Notification.BigTextStyle().bigText(texto))
@@ -102,7 +102,7 @@ object ConferirAjustes {
         val texto = "Vi um app do Itaú com outro nome, e nenhum aviso do app esperado. " +
             "Toque para ver e, se for o app do banco, confirmar."
         val n = Notification.Builder(ctx, CANAL)
-            .setSmallIcon(R.drawable.ic_aviso)
+            .setSmallIcon(R.drawable.ic_canhoto_notificacao)
             .setContentTitle("Vi um app do Itaú com outro nome")
             .setContentText(texto)
             .setStyle(Notification.BigTextStyle().bigText(texto))
@@ -131,7 +131,7 @@ object ConferirAjustes {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = Notification.Builder(ctx, CANAL)
-            .setSmallIcon(R.drawable.ic_aviso)
+            .setSmallIcon(R.drawable.ic_canhoto_notificacao)
             .setContentTitle("Confira os ajustes da leitura dos avisos")
             .setContentText(texto)
             .setStyle(Notification.BigTextStyle().bigText(texto))

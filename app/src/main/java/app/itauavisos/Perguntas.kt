@@ -149,8 +149,8 @@ object Perguntas {
     )
 
     private fun abrirCards(ctx: Context, id: String?): PendingIntent {
-        val i = Intent(ctx, TelaCards::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        if (id != null) i.setData(Uri.fromParts("gasto", id, null)).putExtra(ID_GASTO, id)
+        val i = TelaGastos.paraOrganizar(ctx, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (id != null) i.setData(Uri.fromParts("gasto", id, null))
         return PendingIntent.getActivity(ctx, 4, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 

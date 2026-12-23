@@ -1,5 +1,7 @@
 # Categorias escolhidas no app (app 0.9.0, script 0.10.0)
 
+> Desde o app 0.11.0 os cards ficam na tela Gastos e arrastar começa segurando: `2026-12-23-tela-unica-gastos-design.md`.
+
 Pedido do Isaac (22/12/2026): ele não usa a planilha e quer tudo no aplicativo. Um sistema não acerta sozinho a categoria de todo
 gasto; então o app lembra o que já sabe e pergunta só o resto.
 

@@ -357,6 +357,25 @@ class LivroCategoriasTest {
         assertEquals(emptyMap(), livro.totais(agora + dia))
     }
 
+    @Test fun `os gastos de uma categoria trazem o reembolso que desconta dela`() {
+        val a = entra(compra("LOJA A", "50,00")); val b = entra(recebido("Amigo Exemplo", "20,00")); val c = entra(compra("LOJA B", "9,00"))
+        livro.escolher(a.id, "Casa"); livro.escolher(b.id, Categorias.REEMBOLSO, "Casa"); livro.escolher(c.id, "Lazer")
+        assertEquals(setOf(a.id, b.id), livro.daCategoria("Casa", agora - dia).map { it.id }.toSet())
+        assertEquals(listOf(b.id), livro.daCategoria(Categorias.REEMBOLSO, agora - dia).map { it.id })
+        assertEquals(emptyList(), livro.daCategoria("Casa", agora + dia))
+    }
+
+    @Test fun `sabe se ha escolha mais nova que as contas do script`() {
+        val a = entra(compra("LOJA A"))
+        assertEquals(false, livro.mudouDepoisDe(0), "gasto sem escolha não conta")
+        livro.relogio = { 5_000 }
+        livro.escolher(a.id, "Casa")
+        assertEquals(true, livro.mudouDepoisDe(9_000), "ainda não foi mandada")
+        livro.marcarEnviadas(livro.paraEnviar(9))
+        assertEquals(true, livro.mudouDepoisDe(4_000))
+        assertEquals(false, livro.mudouDepoisDe(9_000))
+    }
+
     @Test fun `valor digitado`() {
         assertEquals(listOf<Long?>(290050, 290050, 290000, 5), listOf("2.900,50", "2900,5", "R$ 2900", "0,05").map { Dinheiro.ler(it) })
         assertEquals(listOf<Long?>(null, null, null, null, null), listOf("29.00", "0", "", "1,234", "9".repeat(30)).map { Dinheiro.ler(it) })

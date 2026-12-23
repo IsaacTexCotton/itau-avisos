@@ -11,13 +11,14 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
   que imita o redirecionamento do Google.
 - `app/`: app Android (minSdk 26, targetSdk 36, compileSdk 37). Lê os avisos, guarda a fila num arquivo privado e envia
   pelo WorkManager ao script. A única saída de rede é o endereço do script (só `script.google.com/.../exec`).
-  Categorias no app (`Livro`, `Perguntas`, `TelaCards`, `TelaLista`; regras em `core`, `LivroCategorias.kt`): o app lembra o lugar, pergunta o que
+  Categorias no app (`Livro`, `Perguntas`, `BlocoOrganizar`, `CorrecaoDeGasto`, `TelaLista`; regras em `core`, `LivroCategorias.kt`): o app lembra o lugar, pergunta o que
   é novo e manda a escolha ao script (`EntregadorEscolhas`, formato_escolhas 1). Quem manda na categoria é o app; a planilha é cópia
   (`docs/superpowers/specs/2026-12-22-categorias-no-app-design.md`).
   Extrato em PDF (`TelaExtrato`, `LeitorPdf`; regras em `core`, `Extrato.kt` e `PlanoExtrato.kt`): lido só no celular, pela posição das letras,
   conferido pelo saldo e comparado com os avisos (`docs/superpowers/specs/2026-12-22-extrato-pdf-design.md`). Nunca pedir nem usar um extrato
   de verdade: os testes usam `ferramentas/extrato-inventado.py`.
-  Tela Gastos (`TelaGastos`): abre com a última cópia (`GuardaGastos`, `filesDir/gastos.json`), busca o resumo no script
+  Tela Gastos (`TelaGastos`), a única dos gastos: números, cards para organizar (`BlocoOrganizar`) e gráficos
+  (`docs/superpowers/specs/2026-12-23-tela-unica-gastos-design.md`). Abre com a última cópia (`GuardaGastos`, `filesDir/gastos.json`), busca o resumo no script
   (`BuscaGastos`, consulta `gastos` com a mesma chave, `docs/contrato.md`) e mostra o ritmo do mês, categorias, calendário e meses (desenho em
   `docs/superpowers/specs/2026-12-22-tela-gastos-ritmo-design.md`; as vistas desenhadas ficam em `VistasGastos.kt`). As contas e os textos
   da tela ficam em `core` (`PainelGastos.kt`), para testar sem Android. A resposta da consulta nunca vai para log nem diagnóstico.

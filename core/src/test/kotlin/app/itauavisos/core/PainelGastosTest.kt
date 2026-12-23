@@ -234,10 +234,14 @@ class PainelGastosTest {
     }
 
     @Test fun `quantos lancamentos esperam categoria`() {
-        fun com(noApp: Int, noScript: Int = 0) = ConstrutorPainel.montar(gastos().copy(aClassificar = noScript), geradoEm, noApp).esperamCategoria
-        assertEquals("2 gastos esperam categoria. Toque em Organizar gastos.", com(2))
-        assertEquals("1 gasto espera categoria. Toque em Organizar gastos.", com(1, 9))
-        assertEquals("As categorias que você escolhe no app entram nestes números em até 5 minutos.", com(0, 3))
+        fun com(noApp: Int, noScript: Int = 0, novas: Boolean = false) =
+            ConstrutorPainel.montar(gastos().copy(aClassificar = noScript), geradoEm, noApp, novas).esperamCategoria
+        val demora = "As categorias que você escolhe no app entram nestes números em até 5 minutos."
+        assertEquals("2 gastos esperam categoria, no começo desta tela.", com(2))
+        assertEquals("1 gasto espera categoria, no começo desta tela.", com(1, 9))
+        assertEquals(demora, com(0, 3))
+        assertEquals(demora, com(0, novas = true))
+        assertEquals("1 gasto espera categoria, no começo desta tela. $demora", com(1, novas = true))
         assertNull(painel(gastos().copy(aClassificar = 0)).esperamCategoria)
     }
 
@@ -281,6 +285,8 @@ class PainelGastosTest {
         val m = painel(g).meses
         assertEquals(listOf("Janeiro", "Dezembro", "Novembro", "Outubro"), m.map { it.nome })
         assertEquals(listOf("até agora", "sobrou R$ 2.780,00", "faltou R$ 800,00", "sem entradas registradas"), m.map { it.situacao })
+        assertEquals("Gastei " + painel(g).gastei + " · Recebi R$ 4.200,00", m[0].valores, "o mês de agora repete o número do começo da tela")
+        assertEquals(listOf("Gastei R$ 720,00 · Recebi R$ 3.500,00", "Gastei R$ 1.800,00 · Recebi R$ 1.000,00", "Gastei R$ 50,00"), m.drop(1).map { it.valores })
         assertEquals(72000f / 420000f, m[1].fracao, 0.0001f)
         assertEquals(350000f / 420000f, m[1].marca!!, 0.0001f)
         assertNull(m[3].marca)

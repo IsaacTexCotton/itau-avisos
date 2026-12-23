@@ -65,11 +65,10 @@ class TelaAvisos : Activity() {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
         val esperam = Livro.quantosEsperam(this)
-        botao(if (esperam > 0) "Organizar gastos ($esperam)" else "Organizar gastos") { startActivity(Intent(this, TelaCards::class.java)) }
+        botao(if (esperam > 0) "Gastos ($esperam para organizar)" else "Gastos") { startActivity(Intent(this, TelaGastos::class.java)) }
         botao("Lista de gastos") { startActivity(Intent(this, TelaLista::class.java)) }
         botao("Atualizar") { desenhar() }
         botao("Ver o diagnóstico") { startActivity(Intent(this, TelaDiagnostico::class.java)) }
-        if (Configuracao.configurado(this)) botao("Ver gastos") { startActivity(Intent(this, TelaGastos::class.java)) }
 
         desenharProtecao(registro)
         desenharEnvio(registro)

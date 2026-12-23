@@ -43,16 +43,17 @@
             android:name=".TelaDiagnostico"
             android:exported="false"
             android:label="@string/nome_diagnostico" />
+        <!-- singleTop: o toque em outra notificação troca o card marcado, sem abrir uma segunda tela por cima. -->
         <activity
             android:name=".TelaGastos"
             android:exported="false"
-            android:label="@string/nome_gastos" />
-        <!-- singleTop: o toque em outra notificação troca o card marcado, sem abrir uma segunda tela por cima. -->
-        <activity
-            android:name=".TelaCards"
-            android:exported="false"
             android:launchMode="singleTop"
-            android:label="@string/nome_cards" />
+            android:label="@string/nome_gastos" />
+        <!-- A tela dos cards até a 0.10.0: uma pergunta que já estava na barra na hora da atualização continua abrindo. -->
+        <activity-alias
+            android:name=".TelaCards"
+            android:targetActivity=".TelaGastos"
+            android:exported="false" />
         <activity
             android:name=".TelaLista"
             android:exported="false"

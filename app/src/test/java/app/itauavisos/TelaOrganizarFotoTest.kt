@@ -1,15 +1,19 @@
 package app.itauavisos
 
 import android.app.Activity
-import android.content.Intent
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.widget.ScrollView
 import androidx.work.testing.WorkManagerTestInitHelper
 import app.itauavisos.core.Aviso
-import app.itauavisos.core.Horas
+import app.itauavisos.core.BuscaGastos
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -21,33 +25,43 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
+import java.util.concurrent.TimeUnit
 
-/** Fotos de Organizar gastos e da Lista de gastos, com valores inventados, em build/fotos-gastos (o GitHub as guarda junto do PR). */
+/** Fotos da tela Gastos com gastos para organizar, e da Lista de gastos, com valores inventados, em build/fotos-gastos (o GitHub as guarda junto do PR). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w393dp-h873dp-xhdpi")
-class TelaCardsFotoTest {
+class TelaOrganizarFotoTest {
     private val app = RuntimeEnvironment.getApplication()
-    private val agora = Horas.paraMs("2026-12-22T18:00:00-03:00")
+    private val agora = GastosInventados.geradoEm + 60_000
     private var n = 0
 
     @Before fun antes() {
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
         Caderno.recomecar()
         Livro.recomecar()
-        TelaCards.agora = { agora }
+        TelaGastos.agora = { agora }
+        TelaGastos.executar = { it.run() }
+        TelaGastos.buscador = { BuscaGastos.Resultado.Novo(GastosInventados.completo()) }
+        app.getSharedPreferences("configuracao", Context.MODE_PRIVATE).edit()
+            .putString("endereco", "https://script.google.com/macros/s/" + "A".repeat(30) + "/exec").putString("chave_cifrada", "x").commit()
         Livro.guarda(app).mudar { it.comecarEm(agora - 20 * 86_400_000L) }
         compra("PADARIA EXEMPLO", "7,50", 60); compra("PADARIA EXEMPLO", "9,00", 1500); compra("CINEMA EXEMPLO", "64,00", 2000)
         Livro.guarda(app).mudar { l -> l.pendentes.forEach { l.escolher(it.id, if ("CINEMA" in it.quem) "Lazer" else "Mercado") } }
         compra("PADARIA EXEMPLO", "8,00", 30)
-        compra("POSTO AVENIDA EXEMPLO", "1.260,00", 20)
-        chega("Feito. Pix enviado", "Você enviou R$ 80,00 para Marina Exemplo da Silva Santos.", 200)
+        compra("POSTO AVENIDA EXEMPLO", "20,00", 20)
+        chega("Feito. Pix enviado", "Você enviou R$ 28,00 para Marina Exemplo da Silva Santos.", 200)
         chega("Pix recebido", "Você recebeu R$ 2.900,00 de EMPRESA EXEMPLO LTDA.", 400)
-        compra("FARMACIA CENTRAL", "27,90", 1400)
-        compra("LOJA TUDO ONLINE", "79,90", 1700)
+        compra("FARMACIA CENTRAL", "15,00", 1400)
+        compra("LOJA TUDO ONLINE", "10,00", 1700)
     }
 
-    @After fun depois() { TelaCards.agora = { System.currentTimeMillis() } }
+    @After fun depois() {
+        TelaGastos.agora = { System.currentTimeMillis() }
+        TelaGastos.executar = { Thread(it).start() }
+        TelaGastos.buscador = null
+        app.getSharedPreferences("configuracao", Context.MODE_PRIVATE).edit().clear().commit()
+    }
 
     private fun chega(titulo: String, texto: String, minutos: Int) {
         val ms = agora - minutos * 60_000L
@@ -69,55 +83,70 @@ class TelaCardsFotoTest {
         File("build/fotos-gastos").apply { mkdirs() }.resolve("$nome.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         return b
     }
-    private fun cards() = Robolectric.buildActivity(TelaCards::class.java, Intent(app, TelaCards::class.java)).setup().get()
+    private fun cards() = Robolectric.buildActivity(TelaGastos::class.java, TelaGastos.paraOrganizar(app)).setup().get()
     private fun vista(v: View, comeco: String): View? =
         if (v.contentDescription?.startsWith(comeco) == true) v else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { vista(g.getChildAt(it), comeco) } }
     private fun tocar(a: Activity, comeco: String) { vista(a.window.decorView, comeco)!!.performClick(); ShadowLooper.idleMainLooper() }
-    /** Tudo na tela, sem rolar: a decisão foi card e categoria juntos na mesma tela. */
-    private fun cabe(a: Activity) = (a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup).let { it.getChildAt(0).height <= it.height }
+    private fun rolagem(a: Activity) = (a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ScrollView)
+    /** Card e categoria juntos na mesma tela, sem rolar: a parte de organizar inteira cabe na janela. */
+    private fun cabe(a: Activity): Boolean {
+        val r = rolagem(a)
+        val bloco = vista(r, "Mercado")!!.parent.parent.parent as View
+        return bloco.top >= r.scrollY && bloco.bottom <= r.scrollY + r.height - r.paddingTop - r.paddingBottom
+    }
 
-    @Test fun `foto dos cards, do dinheiro que entrou e da categoria aberta`() {
+    @Test fun `foto da tela com cards, do dinheiro que entrou e da tela inteira`() {
         val t = cards()
-        foto("5-cards", t)
+        foto("5-tela-unica", t)
         assertTrue("os cards e as categorias cabem juntos", cabe(t))
-        tocar(t, "Entrou R$ 2.900,00"); foto("6-cards-entrou", t)
-        tocar(t, "Entrou R$ 2.900,00"); tocar(t, "Mercado"); foto("7-cards-categoria-aberta", t)
+        assertEquals("e o total do mês continua à vista", 0, rolagem(t).scrollY)
+        foto("7-tela-unica-inteira", t, inteira = true)
+        foto("5-tela-unica", t)
+        tocar(t, "Entrou R$ 2.900,00"); foto("6-dinheiro-que-entrou", t)
     }
 
     @Test fun `foto com o card no ar, em cima de uma categoria`() {
         val t = cards()
-        foto("12-cards-arrastando", t)
-        val card = vista(t.window.decorView, "R$ 27,90")!!
-        val alvo = vista(t.window.decorView, "Saúde")!!
+        foto("12-arrastando", t)
+        val card = vista(t.window.decorView, "R$ 15,00")!!
         fun centro(v: View) = IntArray(2).also { v.getLocationOnScreen(it) }.let { it[0] + v.width / 2f to it[1] + v.height / 2f }
         fun toque(acao: Int, onde: Pair<Float, Float>) =
-            android.view.MotionEvent.obtain(0L, 10L, acao, onde.first, onde.second, 0).let { card.dispatchTouchEvent(it); it.recycle() }
-        val (inicio, fim) = centro(card) to centro(alvo)
-        toque(android.view.MotionEvent.ACTION_DOWN, inicio)
-        toque(android.view.MotionEvent.ACTION_MOVE, inicio.first + 80 to inicio.second + 80)
-        foto("12-cards-arrastando", t)          // desenha as opções de novo antes de o dedo chegar nelas
-        toque(android.view.MotionEvent.ACTION_MOVE, fim)
-        foto("12-cards-arrastando", t)
-        toque(android.view.MotionEvent.ACTION_UP, fim)
+            MotionEvent.obtain(0L, 10L, acao, onde.first, onde.second, 0).let { card.dispatchTouchEvent(it); it.recycle() }
+        val inicio = centro(card)
+        toque(MotionEvent.ACTION_DOWN, inicio)
+        ShadowLooper.idleMainLooper(ViewConfiguration.getLongPressTimeout() + 200L, TimeUnit.MILLISECONDS)
+        foto("12-arrastando", t)                // desenha as opções de novo antes de o dedo chegar nelas
+        val fim = centro(vista(t.window.decorView, "Saúde")!!)
+        toque(MotionEvent.ACTION_MOVE, fim)
+        foto("12-arrastando", t)
+        toque(MotionEvent.ACTION_UP, fim)
         assertTrue(Livro.ler(app).todos.any { it.categoria == "Saúde" })
+        foto("13-depois-de-soltar", t)
     }
 
     @Test fun `foto da lista`() {
         foto("8-lista", Robolectric.buildActivity(TelaLista::class.java).setup().get(), inteira = true)
     }
 
-    @Test fun `foto sem nada para organizar`() {
-        Livro.guarda(app).mudar { l -> l.pendentes.forEach { l.escolher(it.id, if (it.pedeEntrada) "Salário" else "Casa") } }
-        foto("9-cards-vazio", cards())
+    @Test fun `foto de quando o ultimo card entra`() {
+        Livro.guarda(app).mudar { l -> l.pendentes.drop(1).forEach { l.escolher(it.id, if (it.pedeEntrada) "Salário" else "Casa") } }
+        val t = cards()
+        foto("9-ultimo-card", t)
+        tocar(t, "R$ 20,00"); tocar(t, "Transporte")
+        foto("9-tudo-organizado", t)
+        assertTrue(rolagem(t).scrollY == 0)
     }
 
     @Test @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi", fontScale = 1.5f)
-    fun `foto em celular estreito com letra grande`() { foto("10-cards-letra-grande", cards(), inteira = false) }
+    fun `foto em celular estreito com letra grande`() {
+        foto("10-letra-grande-inteira", cards(), inteira = true)
+    }
 
     @Test @Config(sdk = [34], qualifiers = "w360dp-h740dp-xhdpi")
-    fun `num celular menor ainda cabe sem rolar`() {
+    fun `num celular menor a parte de organizar ainda cabe sem rolar`() {
         val t = cards()
-        foto("11-cards-celular-menor", t)
+        foto("11-celular-menor", t); foto("11-celular-menor", t)
+        rolagem(t).let { r -> (vista(r, "Mercado")!!.parent.parent.parent as View).let { r.scrollTo(0, it.top) } }
         assertTrue(cabe(t))
     }
 }

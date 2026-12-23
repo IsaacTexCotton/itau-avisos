@@ -49,10 +49,10 @@ class TelaExtratoTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
         Caderno.recomecar()
         Livro.recomecar()
-        TelaCards.agora = { agora }
+        TelaGastos.agora = { agora }
         Livro.guarda(app).mudar { it.comecarEm(agora - 20 * 86_400_000L) }
     }
-    @After fun depois() { TelaCards.agora = { System.currentTimeMillis() } }
+    @After fun depois() { TelaGastos.agora = { System.currentTimeMillis() } }
 
     private fun chega(titulo: String, texto: String, hora: String) {
         val ms = Horas.paraMs(hora)
@@ -132,7 +132,7 @@ class TelaExtratoTest {
         assertFalse(livro.todos.any { "MARINA" in it.quem })
         assertTrue(textos(t).any { it.startsWith("Guardei 25") })
         tocar(t, "Organizar gastos")
-        assertEquals(TelaCards::class.java.name, shadowOf(t).nextStartedActivity.component!!.className)
+        assertEquals(TelaGastos::class.java.name, shadowOf(t).nextStartedActivity.component!!.className)
     }
 
     @Test fun `o mesmo arquivo de novo avisa que ja entrou`() {
@@ -200,7 +200,7 @@ class TelaExtratoTest {
         val l = Robolectric.buildActivity(TelaLista::class.java).setup().get()
         tocar(l, "Colocar o extrato")
         assertEquals(TelaExtrato::class.java.name, shadowOf(l).nextStartedActivity.component!!.className)
-        val c = Robolectric.buildActivity(TelaCards::class.java, Intent(app, TelaCards::class.java)).setup().get()
+        val c = Robolectric.buildActivity(TelaGastos::class.java, Intent(app, TelaGastos::class.java)).setup().get()
         foto("19-cards-do-extrato", c)
         assertFalse(textos(c).any { "12:00" in it })
     }

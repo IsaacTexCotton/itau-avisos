@@ -367,6 +367,13 @@ class LivroCategorias {
         return soma
     }
 
+    /** Os gastos de uma categoria desde [desdeMs], do mais novo ao mais velho, com os reembolsos que descontam dela. */
+    fun daCategoria(nome: String, desdeMs: Long): List<Gasto> =
+        todos.filter { it.ms >= desdeMs && (it.categoria == nome || (it.categoria == Categorias.REEMBOLSO && it.reembolsoDe == nome)) }
+
+    /** Há escolha que as contas feitas em [ms] ainda não têm: a que não foi mandada, ou a que mudou depois. */
+    fun mudouDepoisDe(ms: Long): Boolean = gastos.values.any { !it.enviada || it.vez > ms }
+
     // ---------- memória ----------
 
     fun esquecer(chave: String) { memoria.remove(chave) }

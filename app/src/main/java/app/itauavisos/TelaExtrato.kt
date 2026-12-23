@@ -87,7 +87,7 @@ class TelaExtrato : Activity() {
             when (val r = LeitorExtrato.ler(LeitorPdf.letras(this, pdf))) {
                 is LeitorExtrato.Resultado.Lido -> {
                     Livro.acompanharNaTela(this)
-                    Result.success(PlanoExtrato.montar(r.extrato, Livro.ler(this), TelaCards.agora()))
+                    Result.success(PlanoExtrato.montar(r.extrato, Livro.ler(this), TelaGastos.agora()))
                 }
                 is LeitorExtrato.Resultado.Erro -> erro(when (r.motivo) {
                     LeitorExtrato.Motivo.SEM_TEXTO -> "Este PDF é uma imagem, sem texto para ler. Baixe o extrato em PDF pelo app do Itaú."
@@ -209,7 +209,7 @@ class TelaExtrato : Activity() {
             }).apply { text = tituloDoDia(x as String) }
         }
 
-        private fun tituloDoDia(dia: String) = Horas.nomeDoDia(Horas.inicioDoDia(dia), TelaCards.agora()).replaceFirstChar { it.uppercase() } +
+        private fun tituloDoDia(dia: String) = Horas.nomeDoDia(Horas.inicioDoDia(dia), TelaGastos.agora()).replaceFirstChar { it.uppercase() } +
             if (conferido.naoFecham.any { dia in it.de..it.ate }) " · não fecha" else ""
     }
 
@@ -275,7 +275,7 @@ class TelaExtrato : Activity() {
     private fun guardarMarcados() {
         val p = plano ?: return
         guardar.isEnabled = false
-        val agora = TelaCards.agora()
+        val agora = TelaGastos.agora()
         val entraram = Livro.tentar(this) { it.importar(p.itens, marcados, agora) }
         if (entraram == null) {
             android.widget.Toast.makeText(this, Livro.SEM_GRAVAR, android.widget.Toast.LENGTH_LONG).show()
@@ -290,8 +290,12 @@ class TelaExtrato : Activity() {
             addView(texto("Guardei " + plural(entraram, "lançamento", "lançamentos") + ".", 22f, forte = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })
             addView(texto(if (novos == 0) "Todos já têm categoria." else plural(novos, "espera", "esperam") + " a sua categoria nos cards.", 16f))
             addView(texto("Eles ficam na lista por 60 dias a partir de hoje, e os totais continuam na tela Gastos. Pode apagar o PDF se quiser.", 15f, CoresGastos.CINZA_TEXTO))
-            if (livro.pendentes.isNotEmpty()) addView(botao("Organizar gastos (${livro.pendentes.size})") { startActivity(Intent(context, TelaCards::class.java)) })
-            addView(botao("Ver a lista de gastos") { finish() })
+            if (livro.pendentes.isNotEmpty()) addView(botao("Organizar gastos (${livro.pendentes.size})") { startActivity(TelaGastos.paraOrganizar(context)) })
+            addView(botao("Ver a lista de gastos") {
+                // O extrato também se abre pela tela Gastos: a lista pode não estar por baixo.
+                startActivity(Intent(context, TelaLista::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                finish()
+            })
             addView(botao("Colocar outro PDF") { mostrarInicio() })
         }
     }

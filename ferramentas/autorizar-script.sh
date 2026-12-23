@@ -18,9 +18,11 @@ entrar() {
     read -r -p "2) Cole aqui o endereco da pagina de erro e aperte Enter: " u || return
     e=$(echo "$u" | grep -o '[?&]state=[^&[:space:]]*' | cut -d= -f2)
     c=$(echo "$u" | grep -o '[?&]code=[^&[:space:]]*' | cut -d= -f2)
+    u=${u//[[:space:]]/}
+    # So o comeco diz de que pagina e: o endereco certo tambem traz "iss=https://accounts.google.com" no meio.
     if [ -z "$u" ]; then echo ">> Veio vazio. Cole o endereco."
-    elif [[ "$u" == *oauth/error* ]]; then echo ">> O Google nao aceitou o link: ele foi copiado pela metade. Copie o link inteiro de novo."
-    elif [[ "$u" == *accounts.google.com* ]]; then echo ">> Esse e o link do Google. Falta o da pagina de erro, que comeca com localhost:8765."
+    elif [[ "$u" == https://accounts.google.com/*oauth/error* ]]; then echo ">> O Google nao aceitou o link: ele foi copiado pela metade. Copie o link inteiro de novo."
+    elif [[ "$u" == https://accounts.google.com* ]]; then echo ">> Esse e o link do Google. Falta o da pagina de erro, que comeca com localhost:8765."
     elif [ -z "$e" ] || [ -z "$c" ]; then echo ">> O endereco veio incompleto. Clique na barra, Ctrl+A, Ctrl+C."
     elif [ "$e" != "$s" ]; then echo ">> Esse endereco e de uma tentativa antiga. Use o link que esta acima."
     elif [[ "$u" != *script.projects* || "$u" != *script.deployments* ]]; then echo ">> Faltou marcar as duas caixas. Abra o link de novo e marque as duas."

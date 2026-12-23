@@ -58,6 +58,8 @@ internal class BlocoOrganizar(
     private var reembolsoId: String? = null
     private var alturaDasOpcoes = 0
     private var alturaDosCards = 0
+    /** O próximo desenho mede tudo de novo, em vez de guardar o espaço que já estava em uso. */
+    private var visitaNova = false
     private var grade = Grade.SAIDA
     private val feitas = ArrayDeque<Mudanca>()
     private val vistasCards = LinkedHashMap<String, View>()
@@ -66,6 +68,7 @@ internal class BlocoOrganizar(
     /** Onde o dedo está, para o card sair de baixo dele quando o toque longo termina. */
     private var dedoX = 0f
     private var dedoY = 0f
+    private var dedoNaTela = false
 
     private class Arraste(val gasto: Gasto, val vista: View, val x: Float, val y: Float, val rolado: Int) {
         var andou = false
@@ -90,10 +93,7 @@ internal class BlocoOrganizar(
     fun desatualizado(): Boolean = !ocupado && Livro.ler(tela).paraTexto() != livro.paraTexto()
 
     /** A tela voltou: o espaço guardado para a visita anterior não vale mais. */
-    fun recomecarVisita() {
-        alturaDosCards = 0
-        alturaDasOpcoes = 0
-    }
+    fun recomecarVisita() { visitaNova = true }
 
     fun largar() { arrastando?.let { soltar(it, null) } }
 
@@ -138,6 +138,7 @@ internal class BlocoOrganizar(
             // Sem sombra: o bloco sobe por cima dos gráficos só enquanto um card está no ar.
             outlineProvider = null
             clipChildren = false
+            clipToPadding = false
             setPadding(p.dp(12), p.dp(8), p.dp(12), p.dp(6))
             addView(topo, LinearLayout.LayoutParams(MATCH, WRAP))
             addView(cards, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = p.dp(8) })
@@ -166,7 +167,8 @@ internal class BlocoOrganizar(
         // Sempre o espaço de duas linhas enquanto há cards: trocar a frase não mexe no resto da tela.
         dica.minLines = if (temCards) 2 else 1
 
-        alturaDosCards = if (temCards) maxOf(alturaDosCards, cards.height) else 0
+        if (visitaNova) alturaDasOpcoes = 0
+        alturaDosCards = if (temCards && !visitaNova) maxOf(alturaDosCards, cards.height) else 0
         cards.minimumHeight = alturaDosCards
         cards.removeAllViews()
         vistasCards.clear()
@@ -175,11 +177,12 @@ internal class BlocoOrganizar(
         naTela.chunked(2).forEach { par ->
             val l = p.linha().apply { clipChildren = false }
             par.forEachIndexed { i, g -> l.addView(card(g), LinearLayout.LayoutParams(0, MATCH, 1f).apply { if (i > 0) marginStart = p.dp(8) }) }
-            if (par.size == 1) l.addView(View(tela), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = p.dp(8) })
+            if (par.size == 1) l.addView(View(tela), LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginStart = p.dp(8) })
             cards.addView(l, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = p.dp(8) })
         }
         if (esperam.size > naTela.size) cards.addView(p.rotulo("E mais ${esperam.size - naTela.size} depois destes.", 13f, CoresGastos.CINZA_TEXTO))
         if (temCards) desenharBaixo(gradePara(focado() ?: naTela.first().takeIf { naTela.all { g -> g.pedeEntrada } })) else alturaDasOpcoes = 0
+        visitaNova = false
         dizer(mensagem ?: dicaPadrao())
     }
 
@@ -214,7 +217,7 @@ internal class BlocoOrganizar(
     private fun desenharBaixo(nova: Grade) {
         grade = nova
         // Trocar de opções não muda a altura: o resto da tela não pula enquanto um card está na mão.
-        alturaDasOpcoes = maxOf(alturaDasOpcoes, baixo.height)
+        if (!visitaNova) alturaDasOpcoes = maxOf(alturaDasOpcoes, baixo.height)
         baixo.minimumHeight = alturaDasOpcoes
         baixo.removeAllViews()
         alvos.clear()
@@ -379,7 +382,9 @@ internal class BlocoOrganizar(
     @SuppressLint("ClickableViewAccessibility")
     private fun ligarArraste(v: View, g: Gasto) {
         v.setOnLongClickListener {
-            if (ocupado || leitorDeTela()) return@setOnLongClickListener ocupado
+            if (ocupado) return@setOnLongClickListener true
+            // Um toque longo de teclado ou de acessibilidade não tem dedo para soltar o card depois.
+            if (!dedoNaTela || leitorDeTela()) return@setOnLongClickListener false
             levantar(Arraste(g, v, dedoX, dedoY, rolagem.scrollY))
             true
         }
@@ -389,6 +394,7 @@ internal class BlocoOrganizar(
             if (a == null || a.vista !== v) {
                 dedoX = e.rawX
                 dedoY = e.rawY
+                dedoNaTela = e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_CANCEL
                 return@setOnTouchListener false
             }
             when (e.actionMasked) {
@@ -492,6 +498,7 @@ internal class BlocoOrganizar(
 
     private fun baixar(a: Arraste) {
         arrastando = null
+        dedoNaTela = false
         rolagem.removeCallbacks(rolarNaBorda)
         vista.translationZ = 0f
         cards.translationZ = 0f

@@ -130,7 +130,7 @@ object ConstrutorPainel {
 
     /**
      * [esperamNoApp]: quantos gastos esperam categoria no celular (o script pode ainda não ter recebido as últimas escolhas).
-     * [escolhasNovas]: ele escolheu categoria depois que o script fez estas contas, então as barras ainda não a mostram.
+     * [escolhasNovas]: ele escolheu categoria há pouco, e as barras podem ainda não a mostrar.
      */
     fun montar(g: Gastos, agoraMs: Long, esperamNoApp: Int = 0, escolhasNovas: Boolean = false): PainelGastos {
         val atual = g.meses.firstOrNull { it.mes == g.mesAtual } ?: g.meses.firstOrNull()

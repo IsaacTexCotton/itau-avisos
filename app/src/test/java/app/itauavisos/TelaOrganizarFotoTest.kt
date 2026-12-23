@@ -23,6 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -122,6 +123,20 @@ class TelaOrganizarFotoTest {
         toque(MotionEvent.ACTION_UP, fim)
         assertTrue(Livro.ler(app).todos.any { it.categoria == "Saúde" })
         foto("13-depois-de-soltar", t)
+    }
+
+    @Test fun `foto dos gastos de uma categoria`() {
+        val t = cards()
+        tocar(t, "Mercado")
+        val janela = ShadowAlertDialog.getLatestDialog().window!!.decorView
+        val largura = (t.resources.displayMetrics.widthPixels * .9f).toInt()
+        janela.measure(View.MeasureSpec.makeMeasureSpec(largura, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.AT_MOST))
+        janela.layout(0, 0, janela.measuredWidth, janela.measuredHeight)
+        val b = Bitmap.createBitmap(janela.measuredWidth, janela.measuredHeight, Bitmap.Config.ARGB_8888)
+        janela.draw(Canvas(b))
+        File("build/fotos-gastos").mkdirs()
+        File("build/fotos-gastos/14-categoria-aberta.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertTrue(b.height > 200)
     }
 
     @Test fun `foto da lista`() {

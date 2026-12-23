@@ -174,15 +174,123 @@ class CategoriasNoAppTest {
         assertTrue("Agora toque na categoria." in textos(tela))
     }
 
-    @Test fun `passar o dedo por cima do card sem segurar nao arrasta, porque a tela rola`() {
+    @Test @Config(sdk = [34], qualifiers = "w393dp-h600dp-xhdpi")
+    fun `passar o dedo por cima do card sem segurar rola a tela e nao arrasta`() {
         val g = compra("PADARIA EXEMPLO")
-        val tela = cards(); medir(tela)
-        val card = vista(tela, "R$ 32,50"); val (x, y) = centro(card); val (ax, ay) = centro(vista(tela, "Restaurante"))
-        evento(card, MotionEvent.ACTION_DOWN, x, y); evento(card, MotionEvent.ACTION_MOVE, x, y + 60)
+        val tela = cards()
+        val rolagem = vistas(tela).filterIsInstance<android.widget.ScrollView>().single()
+        rolagem.scrollTo(0, 0)
+        val card = vista(tela, "R$ 32,50"); val (x, y) = centro(card)
+        val raiz = tela.window.decorView            // o toque entra pela janela, como no celular
+        evento(raiz, MotionEvent.ACTION_DOWN, x, y)
+        for (i in 1..6) evento(raiz, MotionEvent.ACTION_MOVE, x, y - 40f * i)
+        assertTrue("rolou ${rolagem.scrollY}", rolagem.scrollY > 0)
+        evento(raiz, MotionEvent.ACTION_UP, x, y - 240f)
+        ShadowLooper.idleMainLooper()
         assertEquals(0f, card.translationY)
-        evento(card, MotionEvent.ACTION_MOVE, ax, ay); evento(card, MotionEvent.ACTION_UP, ax, ay)
+        assertFalse(card.isSelected)
         assertEquals("", g.agora().categoria)
     }
+
+    // ---------- achados da revisão independente de 23/12/2026 ----------
+
+    private val raizDp get() = app.resources.displayMetrics.density
+
+    @Test fun `com um card so, ou tres, o ultimo aparece do tamanho dos outros`() {
+        fun alturas(t: Activity) = vistas(t).filter { it.contentDescription?.startsWith("R$ 32,50") == true }.map { it.height / raizDp }
+        compra("LOJA A")
+        assertTrue(alturas(cards()).toString(), alturas(cards()).single() >= 96)
+        compra("LOJA B"); compra("LOJA C")
+        val tres = alturas(cards())
+        assertTrue(tres.toString(), tres.size == 3 && tres.all { it >= 96 })
+    }
+
+    @Test fun `numeros que chegam com um card marcado nao tiram as categorias do lugar`() {
+        configurar()
+        try {
+            compra("LOJA A")
+            TelaGastos.guarda(app).gravar(resumo())
+            val fila = ArrayDeque<Runnable>()
+            TelaGastos.executar = { fila.add(it) }
+            for (resposta in listOf(BuscaGastos.Resultado.SemRede, BuscaGastos.Resultado.Novo(resumo()))) {
+                TelaGastos.buscador = { resposta }
+                val tela = cards()
+                tocar(tela, "R$ 32,50")
+                val antes = centro(vista(tela, "Mercado"))
+                fila.removeFirst().run(); ShadowLooper.idleMainLooper()
+                assertEquals("$resposta", antes, centro(vista(tela, "Mercado")))
+            }
+        } finally { desconfigurar() }
+    }
+
+    @Test fun `o aviso de sem internet nao pisca a cada tentativa`() {
+        configurar()
+        try {
+            TelaGastos.guarda(app).gravar(resumo())
+            val tela = cards()
+            assertTrue(textos(tela).any { it.startsWith("Sem internet agora") })
+            TelaGastos.executar = { }
+            botao(tela, "Atualizar").performClick()
+            assertTrue(textos(tela).any { it.startsWith("Sem internet agora") } && "Atualizando..." in textos(tela))
+        } finally { desconfigurar() }
+    }
+
+    @Test fun `ao voltar para a tela, o espaco dos cards que ja foram nao fica`() {
+        repeat(4) { compra("LOJA $it") }
+        val c = Robolectric.buildActivity(TelaGastos::class.java, TelaGastos.paraOrganizar(app)).setup()
+        val tela = c.get(); ShadowLooper.idleMainLooper()
+        val bloco = vista(tela, "Mercado").parent.parent.parent as View
+        val cheio = bloco.height
+        repeat(3) { i -> tocar(tela, "R$ 32,50, Compra em LOJA $i"); tocar(tela, "Mercado") }
+        assertEquals(cheio, bloco.height)
+        c.pause().resume(); ShadowLooper.idleMainLooper()
+        assertTrue("${bloco.height} de $cheio", bloco.height < cheio - 90 * raizDp)
+    }
+
+    @Test fun `toque longo sem dedo, de teclado ou de acessibilidade, nao prende a tela`() {
+        compra("LOJA A")
+        val tela = cards()
+        vista(tela, "R$ 32,50").performLongClick(); ShadowLooper.idleMainLooper()
+        tocar(tela, "R$ 32,50"); tocar(tela, "Mercado")
+        assertTrue("Tudo organizado" in textos(tela))
+    }
+
+    @Test fun `compra parcelada aparece na janela com o valor da parcela, que e o que soma`() {
+        val g = chega("Compra aprovada", "Compra de R$ 1.200,00 em 12x no cartão final #a1b2, em LOJA P.")
+        Livro.guarda(app).mudar { it.escolher(g.id, "Casa") }
+        compra("LOJA A")
+        tocar(cards(), "Casa")
+        val janela = ShadowAlertDialog.getLatestDialog() as AlertDialog
+        assertTrue(janela.listView.adapter.getItem(0).toString().startsWith("R$ 100,00 por mês · Compra em LOJA P (12x)"))
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w320dp-h480dp-xhdpi")
+    fun `o lembrete que a versao anterior deixou na barra tambem abre nos cards`() {
+        repeat(4) { compra("LOJA $it") }
+        val i = Intent().setClassName(app, "app.itauavisos.TelaCards")
+        val tela = Robolectric.buildActivity(TelaGastos::class.java, i).setup().get(); ShadowLooper.idleMainLooper()
+        assertTrue(vistas(tela).filterIsInstance<android.widget.ScrollView>().single().scrollY > 0)
+    }
+
+    private fun configurar() {
+        app.getSharedPreferences("configuracao", Context.MODE_PRIVATE).edit()
+            .putString("endereco", "https://script.google.com/macros/s/" + "A".repeat(30) + "/exec").putString("chave_cifrada", "x").commit()
+        TelaGastos.executar = { it.run() }
+        TelaGastos.buscador = { BuscaGastos.Resultado.SemRede }
+    }
+
+    private fun desconfigurar() {
+        TelaGastos.buscador = null
+        TelaGastos.executar = { Thread(it).start() }
+        app.getSharedPreferences("configuracao", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    private fun resumo() = Gastos(
+        geradoEmMs = agora, mesAtual = "2026-12", inicioMesAtual = "2026-12-05", diasDecorridos = 1,
+        meses = listOf(MesGasto("2026-12", "2026-12-05", 0, 0, 0, 0, 9000, -9000, 0, null)),
+        porCategoria = listOf(GastoCategoria("Mercado", listOf(9000), 9000)),
+        dias = listOf(GastoDia("2026-12-05", 9000)), aClassificar = 0, semSalarioHaDias = null,
+    )
 
     @Test @Config(sdk = [34], qualifiers = "w320dp-h480dp-xhdpi")
     fun `perto da borda a tela rola com o card na mao, ate o bloco caber`() {
@@ -204,18 +312,10 @@ class CategoriasNoAppTest {
     }
 
     @Test fun `depois de escolher, a tela diz que os numeros demoram e ja manda a escolha`() {
-        app.getSharedPreferences("configuracao", Context.MODE_PRIVATE).edit()
-            .putString("endereco", "https://script.google.com/macros/s/" + "A".repeat(30) + "/exec").putString("chave_cifrada", "x").commit()
-        TelaGastos.executar = { it.run() }
-        TelaGastos.buscador = { BuscaGastos.Resultado.SemRede }
+        configurar()
         try {
             compra("LOJA A")
-            TelaGastos.guarda(app).gravar(Gastos(
-                geradoEmMs = agora, mesAtual = "2026-12", inicioMesAtual = "2026-12-05", diasDecorridos = 1,
-                meses = listOf(MesGasto("2026-12", "2026-12-05", 0, 0, 0, 0, 9000, -9000, 0, null)),
-                porCategoria = listOf(GastoCategoria("Mercado", listOf(9000), 9000)),
-                dias = listOf(GastoDia("2026-12-05", 9000)), aClassificar = 0, semSalarioHaDias = null,
-            ))
+            TelaGastos.guarda(app).gravar(resumo())
             val tela = cards()
             val t = textos(tela)
             assertTrue(t.toString(), listOf("Gastei até hoje", "R$ 90,00", "1 gasto para organizar", "Onde foi").all { it in t })
@@ -223,11 +323,7 @@ class CategoriasNoAppTest {
             tocar(tela, "R$ 32,50"); tocar(tela, "Mercado")
             assertTrue("As categorias que você escolhe no app entram nestes números em até 5 minutos." in textos(tela))
             assertEquals(1, androidx.work.WorkManager.getInstance(app).getWorkInfosForUniqueWork("envio").get().size)
-        } finally {
-            TelaGastos.buscador = null
-            TelaGastos.executar = { Thread(it).start() }
-            app.getSharedPreferences("configuracao", Context.MODE_PRIVATE).edit().clear().commit()
-        }
+        } finally { desconfigurar() }
     }
 
     @Test fun `os numeros que chegam com um card no ar esperam ele pousar`() {

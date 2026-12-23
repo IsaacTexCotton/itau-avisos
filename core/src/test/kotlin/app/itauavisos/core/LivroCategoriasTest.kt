@@ -365,15 +365,16 @@ class LivroCategoriasTest {
         assertEquals(emptyList(), livro.daCategoria("Casa", agora + dia))
     }
 
-    @Test fun `sabe se ha escolha mais nova que as contas do script`() {
+    @Test fun `sabe se ha escolha que os numeros do script podem ainda nao ter`() {
         val a = entra(compra("LOJA A"))
-        assertEquals(false, livro.mudouDepoisDe(0), "gasto sem escolha não conta")
-        livro.relogio = { 5_000 }
+        val minuto = 60_000L
+        assertEquals(false, livro.escolhaACaminho(agora), "gasto sem escolha não conta")
+        livro.relogio = { agora }
         livro.escolher(a.id, "Casa")
-        assertEquals(true, livro.mudouDepoisDe(9_000), "ainda não foi mandada")
+        assertEquals(true, livro.escolhaACaminho(agora + 600 * minuto), "ainda não foi mandada")
         livro.marcarEnviadas(livro.paraEnviar(9))
-        assertEquals(true, livro.mudouDepoisDe(4_000))
-        assertEquals(false, livro.mudouDepoisDe(9_000))
+        assertEquals(true, livro.escolhaACaminho(agora + 9 * minuto))
+        assertEquals(false, livro.escolhaACaminho(agora + 11 * minuto))
     }
 
     @Test fun `valor digitado`() {

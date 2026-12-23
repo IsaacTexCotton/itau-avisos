@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
@@ -59,6 +60,8 @@ class TelaGastos : Activity() {
         val conteudo = p.coluna().apply {
             clipChildren = false
             clipToPadding = false
+            // Só para o foco: o leitor de tela continua lendo cada parte sozinha, e não a tela toda como uma coisa só.
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setPadding(p.dp(16), p.dp(8), p.dp(16), p.dp(24))
             // O foco fica aqui: redesenhar um bloco não leva a tela de volta para o começo.
             isFocusableInTouchMode = true
@@ -84,7 +87,8 @@ class TelaGastos : Activity() {
     }
 
     private fun lerPedido(i: Intent) {
-        irParaOrganizar = i.getBooleanExtra(ORGANIZAR, false) || i.hasExtra(Perguntas.ID_GASTO)
+        // O nome antigo da tela dos cards: uma pergunta ou um lembrete que a versão anterior deixou na barra.
+        irParaOrganizar = i.getBooleanExtra(ORGANIZAR, false) || i.hasExtra(Perguntas.ID_GASTO) || i.component?.className?.endsWith(".TelaCards") == true
         organizar.escolher(i.getStringExtra(Perguntas.ID_GASTO))
     }
 
@@ -128,8 +132,7 @@ class TelaGastos : Activity() {
             desenharNumeros()
             return
         }
-        buscando = true
-        problema = null
+        buscando = true                     // o problema anterior fica à vista até a resposta chegar
         desenharNumeros()
         val contexto = applicationContext
         executar {
@@ -169,12 +172,32 @@ class TelaGastos : Activity() {
         val livro = Livro.ler(this)
         val g = copia
         val esperam = livro.pendentes.size
-        val dados = g?.let { ConstrutorPainel.montar(it, agora(), esperam, livro.mudouDepoisDe(it.geradoEmMs)) }
+        val dados = g?.let { ConstrutorPainel.montar(it, agora(), esperam, livro.escolhaACaminho(agora())) }
+        val alturaDoTopo = topo.height
         topo.removeAllViews()
         topo.desenharTopo(dados, livro)
+        segurarCategorias(alturaDoTopo)
         painel.removeAllViews()
         if (dados != null) painel.desenharPainel(dados, esperam)
         painel.desenharAtalhos()
+    }
+
+    /**
+     * Com um card marcado, o próximo toque é numa categoria: se o começo da tela muda de altura (chegou um aviso, saiu outro), as
+     * categorias ficam onde estavam. O começo não encolhe até a escolha, e o que ele cresce a rolagem compensa antes de desenhar.
+     */
+    private fun segurarCategorias(antes: Int) {
+        val segura = organizar.escolhido != null && antes > 0
+        topo.minimumHeight = if (segura) antes else 0
+        if (!segura) return
+        topo.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                topo.viewTreeObserver.removeOnPreDrawListener(this)
+                val cresceu = topo.height - antes
+                if (cresceu > 0) rolagem.scrollBy(0, cresceu)
+                return cresceu <= 0
+            }
+        })
     }
 
     private fun LinearLayout.desenharTopo(d: PainelGastos?, livro: LivroCategorias) {
@@ -288,7 +311,9 @@ class TelaGastos : Activity() {
         AlertDialog.Builder(this)
             .setCustomTitle(cabeca)
             .setItems(dela.map { g ->
-                (if (g.entrou) "+ " else "") + TextosGastos.reais(g.centavos) + " · " + g.resumo + " · " + Horas.nomeDoDia(g.ms, agora())
+                // De uma compra parcelada, a soma conta uma parcela.
+                val valor = if (g.parcelas > 1) TextosGastos.reais(g.total / g.parcelas) + " por mês" else TextosGastos.reais(g.centavos)
+                (if (g.entrou) "+ " else "") + valor + " · " + g.resumo + " · " + Horas.nomeDoDia(g.ms, agora())
             }.toTypedArray()) { _, i -> correcao.abrir(dela[i]) }
             .setNegativeButton("Fechar", null)
             .show()

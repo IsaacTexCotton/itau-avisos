@@ -23,6 +23,9 @@ Segue o formato Keep a Changelog e versões SemVer.
 - "Meses" mostra por escrito quanto você gastou e recebeu, e a barra do mês atual ficou mais fácil de ver.
 - "Colocar o extrato (PDF)" também abre daqui.
 
+### Corrigido (app 0.11.0)
+- Com 1 ou 3 gastos esperando categoria, o último card não aparecia (ficava com menos de um milímetro de altura). Vinha desde a 0.9.0.
+
 ## [0.10.0] - 2026-12-22
 
 ### Adicionado (app 0.10.0, extrato em PDF)

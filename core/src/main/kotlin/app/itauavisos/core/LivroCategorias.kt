@@ -371,8 +371,11 @@ class LivroCategorias {
     fun daCategoria(nome: String, desdeMs: Long): List<Gasto> =
         todos.filter { it.ms >= desdeMs && (it.categoria == nome || (it.categoria == Categorias.REEMBOLSO && it.reembolsoDe == nome)) }
 
-    /** Há escolha que as contas feitas em [ms] ainda não têm: a que não foi mandada, ou a que mudou depois. */
-    fun mudouDepoisDe(ms: Long): Boolean = gastos.values.any { !it.enviada || it.vez > ms }
+    /**
+     * Há escolha que os números do script podem ainda não ter: a que não foi mandada, ou a dos últimos minutos ([DEMORA_MS]). A hora
+     * dos números não serve para saber: o script só a troca quando os totais mudam.
+     */
+    fun escolhaACaminho(agoraMs: Long): Boolean = gastos.values.any { !it.enviada || (it.vez > 0 && agoraMs - it.vez < DEMORA_MS) }
 
     // ---------- memória ----------
 
@@ -441,6 +444,8 @@ class LivroCategorias {
         const val MINUTO_DO_LEMBRETE = 20 * 60 + 30
         /** Um aviso mais velho que isto não vira pergunta na barra: fica para os cards e o lembrete da noite. */
         const val VALE_PERGUNTAR_MS = 6 * 3_600_000L
+        /** O script aplica as escolhas a cada 5 minutos; o dobro cobre a que chegou logo depois de uma passada. */
+        const val DEMORA_MS = 10 * 60_000L
         const val SALARIO_NO_APP = "Salário lançado no app"
         private const val DIA_MS = 86_400_000L
         private const val TAMANHO_QUEM = 60

@@ -52,10 +52,11 @@ data class PainelWidget(
 
         /**
          * Do mais grave ao mais leve. A hora do último aviso não entra: um dia sem gasto não é leitura parada.
-         * [contarQuemNaoRodou]: o vigia e o autoteste que nunca rodaram (app recém-instalado) contam como atrasados?
+         * [comOPassado]: conta o que ainda não rodou (app recém-instalado) e o último autoteste sem permissão. Na tela Gastos não conta: o
+         * que nunca rodou não é problema, e a permissão se confere na hora.
          */
-        internal fun estado(r: RegistroAvisos, acesso: Boolean, agoraMs: Long, contarQuemNaoRodou: Boolean = true): Pair<Nivel, String> {
-            fun atrasou(ms: Long, horas: Long) = if (ms == 0L) contarQuemNaoRodou else agoraMs - ms > horas * HORA_MS
+        internal fun estado(r: RegistroAvisos, acesso: Boolean, agoraMs: Long, comOPassado: Boolean = true): Pair<Nivel, String> {
+            fun atrasou(ms: Long, horas: Long) = if (ms == 0L) comOPassado else agoraMs - ms > horas * HORA_MS
             val v = r.vigia
             val t = r.autoteste
             return when {
@@ -67,7 +68,7 @@ data class PainelWidget(
                     Nivel.ATENCAO to "Atenção: o vigia não confere há mais de ${Diagnostico.HORAS_SEM_VIGIA} horas"
                 atrasou(t.ultimoResultadoMs, Diagnostico.HORAS_SEM_AUTOTESTE) ->
                     Nivel.ATENCAO to "Atenção: autoteste atrasado"
-                t.ultimoResultado == Autoteste.Resultado.SEM_PERMISSAO -> Nivel.ATENCAO to "Atenção: autoteste sem permissão de notificação"
+                comOPassado && t.ultimoResultado == Autoteste.Resultado.SEM_PERMISSAO -> Nivel.ATENCAO to "Atenção: autoteste sem permissão de notificação"
                 r.parado.isNotEmpty() -> Nivel.ATENCAO to "Atenção: envio ao Gmail parado"
                 else -> Nivel.LENDO to "Lendo os avisos"
             }

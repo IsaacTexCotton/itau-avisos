@@ -29,6 +29,8 @@ class TelaLista : TelaDeTextos() {
     /** Um extrato traz centenas de gastos: montar todos de uma vez deixaria a tela lenta. */
     private var mostrando = DE_CADA_VEZ
     private val correcao = CorrecaoDeGasto(this, ::mudar)
+    /** A linha que abriu a janela de categoria: o leitor de tela volta para ela. */
+    private var tocada = -1
 
     override fun onResume() {
         super.onResume()
@@ -43,9 +45,13 @@ class TelaLista : TelaDeTextos() {
     }
 
     private fun desenhar() {
+        refazer(tocada) { montar() }
+        tocada = -1
+    }
+
+    private fun montar() {
         val livro = Livro.ler(this)
         val agora = TelaGastos.agora()
-        conteudo.removeAllViews()
         explicarErroEscolhas(livro.erro)?.let { por(p.recado(it), 8) }
         texto("Toque num gasto para trocar a categoria.")
         val lugares = livro.lugares
@@ -57,9 +63,7 @@ class TelaLista : TelaDeTextos() {
         val todos = livro.todos
         if (todos.isEmpty()) texto("Ainda não há gastos aqui. Eles aparecem quando o Itaú avisar.", 15f, topo = 16)
         todos.take(mostrando).groupBy { Horas.dia(it.ms) }.values.forEach { doDia ->
-            texto(Horas.nomeDoDia(doDia.first().ms, agora).replaceFirstChar { it.uppercase() }, 17f, negrito = true, topo = 18).also {
-                if (android.os.Build.VERSION.SDK_INT >= 28) it.isAccessibilityHeading = true
-            }
+            subtitulo(Horas.nomeDoDia(doDia.first().ms, agora).replaceFirstChar { it.uppercase() }, 17f, topo = 18)
             doDia.forEach { linhaDoGasto(it) }
         }
         if (todos.size > mostrando) botao("Mostrar mais antigos (${todos.size - mostrando})") { mostrando += DE_CADA_VEZ; desenhar() }
@@ -81,10 +85,13 @@ class TelaLista : TelaDeTextos() {
             isFocusable = true
             addView(nomes, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = p.dp(10) })
             addView(p.rotulo(valor, 15f, forte = true))
-            contentDescription = "$valor, ${g.resumo}, $situacao. Trocar a categoria."
+            background = p.tocavel(null)
+            p.comFoco(this)
+            contentDescription = "$valor, ${g.resumo}, $situacao"
+            accessibilityDelegate = Pecas.comoBotao("trocar a categoria")
             nomes.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             getChildAt(1).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            setOnClickListener { correcao.abrir(g) }
+            setOnClickListener { tocada = conteudo.indexOfChild(this); correcao.abrir(g) }
         }
         conteudo.addView(linha)
         conteudo.addView(View(this).apply { setBackgroundColor(Cores.LINHA) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, p.dp(1)))

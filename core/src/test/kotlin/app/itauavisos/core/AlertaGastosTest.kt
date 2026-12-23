@@ -40,6 +40,13 @@ class AlertaGastosTest {
         assertEquals("Atenção: falta a permissão de notificações", a.texto)
     }
 
+    @Test fun `com a permissao devolvida, o autoteste antigo que ficou sem ela nao vira alerta`() {
+        val r = saudavel().apply { anotarAutotesteImpedido(Autoteste.Resultado.SEM_PERMISSAO, agora - hora) }
+        assertNull(alerta(r))
+        assertEquals("Atenção: falta a permissão de notificações", alerta(r, notifica = false)!!.texto)
+        assertEquals("Atenção: autoteste sem permissão de notificação", PainelWidget.montar(r, true, agora, true).estado, "o widget não confere a permissão")
+    }
+
     @Test fun `envio parado aparece mesmo antes do primeiro vigia`() {
         assertTrue("envio" in alerta(RegistroAvisos().apply { parar("chave_invalida") })!!.texto)
     }

@@ -12,7 +12,6 @@ internal object Partida {
         Envio.garantirSinalDeVida(tela)
         VigiaLeitura.agendar(tela)
         IconeFixo.garantir(tela)
-        Livro.acompanharNaTela(tela)
         WidgetTela.atualizar(tela)
     }
 

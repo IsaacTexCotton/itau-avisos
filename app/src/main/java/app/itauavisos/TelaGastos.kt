@@ -71,6 +71,8 @@ class TelaGastos : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // O app já estava aberto por uma notificação, e o ícone (ou o widget) abriria uma segunda Gastos por cima do que ele fazia.
+        if (!isTaskRoot && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) return finish()
         p = Pecas(this)
         topo = montarTopo()
         painel = p.coluna()
@@ -102,7 +104,8 @@ class TelaGastos : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        lerPedido(intent)
+        // O ícone, o widget e a notificação fixa só trazem o app de volta: o card marcado continua marcado.
+        if (!intent.hasCategory(Intent.CATEGORY_LAUNCHER)) lerPedido(intent)
     }
 
     private fun lerPedido(i: Intent) {
@@ -290,7 +293,7 @@ class TelaGastos : Activity() {
                 when {
                     buscando -> "Buscando os números no script..."
                     problema == null -> "Ainda não há números guardados."
-                    else -> "Ainda não há números guardados neste aparelho."
+                    else -> "Ainda não há números guardados neste celular."
                 },
                 topo = 0,
             )
@@ -307,6 +310,7 @@ class TelaGastos : Activity() {
                 addView(p.coluna().apply {
                     addView(p.rotulo(valor, 15f, forte = true))
                     addView(p.rotulo(nome, 13f))
+                    numaParadaSo("$nome: $valor")
                 }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { if (i > 0) marginStart = p.dp(10) })
             }
         }, topo = 10)
@@ -321,7 +325,6 @@ class TelaGastos : Activity() {
             setPadding(p.dp(10), p.dp(6), p.dp(10), p.dp(6))
             compoundDrawablePadding = p.dp(8)
             setCompoundDrawablesRelative(getDrawable(desenho)?.apply { setBounds(0, 0, p.dp(20), p.dp(20)) }, null, null, null)
-            setTextIsSelectable(true)
         }
     }
 
@@ -349,7 +352,8 @@ class TelaGastos : Activity() {
         if (d.ritmo != null || d.mesmoPonto.isNotEmpty()) secao("Ritmo do mês", null)
         d.ritmo?.let {
             por(GraficoRitmo(context, it), topo = 8)
-            legenda(Cores.TANGERINA_ESCURA to it.nomeAtual, Cores.CINZA to it.nomeAnterior)
+            // O ponto é o mesmo do gráfico: a legenda não depende só da cor.
+            legenda(Cores.TANGERINA_ESCURA to it.nomeAtual, Cores.CINZA to it.nomeAnterior, ponto = true)
         }
         if (d.mesmoPonto.isNotEmpty()) {
             texto("Gasto até o mesmo dia de cada mês", tamanho = 13f, cor = Cores.TINTA_CLARA, topo = 2)
@@ -398,7 +402,7 @@ class TelaGastos : Activity() {
         addView(p.desenho(if (c.semCategoria) R.drawable.cat_sem else VisualDaCategoria.de(c.nome)?.desenho ?: R.drawable.cat_outros, 24))
         addView(p.coluna().apply {
             // Com letra grande a seta sai, para o nome caber numa linha.
-            addView(par(c.nome, TextosGastos.reais(c.valor), seta = toca && !letraGrande()), LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(par(c.nome, TextosGastos.reais(c.valor), seta = if (letraGrande()) null else toca), LinearLayout.LayoutParams(MATCH, WRAP))
             addView(BarraDeQuadrados(context, c.fracao, c.marca, noMaior, if (c.semCategoria) Cores.CINZA else Cores.TANGERINA_ESCURA).apply { contentDescription = c.antes },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = p.dp(2) })
         }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = p.dp(12) })
@@ -407,6 +411,7 @@ class TelaGastos : Activity() {
         if (!toca) return@apply
         isFocusable = true
         background = p.tocavel(null)
+        p.comFoco(this)
         accessibilityDelegate = Pecas.comoBotao(if (c.semCategoria) "organizar" else "ver os gastos")
         setOnClickListener { if (c.semCategoria) organizar.porNaVista() else abrirCategoria(c.nome) }
     }
@@ -470,19 +475,25 @@ class TelaGastos : Activity() {
         frase?.let { texto(it, tamanho = 13f, cor = Cores.TINTA_CLARA, topo = 2) }
     }
 
-    /** Nome à esquerda e valor à direita. O nome quebra a linha se for comprido; o valor nunca é cortado. */
-    private fun par(nome: String, valor: String, forte: Boolean = true, seta: Boolean = false): View = p.linha().apply {
+    /**
+     * Nome à esquerda e valor à direita. O nome quebra a linha se for comprido; o valor nunca é cortado. [seta]: false guarda o lugar dela, para
+     * os valores ficarem na mesma coluna.
+     */
+    private fun par(nome: String, valor: String, forte: Boolean = true, seta: Boolean? = null): View = p.linha().apply {
         gravity = Gravity.CENTER_VERTICAL
         addView(p.rotulo(nome, 15f), LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = p.dp(10) })
         addView(p.rotulo(valor, 15f, forte = forte), LinearLayout.LayoutParams(WRAP, WRAP))
-        if (seta) addView(p.rotulo("›", 18f, Cores.TINTA_CLARA).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+        if (seta != null) addView(p.rotulo("›", 18f, Cores.TINTA_CLARA).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; if (!seta) visibility = View.INVISIBLE },
             LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = p.dp(8) })
     }
 
-    private fun LinearLayout.legenda(vararg itens: Pair<Int, String>) {
-        for ((cor, nome) in itens) {
+    /** [ponto]: o primeiro item ganha um ponto redondo no lugar do traço. */
+    private fun LinearLayout.legenda(vararg itens: Pair<Int, String>, ponto: Boolean = false) {
+        itens.forEachIndexed { i, (cor, nome) ->
+            val redondo = ponto && i == 0
             val linha = p.linha().apply { gravity = Gravity.CENTER_VERTICAL }
-            linha.addView(View(context).apply { setBackgroundColor(cor) }, LinearLayout.LayoutParams(p.dp(16), p.dp(3)).apply { marginEnd = p.dp(8) })
+            linha.addView(View(context).apply { background = p.moldura(cor, if (redondo) 6 else 0) },
+                LinearLayout.LayoutParams(p.dp(if (redondo) 12 else 16), p.dp(if (redondo) 12 else 3)).apply { marginStart = p.dp(if (redondo) 2 else 0); marginEnd = p.dp(if (redondo) 10 else 8) })
             linha.addView(p.rotulo(nome, 13f, Cores.TINTA_CLARA))
             por(linha, topo = 4)
         }
@@ -490,24 +501,33 @@ class TelaGastos : Activity() {
 
     private fun LinearLayout.calendario(semanas: List<SemanaCalendario>) {
         val cabeca = p.linha()
-        DIAS_DA_SEMANA.forEach { cabeca.addView(p.rotulo(it, 13f, Cores.TINTA_CLARA).apply { gravity = Gravity.CENTER; maxLines = 1; p.encolher(this, 7, 13) }, casa(p.sp(20f))) }
+        // Com letra grande a coluna do total sai, e ele vai por escrito embaixo da semana: espremido, ficaria menor que o resto.
+        val colunaDoTotal = !letraGrande()
+        DIAS_DA_SEMANA.dropLast(if (colunaDoTotal) 0 else 1).forEach { cabeca.addView(p.rotulo(it, 13f, Cores.TINTA_CLARA).apply { gravity = Gravity.CENTER; maxLines = 1; p.encolher(this, 7, 13) }, casa(p.sp(20f))) }
         por(cabeca, topo = 10)
         for (s in semanas) {
             val linha = p.linha()
-            for (c in s.dias) {
+            s.dias.forEachIndexed { i, c ->
                 if (c == null) {
                     linha.addView(View(context), casa())
                 } else {
                     val (fundo, tinta) = Cores.TONS[c.tom.coerceIn(0, Cores.TONS.size - 1)]
                     linha.addView(celula(c.dia.toString(), c.texto, tinta).apply {
                         background = GradientDrawable().apply { setColor(fundo); cornerRadius = p.dp(6).toFloat() }
-                        contentDescription = "Dia ${c.dia}: ${c.texto} reais"
+                        numaParadaSo("${NOMES_DOS_DIAS[i]}, dia ${c.dia}: ${c.texto} reais")
                     }, casa())
                 }
             }
-            linha.addView(celula("", s.total, Cores.TINTA).apply { contentDescription = "Total da semana: ${s.total} reais" }, casa())
+            if (colunaDoTotal) linha.addView(celula("", s.total, Cores.TINTA).apply { numaParadaSo("Total da semana: ${s.total} reais") }, casa())
             por(linha, topo = 3)
+            if (!colunaDoTotal) texto("Semana: R$ ${s.total}", tamanho = 13f, cor = Cores.TINTA_CLARA, topo = 2)
         }
+    }
+
+    /** O leitor de tela lê o conjunto de uma vez, em vez de parar em cada pedaço. */
+    private fun ViewGroup.numaParadaSo(t: String) {
+        contentDescription = t
+        for (i in 0 until childCount) getChildAt(i).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
 
     private fun celula(dia: String, valor: String, tinta: Int) = p.coluna().apply {
@@ -527,10 +547,11 @@ class TelaGastos : Activity() {
         addView(v, LinearLayout.LayoutParams(MATCH, altura).apply { topMargin = p.dp(topo) })
 
     private fun LinearLayout.texto(t: String, tamanho: Float = 15f, negrito: Boolean = false, topo: Int = 6, cor: Int = Cores.TINTA) =
-        por(p.rotulo(t, tamanho, cor, negrito).apply { setTextIsSelectable(true) }, topo = topo)
+        por(p.rotulo(t, tamanho, cor, negrito), topo = topo)
 
     companion object {
         private val DIAS_DA_SEMANA = listOf("seg", "ter", "qua", "qui", "sex", "sáb", "dom", "total")
+        private val NOMES_DOS_DIAS = listOf("Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo")
         private const val ESCOLHIDO = "escolhido"
         private const val ORGANIZAR = "organizar"
         private const val TRES_DIAS_MS = 3 * 86_400_000L

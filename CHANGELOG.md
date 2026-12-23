@@ -26,6 +26,16 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ### Adicionado (app 0.12.0)
 - Em Verificações, um botão para a permissão de notificações, quando ela falta.
+- Com o card na mão, a frase "Solte para pôr em…" aparece também em cima, onde o card não tapa.
+
+### Corrigido (app 0.12.0)
+- Sair de Verificações para copiar a chave não apaga mais o endereço digitado, e um erro aparece no próprio campo.
+- O nome do lugar aparece inteiro no card também com letra grande.
+- A liberação de bateria tem o mesmo nome em todas as telas (antes, "ligada" era bom numa e ruim na outra), e o ajuste 6 diz "desmarque" quando
+  está errado.
+- O widget não deixa mais encolher até cortar os movimentos.
+- Leitor de tela e teclado: cada dia do calendário é lido de uma vez, com o dia da semana; texto comum não se anuncia mais como botão; o foco
+  do teclado aparece em todos os botões.
 
 ## [0.11.0] - 2026-12-23
 

@@ -8,7 +8,8 @@ Pedidos do Isaac (23/12/2026): montar juntos uma identidade visual (sério e dis
 - O app abre em `TelaGastos`. A tela antiga virou `TelaVerificacoes`: leitura, proteção, envio e avisos lidos.
 - A entrada do Android continua com o nome `.TelaAvisos`, agora um apelido (`activity-alias`) que aponta para `TelaGastos`. Se o nome mudasse, a
   atualização tiraria o ícone da tela inicial, e o widget e a notificação fixa já criados não abririam.
-- O widget e a notificação fixa fazem o mesmo pedido do ícone: com o app aberto, voltam para onde ele estava.
+- O widget e a notificação fixa fazem o mesmo pedido do ícone: com o app aberto, voltam para onde ele estava. O card marcado continua marcado, e se o
+  app nasceu de uma notificação a segunda Gastos que o Android criaria se fecha sozinha (`TelaGastos.onCreate`).
 - `Partida` junta o que a tela aberta põe em dia (sinal de vida, vigia, ícone fixo, avisos novos, widget) e o pedido da permissão de notificações,
   feito uma vez ao abrir o app.
 - `AlertaGastos` (em `core`) decide o alerta de Gastos com as frases do widget: leitura parada, permissão faltando, envio parado, script calado há
@@ -20,7 +21,7 @@ Pedidos do Isaac (23/12/2026): montar juntos uma identidade visual (sério e dis
 |---|---|---|
 | Tangerina | #FF9B42 | Topo das telas e do widget, fundo do ícone. Só leva texto em Tinta |
 | Tangerina escura | #D9600A | Linha do mês, barras, ponto de hoje. Nunca em texto |
-| Pêssego | #FFE3C9 | Card marcado |
+| Pêssego | #FFE3C9 | Card marcado e categoria embaixo do card na mão |
 | Tinta | #241307 | Texto, desenho do ícone, borda do card marcado, botão da ação principal |
 | Tinta clara | #5E5047 | Texto de apoio |
 | Areia | #F3EEEA | Botão comum, dia sem gasto |
@@ -38,6 +39,12 @@ verde-azulado não ficam direto sobre a tangerina: no topo vão numa caixa branc
 Figtree (400 e 700), algarismos da mesma largura (`tnum`), pelo tema `TemaCanhoto`. Total 38; título de parte 17 em negrito; texto e valor 15; apoio 13, o
 menor, a não ser quando o texto encolhe para caber. O widget usa a letra do sistema, porque quem o desenha é o lançador do celular. Toque de 48 dp, margem 16, espaço 8,
 canto 12 (18 no widget), topo reto. Uma ação principal por tela, no máximo.
+
+## Leitor de tela e teclado
+
+Texto só é copiável onde serve (relatório e avisos lidos), porque copiável também se anuncia como tocável. Conjuntos (dia do calendário, Recebi/Ainda
+vence/Sobra) são lidos de uma vez. Todo controle tem contorno de foco (`Pecas.comFoco`) e onda de toque, clara sobre fundo escuro. Campos têm o nome
+em cima, sempre à vista. Refazer uma tela devolve o foco à mesma linha (`TelaDeTextos.refazer`).
 
 ## Peças
 

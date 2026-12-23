@@ -227,9 +227,21 @@ class TelaGastosTest {
         assertTrue(t.toString(), listOf("Onde foi", "Em que dias", "Meses", "Recebi", "Sobra, já sem o que vence", "Sem categoria").all { it in t })
         assertTrue(t.toString(), "sobrou R$ 2.780,00" in t && "Gastei R$ 720,00 · Recebi R$ 3.500,00" in t)
         assertEquals(1, vistas(tela).filterIsInstance<GraficoRitmo>().size)
+        assertTrue("o leitor de tela lê nome e valor juntos", vistas(tela).any { it.contentDescription == "Recebi: R$ 4.200,00" })
+        assertTrue("texto comum não se anuncia como tocável", vistas(tela).none { it is TextView && it.isTextSelectable })
         assertTrue(vistas(tela).any { it.contentDescription == "R$ 150,00 em dezembro até o mesmo dia" })
-        assertTrue(vistas(tela).any { it.contentDescription == "Dia 8: 690 reais" })
+        assertTrue(vistas(tela).any { it.contentDescription == "Sexta, dia 8: 690 reais" })
         assertTrue(t.toString(), "Cada quadradinho vale R$ 50." in t)
+    }
+
+    @Test fun `gastou mais e vinho com seta para cima, gastou menos e verde com seta para baixo`() {
+        fun frase(trecho: String): TextView = vistas(abrir()).filterIsInstance<TextView>().first { trecho in it.text }
+        fun desenho(v: TextView) = shadowOf(v.compoundDrawablesRelative[0]).createdFromResId
+        TelaGastos.guarda(app).gravar(completo())
+        frase("a mais que em dezembro até").let { assertEquals(Cores.VINHO to R.drawable.ic_subiu, it.currentTextColor to desenho(it)) }
+        val g = completo()
+        TelaGastos.guarda(app).gravar(g.copy(meses = listOf(g.meses[0], g.meses[1].copy(gasteiAteOMesmoPonto = 99_900_00))))
+        frase("a menos que em dezembro até").let { assertEquals(Cores.VERDE to R.drawable.ic_desceu, it.currentTextColor to desenho(it)) }
     }
 
     @Test fun `com o script antigo a tela abre sem a linha e com as barras do mesmo dia`() {

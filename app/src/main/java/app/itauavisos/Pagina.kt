@@ -9,9 +9,12 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -67,17 +70,42 @@ abstract class TelaDeTextos : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         p = Pecas(this)
-        conteudo = p.coluna().apply { setPadding(p.dp(16), p.dp(8), p.dp(16), p.dp(24)) }
+        conteudo = p.coluna().apply {
+            setPadding(p.dp(16), p.dp(8), p.dp(16), p.dp(24))
+            // O foco começa aqui, e não no primeiro campo: a tela abre do começo e sem teclado.
+            isFocusableInTouchMode = true
+            descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
         porPagina(ScrollView(this).apply { addView(conteudo) })
     }
 
-    internal fun texto(t: String, tamanho: Float = 15f, negrito: Boolean = false, topo: Int = 6, cor: Int = Cores.TINTA, fixo: Boolean = false): TextView =
+    internal fun texto(t: String, tamanho: Float = 15f, negrito: Boolean = false, topo: Int = 6, cor: Int = Cores.TINTA, fixo: Boolean = false, copiavel: Boolean = false): TextView =
         p.rotulo(t, tamanho, cor).also {
-            it.setTextIsSelectable(true)
+            // Um texto que se copia também "se toca" para o leitor de tela: só onde copiar serve para alguma coisa.
+            if (copiavel) it.setTextIsSelectable(true)
             if (fixo) it.typeface = Typeface.MONOSPACE
             if (negrito) it.setTypeface(it.typeface, Typeface.BOLD)
             por(it, topo)
         }
+
+    /** Um texto em negrito que abre um assunto: o leitor de tela para nele ao pular de título em título. */
+    internal fun subtitulo(t: String, tamanho: Float = 15f, topo: Int = 16) =
+        texto(t, tamanho, negrito = true, topo = topo).also { if (Build.VERSION.SDK_INT >= 28) it.isAccessibilityHeading = true }
+
+    /**
+     * Refaz a tela sem perder o lugar: o foco do teclado ou do leitor de tela volta para a linha em que estava. [linha]: a que se tocou, quando
+     * o foco está numa janela aberta por ela.
+     */
+    internal fun refazer(linha: Int = -1, desenho: () -> Unit) {
+        val vistas = (0 until conteudo.childCount).map { conteudo.getChildAt(it) }
+        val teclado = vistas.indexOfFirst { it.isFocused }
+        val leitor = vistas.indexOfFirst { it.isAccessibilityFocused }.takeIf { it >= 0 } ?: linha
+        conteudo.removeAllViews()
+        desenho()
+        conteudo.getChildAt(teclado)?.requestFocus()
+        if (leitor >= 0) conteudo.post { conteudo.getChildAt(leitor)?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }
+    }
 
     /** O nome de uma parte da tela, com a linha que a separa da anterior. */
     internal fun secao(t: String) {

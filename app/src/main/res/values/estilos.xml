@@ -17,10 +17,19 @@
     <style name="TemaCanhoto" parent="TemaCanhotoBase" />
 
     <style name="JanelaCanhoto" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/janela_fundo</item>
+        <item name="android:buttonBarButtonStyle">@style/BotaoDeJanela</item>
         <item name="android:colorAccent">@color/tinta</item>
         <item name="android:textColorPrimary">@color/tinta</item>
         <item name="android:fontFamily">@font/figtree</item>
         <item name="android:fontFeatureSettings">tnum</item>
+    </style>
+
+    <style name="BotaoDeJanela" parent="@android:style/Widget.Material.Light.Button.Borderless.Colored">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:minHeight">48dp</item>
     </style>
 
     <!-- Uma linha de movimento no widget: cabe numa linha só e corta o fim se não couber. -->

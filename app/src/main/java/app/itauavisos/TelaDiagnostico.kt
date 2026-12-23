@@ -60,8 +60,7 @@ class TelaDiagnostico : TelaDeTextos() {
         desenhar()
     }
 
-    private fun desenhar() {
-        conteudo.removeAllViews()
+    private fun desenhar(): Unit = refazer {
         val agora = System.currentTimeMillis()
         val aparelho = ColetaDiagnostico.aparelho(this)
         val registro = Caderno.ler(this)
@@ -69,9 +68,9 @@ class TelaDiagnostico : TelaDeTextos() {
         val relatorio = Diagnostico.relatorio(registro, aparelho, agora)
 
         if (problemas.isEmpty()) {
-            texto("Tudo certo: o app está lendo e entregando os avisos.", tamanho = 17f, negrito = true, topo = 8)
+            subtitulo("Tudo certo: o app está lendo e entregando os avisos.", tamanho = 17f, topo = 8)
         } else {
-            texto(if (problemas.size == 1) "1 problema:" else "${problemas.size} problemas:", tamanho = 17f, negrito = true, topo = 8)
+            subtitulo(if (problemas.size == 1) "1 problema:" else "${problemas.size} problemas:", tamanho = 17f, topo = 8)
             problemas.forEach { texto("• $it") }
         }
         registro.pacotesParecidosPendentes.forEach { pacote ->
@@ -89,7 +88,7 @@ class TelaDiagnostico : TelaDeTextos() {
         botao("Atualizar") { desenhar() }
         texto("O relatório tem só versões, ajustes, horários e contagens. Nenhum texto de aviso, valor ou cartão.", topo = 12)
         secao("Relatório")
-        texto(relatorio, tamanho = 13f, fixo = true)
+        texto(relatorio, tamanho = 13f, fixo = true, copiavel = true)
     }
 
     private fun copiar(relatorio: String) {

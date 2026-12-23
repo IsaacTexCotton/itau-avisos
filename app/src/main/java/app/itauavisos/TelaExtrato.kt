@@ -53,7 +53,7 @@ class TelaExtrato : Activity() {
 
     private fun mostrarInicio(problema: String? = null) = pagina {
         if (problema != null) addView(destaque(problema))
-        addView(texto("Escolha o PDF do extrato da conta. O app lê aqui no celular, mostra o que achou e só guarda o que você confirmar.", 16f))
+        addView(texto("Escolha o PDF do extrato da conta. O app lê aqui no celular, mostra o que achou e só guarda o que você confirmar.", 15f))
         addView(texto("O arquivo não sai do celular. Compras no crédito não vêm no extrato da conta: elas entram pelos avisos.", 15f, Cores.TINTA_CLARA))
         addView(botao("Escolher o PDF", principal = true) { pedirArquivo() })
     }
@@ -72,7 +72,7 @@ class TelaExtrato : Activity() {
         @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data
         if (requestCode != PEDIDO_ARQUIVO || resultCode != RESULT_OK || uri == null) return
-        pagina { addView(texto("Lendo o extrato…", 18f).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }) }
+        pagina { addView(texto("Lendo o extrato…", 17f).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }) }
         fila.execute {
             val lido = ler(uri)
             runOnUiThread { if (!isDestroyed) lido.fold({ mostrarPlano(it) }, { mostrarInicio(it.message) }) }
@@ -203,7 +203,7 @@ class TelaExtrato : Activity() {
 
         override fun getView(i: Int, antiga: View?, pai: ViewGroup): View = when (val x = tudo[i]) {
             is ItemExtrato -> (antiga as? LinhaDoExtrato ?: LinhaDoExtrato()).apply { mostrar(x) }
-            else -> (antiga as? TextView ?: texto("", 16f, forte = true).apply {
+            else -> (antiga as? TextView ?: texto("", 17f, forte = true).apply {
                 setPadding(dp(16), dp(16), dp(16), dp(2))
                 if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
             }).apply { text = tituloDoDia(x as String) }
@@ -225,6 +225,8 @@ class TelaExtrato : Activity() {
             minimumHeight = dp(56)
             setPadding(dp(8), dp(4), dp(16), dp(4))
             isFocusable = true
+            background = p.tocavel(null)
+            p.comFoco(this)
             addView(caixa)
             addView(LinearLayout(context).apply { orientation = VERTICAL; addView(nome); addView(detalhe) },
                 LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(10) })
@@ -287,10 +289,10 @@ class TelaExtrato : Activity() {
         val livro = Livro.ler(this)
         val novos = livro.pendentes.count { it.importadoMs == agora }
         pagina {
-            addView(texto("Guardei " + plural(entraram, "lançamento", "lançamentos") + ".", 22f, forte = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })
-            addView(texto(if (novos == 0) "Todos já têm categoria." else plural(novos, "espera", "esperam") + " a sua categoria nos cards.", 16f))
-            addView(texto("Eles ficam na lista por 60 dias a partir de hoje, e os totais continuam na tela Gastos. Pode apagar o PDF se quiser.", 15f, Cores.TINTA_CLARA))
-            if (livro.pendentes.isNotEmpty()) addView(botao("Organizar gastos (${livro.pendentes.size})") { startActivity(TelaGastos.paraOrganizar(context)) })
+            addView(texto("Guardei " + plural(entraram, "lançamento", "lançamentos") + ".", 17f, forte = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })
+            addView(texto(if (novos == 0) "Todos já têm categoria." else plural(novos, "espera", "esperam") + " a sua categoria nos cards.", 15f))
+            addView(texto("Eles ficam na lista por 60 dias a partir de hoje, e os totais ficam na primeira tela. Pode apagar o PDF se quiser.", 15f, Cores.TINTA_CLARA))
+            if (livro.pendentes.isNotEmpty()) addView(botao("Organizar gastos (${livro.pendentes.size})", principal = true) { startActivity(TelaGastos.paraOrganizar(context)) })
             addView(botao("Ver a lista de gastos") {
                 // O extrato também se abre pela tela Gastos: a lista pode não estar por baixo.
                 startActivity(Intent(context, TelaLista::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))

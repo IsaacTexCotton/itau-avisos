@@ -148,11 +148,7 @@ internal class BlocoOrganizar(
         val esperam = livro.pendentes
         if (esperam.none { it.id == escolhido }) escolhido = null
         vista.visibility = if (esperam.isEmpty() && feitas.isEmpty() && mensagem == null) View.GONE else View.VISIBLE
-        titulo.text = when (esperam.size) {
-            0 -> "Tudo organizado"
-            // Sem dizer "gastos": um card pode ser dinheiro que entrou.
-            else -> "${esperam.size} para organizar"
-        }
+        contar(esperam.size)
         desfazer.isEnabled = feitas.isNotEmpty()
         desfazer.visibility = if (feitas.isEmpty()) View.INVISIBLE else View.VISIBLE
         val temCards = esperam.isNotEmpty()
@@ -182,6 +178,13 @@ internal class BlocoOrganizar(
         visitaNova = false
     }
 
+    private fun contar(esperam: Int) {
+        titulo.maxHeight = Int.MAX_VALUE
+        titulo.maxLines = Int.MAX_VALUE
+        // Sem dizer "gastos": um card pode ser dinheiro que entrou.
+        titulo.text = if (esperam == 0) "Tudo organizado" else "$esperam para organizar"
+    }
+
     private fun card(g: Gasto): View {
         // O extrato só traz o dia, sem a hora.
         val quando = if (g.importadoMs > 0) Horas.nomeDoDia(g.ms, TelaGastos.agora()) else Horas.quando(g.ms, TelaGastos.agora())
@@ -192,13 +195,14 @@ internal class BlocoOrganizar(
             isFocusable = true
             addView(p.rotulo((if (g.pedeEntrada) "+ " else "") + TextosGastos.reais(g.centavos), 20f, forte = true).apply { maxLines = 1; p.encolher(this, 8, 20) },
                 LinearLayout.LayoutParams(MATCH, p.sp(28f)))
-            addView(p.rotulo(g.resumo, 15f).apply { maxLines = if (resources.configuration.fontScale > 1.2f) 3 else 2; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(MATCH, WRAP, 1f))
+            addView(p.rotulo(g.resumo, 15f).apply { if (resources.configuration.fontScale <= 1.2f) maxLines = 3; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(MATCH, WRAP, 1f))
             addView(p.rotulo(quando, 13f, Cores.TINTA_CLARA))
             for (i in 0 until childCount) getChildAt(i).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             contentDescription = (if (g.pedeEntrada) "Entrou " else "") + TextosGastos.reais(g.centavos) + ", " + g.resumo + ", " + quando
             accessibilityDelegate = comoBotao
             setOnClickListener { tocarCard(g) }
         }
+        p.comFoco(v)
         ligarArraste(v, g)
         vistasCards[g.id] = v
         pintarCard(v, g.id == escolhido)
@@ -244,8 +248,8 @@ internal class BlocoOrganizar(
     /** Três por linha; com letra muito grande, duas, para o nome caber inteiro. */
     private fun emLinhas(itens: List<View>) = itens.chunked(if (tela.resources.configuration.fontScale > 1.5f) 2 else 3).forEach { tres ->
         val l = p.linha().apply { clipChildren = false }        // a categoria cresce um pouco com o card em cima
-        tres.forEachIndexed { i, v -> l.addView(v, LinearLayout.LayoutParams(0, MATCH, 1f).apply { if (i > 0) marginStart = p.dp(6) }) }
-        baixo.addView(l, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = p.dp(6) })
+        tres.forEachIndexed { i, v -> l.addView(v, LinearLayout.LayoutParams(0, MATCH, 1f).apply { if (i > 0) marginStart = p.dp(8) }) }
+        baixo.addView(l, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = p.dp(8) })
     }
 
     private fun alvo(nome: String, legenda: String = ""): View = p.coluna().apply {
@@ -260,6 +264,7 @@ internal class BlocoOrganizar(
         contentDescription = Categorias.rotulo(nome) + (if (legenda.isEmpty()) "" else ", $legenda")
         accessibilityDelegate = comoBotao
         setOnClickListener { tocarAlvo(nome) }
+        p.comFoco(this)
         pintarAlvo(this, nome, false)
         alvos.add(this to nome)
     }
@@ -267,7 +272,7 @@ internal class BlocoOrganizar(
     private fun pintarAlvo(v: View, nome: String, sobre: Boolean) {
         val fundo = VisualDaCategoria.de(nome)?.fundo
         v.background = p.tocavel(when {
-            sobre -> p.moldura(Cores.TANGERINA, 12, Cores.TINTA, 2)
+            sobre -> p.moldura(Cores.PESSEGO, 12, Cores.TINTA, 2)
             fundo != null -> p.moldura(fundo, 12)
             else -> p.moldura(Color.WHITE, 12, Cores.EIXO)
         })
@@ -421,6 +426,9 @@ internal class BlocoOrganizar(
         vistasCards.forEach { (_, v) -> pintarCard(v, false) }
         desenharBaixo(gradePara(a.gasto))
         dizer(fraseSolte(a.gasto))
+        // A frase no título não muda a altura da tela com o card no ar.
+        titulo.maxHeight = maxOf((titulo.parent as View).height, titulo.height)
+        titulo.maxLines = 2
         // Por cima das categorias e do que vem depois do bloco.
         vista.translationZ = p.dp(24).toFloat()
         cards.translationZ = p.dp(24).toFloat()
@@ -453,7 +461,10 @@ internal class BlocoOrganizar(
         if (!a.andou) return
         val sob = alvoEm(a.agoraX, a.agoraY)
         alvos.forEach { (v, nome) -> pintarAlvo(v, nome, v === sob?.first) }
-        dizer(sob?.let { "Solte para pôr em ${Categorias.rotulo(it.second)}." } ?: fraseSolte(a.gasto))
+        val frase = sob?.let { "Solte para pôr em ${Categorias.rotulo(it.second)}." } ?: fraseSolte(a.gasto)
+        dizer(frase)
+        // O card na mão tapa a frase de baixo: a mesma vai no título, acima dos cards.
+        if (titulo.text.toString() != frase) titulo.text = frase
     }
 
     /** Num celular pequeno ou com letra grande, card e categoria não cabem juntos: perto da borda, a tela anda com o card na mão. */
@@ -512,6 +523,7 @@ internal class BlocoOrganizar(
 
     private fun baixar(a: Arraste) {
         arrastando = null
+        contar(livro.pendentes.size)
         rolagem.removeCallbacks(rolarNaBorda)
         ultimoQuadro = 0
         vista.translationZ = 0f

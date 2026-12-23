@@ -22,8 +22,7 @@ class TelaConferencia : TelaDeTextos() {
         desenhar()
     }
 
-    private fun desenhar() {
-        conteudo.removeAllViews()
+    private fun desenhar(): Unit = refazer {
         val s = Caderno.ler(this).sistema
         if (s.precisaConferir) {
             texto("O sistema do celular foi atualizado em " + Horas.curtaBrasil(s.mudouEmMs) +
@@ -43,7 +42,7 @@ class TelaConferencia : TelaDeTextos() {
         secao("Os sete ajustes")
         item(
             "1. Configurações restritas",
-            "No menu de três pontos desta página, toque em Permitir configurações restritas (se aparecer).",
+            "No menu de três pontos da página que abre, toque em Permitir configurações restritas (se aparecer).",
             "Abrir a página do app",
         ) { abrir(detalhesDoApp()) }
         item(
@@ -69,7 +68,7 @@ class TelaConferencia : TelaDeTextos() {
             if (seguranca != null) "Abrir o app Segurança" else null,
         ) { seguranca?.let { abrir(it) } }
         item(
-            "6. Não pausar por falta de uso" + naoPausar(),
+            "6. Pausar por falta de uso" + pausar(),
             "Desmarque \"Pausar atividade do app se não for usado\".",
             "Abrir as permissões do app",
         ) {
@@ -93,9 +92,9 @@ class TelaConferencia : TelaDeTextos() {
         }
     }
 
-    private fun naoPausar(): String = when (ColetaDiagnostico.naoPausar(this)) {
-        true -> " (desmarcado)"
-        false -> " (MARCADO)"
+    private fun pausar(): String = when (ColetaDiagnostico.naoPausar(this)) {
+        true -> " (desmarcado, bom)"
+        false -> " (MARCADO, desmarque)"
         null -> ""
     }
 
@@ -115,7 +114,7 @@ class TelaConferencia : TelaDeTextos() {
     }
 
     private fun item(titulo: String, explicacao: String, rotulo: String?, acao: () -> Unit) {
-        texto(titulo, negrito = true, topo = 16)
+        subtitulo(titulo)
         texto(explicacao, topo = 2)
         if (rotulo != null) botao(rotulo, acao = acao)
     }

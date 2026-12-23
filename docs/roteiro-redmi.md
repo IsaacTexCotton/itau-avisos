@@ -110,6 +110,8 @@ com os seus números. A tela só mostra o que o script já calculou.
 | Atualização | Se havia uma pergunta na barra antes de atualizar o app, toque nela | Abre a tela Gastos, nos cards |
 | Verificações | Toque no botão no alto, à direita, e depois na seta de voltar | Abre a tela com a leitura, a proteção e o envio; a seta volta a Gastos |
 | Ícone | Depois de atualizar para a 0.12.0, olhe a tela inicial do celular | O ícone continua no lugar, com o desenho e o nome novos |
+| Voltar pelo ícone | Marque um card, saia do app e volte pelo ícone | O card continua marcado |
+| Voltar ao extrato | Com o app fechado, toque numa pergunta da barra, abra "Colocar o extrato", saia e volte pelo ícone | Volta para o extrato, sem abrir outra Gastos |
 | Dado velho | (só se a passada do script parar por mais de 24 horas) | Aviso "há mais de 24 horas" |
 
 ## 6. Widget da tela inicial (app 0.7.0)

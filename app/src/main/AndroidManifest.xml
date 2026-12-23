@@ -46,7 +46,7 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:launchMode="singleTop"
-            android:label="@string/nome_gastos" />
+            android:label="@string/nome_app" />
         <!-- O ícone do app abre Gastos (0.12.0). O nome é o da tela principal antiga e não pode mudar: com outro nome, a atualização tiraria o
              ícone da tela inicial do celular, e o widget e a notificação fixa já criados não abririam mais. -->
         <activity-alias

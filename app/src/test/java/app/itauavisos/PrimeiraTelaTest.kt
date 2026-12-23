@@ -9,8 +9,10 @@ import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
 import android.widget.TextView
 import androidx.work.testing.WorkManagerTestInitHelper
+import app.itauavisos.core.Aviso
 import app.itauavisos.core.BuscaGastos
 import app.itauavisos.core.Categorias
 import org.junit.After
@@ -106,6 +108,60 @@ class PrimeiraTelaTest {
     @Test fun `abrir em Gastos liga o icone fixo e o vigia, como a tela antiga fazia`() {
         val tela = abrir()
         assertEquals(ServicoFixo::class.java.name, shadowOf(tela).nextStartedService?.component?.className)
+        assertEquals("o vigia da leitura", 1, trabalhos("vigia"))
+    }
+
+    @Test fun `com o envio configurado, abrir em Gastos tambem garante o sinal de vida e redesenha o widget`() {
+        ligarTudo()
+        val gerente = shadowOf(android.appwidget.AppWidgetManager.getInstance(app))
+        val id = gerente.createWidget(WidgetAvisos::class.java, R.layout.widget_avisos)
+        WidgetTela.esperarFila()
+        gerente.getViewFor(id).findViewById<TextView>(R.id.widget_ultimo).text = "velho"
+        abrir()
+        assertEquals(1, trabalhos("sinal_de_vida"))
+        assertEquals("Nenhum aviso guardado ainda", gerente.getViewFor(id).findViewById<TextView>(R.id.widget_ultimo).text.toString())
+    }
+
+    @Test fun `voltar pelo icone nao desmarca o card nem abre outra Gastos`() {
+        ligarTudo()
+        val agora = System.currentTimeMillis()
+        Livro.guarda(app).mudar { it.comecarEm(agora - 86_400_000L) }
+        Caderno.guardar(app, Aviso("ab".repeat(32), "com.itau", agora - 60_000, agora - 60_000, "Compra aprovada", "Compra de R$ 32,50 aprovada no cartão final #a1b2, em PADARIA EXEMPLO."))
+        Livro.acompanhar(app, agora)
+        val c = Robolectric.buildActivity(TelaGastos::class.java).setup()
+        fun card() = vistas(c.get()).first { it.contentDescription?.startsWith("R$ 32,50") == true }
+        card().performClick()
+        c.pause().newIntent(TelaGastos.comoOIcone(app)).resume()
+        assertTrue("o card continua marcado", card().isSelected)
+        // Aberto antes por uma notificação: o Android criaria outra Gastos por cima do extrato que ele conferia.
+        val segunda = Robolectric.buildActivity(TelaGastos::class.java, TelaGastos.comoOIcone(app))
+        shadowOf(segunda.get()).setIsTaskRoot(false)
+        segunda.create()
+        assertTrue(segunda.get().isFinishing)
+        val primeira = Robolectric.buildActivity(TelaGastos::class.java, TelaGastos.comoOIcone(app))
+        shadowOf(primeira.get()).setIsTaskRoot(true)
+        assertFalse(primeira.setup().get().isFinishing)
+    }
+
+    @Test fun `sair de Verificacoes para copiar a chave nao apaga o endereco digitado, e o erro fica no campo`() {
+        val c = Robolectric.buildActivity(TelaVerificacoes::class.java).setup()
+        fun campos() = vistas(c.get()).filterIsInstance<EditText>()
+        fun salvar() = vistas(c.get()).filterIsInstance<Button>().first { it.text == "Salvar" }.performClick()
+        val endereco = "https://script.google.com/macros/s/" + "B".repeat(30) + "/exec"
+        assertTrue("a tela abre do começo, sem teclado", campos().none { it.isFocused })
+        campos()[0].setText(endereco)
+        c.pause().resume()
+        assertEquals(endereco, campos()[0].text.toString())
+        campos()[0].setText("https://outro-site.example/exec")
+        salvar()
+        assertEquals("https://outro-site.example/exec", campos()[0].text.toString())
+        assertNotNull(campos()[0].error)
+        campos()[0].setText(endereco); campos()[1].setText("curta")
+        salvar()
+        assertNotNull(campos()[1].error)
+        assertNull("nada foi guardado pela metade", Configuracao.endereco(app))
+        // O nome de cada campo está escrito em cima dele, e ligado a ele para o leitor de tela.
+        assertEquals(campos().map { it.id }, textos(c.get()).filter { it.labelFor != View.NO_ID }.map { it.labelFor })
     }
 
     @Test fun `o voltar da faixa leva a Gastos quando a tela foi aberta por uma notificacao`() {
@@ -132,13 +188,14 @@ class PrimeiraTelaTest {
         fun contraste(a: Int, b: Int) = (maxOf(luz(a), luz(b)) + .05f) / (minOf(luz(a), luz(b)) + .05f)
         val branco = android.graphics.Color.WHITE
         val textos = listOf(Cores.TINTA to Cores.TANGERINA, Cores.TINTA to Cores.PESSEGO, Cores.TINTA to Cores.AREIA, Cores.TINTA_CLARA to branco,
-            Cores.TINTA_CLARA to Cores.PESSEGO, Cores.VINHO to branco, Cores.VERDE to branco) + Cores.TONS.map { (fundo, texto) -> texto to fundo } +
+            Cores.TINTA_CLARA to Cores.PESSEGO, Cores.TINTA_CLARA to Cores.AREIA, Cores.VINHO to branco, Cores.VERDE to branco) + Cores.TONS.map { (fundo, texto) -> texto to fundo } +
             Categorias.SAIDA.map { Cores.TINTA to VisualDaCategoria.de(it)!!.fundo }
         textos.forEach { (texto, fundo) -> assertTrue("%08x em %08x".format(texto, fundo), contraste(texto, fundo) >= 4.5f) }
         listOf(Cores.TANGERINA_ESCURA, Cores.CINZA).forEach { assertTrue("%08x".format(it), contraste(it, branco) >= 3f) }
     }
 
     private fun abrir(): Activity = Robolectric.buildActivity(TelaGastos::class.java).setup().get()
+    private fun trabalhos(nome: String) = androidx.work.WorkManager.getInstance(app).getWorkInfosForUniqueWork(nome).get().size
     private fun aberta(a: Activity) = shadowOf(a).nextStartedActivity?.component?.className
     private fun textos(a: Activity) = vistas(a).filterIsInstance<TextView>()
     private fun vistas(a: Activity): List<View> {

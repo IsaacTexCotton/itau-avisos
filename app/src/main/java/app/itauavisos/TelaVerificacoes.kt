@@ -1,6 +1,7 @@
 package app.itauavisos
 
 import android.content.Intent
+import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
 import android.view.View
@@ -8,6 +9,7 @@ import android.widget.EditText
 import android.widget.Toast
 import app.itauavisos.core.AlertaGastos
 import app.itauavisos.core.Autoteste
+import app.itauavisos.core.EnderecoScript
 import app.itauavisos.core.Horas
 import app.itauavisos.core.PainelWidget
 import app.itauavisos.core.RegistroAvisos
@@ -17,14 +19,25 @@ import app.itauavisos.core.RegistroAvisos
  * a 0.12.0 o app abre em Gastos e chega aqui pelo botão do topo, pelo alerta ou por "Mais" (pedido do Isaac, 23/12/2026).
  */
 class TelaVerificacoes : TelaDeTextos() {
+    private lateinit var campoEndereco: EditText
+    private lateinit var campoChave: EditText
+
     override fun onResume() {
         super.onResume()
         Partida.aoMostrar(this)
+        Livro.acompanharNaTela(this)
         desenhar()
     }
 
-    private fun desenhar() {
-        conteudo.removeAllViews()
+    /** Os campos nascem uma vez: sair para copiar a chave e voltar não apaga o que já foi digitado. */
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        campoEndereco = campo(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        campoEndereco.setText(Configuracao.endereco(this).orEmpty())
+        campoChave = campo(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+    }
+
+    private fun desenhar(): Unit = refazer {
         val ligado = leituraLigada()
         val registro = Caderno.ler(this)
         val podeNotificar = ColetaDiagnostico.podeNotificar(this)
@@ -61,7 +74,7 @@ class TelaVerificacoes : TelaDeTextos() {
             val a = item.aviso
             val marca = if (item.gmailId != null) "entregue" else "na fila"
             texto("#${item.sequencia} · " + Horas.curtaBrasil(a.horaItauMs) + " · " + a.titulo + " · " + marca, negrito = true, topo = 12)
-            texto(a.texto, topo = 2)
+            texto(a.texto, topo = 2, copiavel = true)
         }
         texto(getString(R.string.nome_app) + " · versão " + Envio.versaoApp(this), tamanho = 13f, topo = 24, cor = Cores.TINTA_CLARA)
     }
@@ -76,8 +89,8 @@ class TelaVerificacoes : TelaDeTextos() {
             desenhar()
         }
         texto(
-            if (IconeFixo.semOtimizacaoDeBateria(this)) "Otimização de bateria do Android: desligada para o app (bom)"
-            else "Otimização de bateria do Android: ligada para o app. Com ela, o app não consegue religar o ícone sozinho."
+            if (IconeFixo.semOtimizacaoDeBateria(this)) "Liberação de bateria do Android: ligada (bom)"
+            else "Liberação de bateria do Android: desligada. Sem ela, o app não consegue religar o ícone sozinho."
         )
         val v = r.vigia
         texto(
@@ -152,32 +165,38 @@ class TelaVerificacoes : TelaDeTextos() {
             }
         }
 
-        val campoEndereco = campo(
-            "Endereço do script (termina em /exec)",
-            Configuracao.endereco(this).orEmpty(),
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
-        )
-        val campoChave = campo(
-            if (Configuracao.temChave(this)) "Chave já guardada (só cole para trocar)" else "Chave do script",
-            "",
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
-        )
-        botao("Salvar") {
-            val chave = campoChave.text.toString().trim()
-            when {
-                !Configuracao.salvar(this, campoEndereco.text.toString(), chave.ifEmpty { null }) ->
-                    aviso("Confira: o endereço precisa ser https://script.google.com/macros/s/.../exec e a chave, a que o script mostrou.")
-                !Configuracao.temChave(this) -> aviso("Endereço salvo. Falta a chave.")
-                else -> {
-                    Caderno.liberarEnvio(this)
-                    Envio.garantirSinalDeVida(this)
-                    Envio.pedir(this, sinal = true)
-                    aviso("Salvo. Testando o script; toque em Atualizar daqui a pouco.")
-                }
-            }
-            campoChave.text.clear()
-            desenhar()
+        comRotulo("Endereço do script (termina em /exec)", campoEndereco)
+        comRotulo(if (Configuracao.temChave(this)) "Chave já guardada (só cole para trocar)" else "Chave do script", campoChave)
+        botao("Salvar") { salvar() }
+    }
+
+    /** Com erro, o campo diz o que está errado e nada do que foi digitado se perde. */
+    private fun salvar() {
+        val chave = campoChave.text.toString().trim()
+        if (!EnderecoScript.valido(EnderecoScript.limpar(campoEndereco.text.toString()))) {
+            campoEndereco.error = "Precisa ser https://script.google.com/macros/s/.../exec"
+            campoEndereco.requestFocus()
+            return
         }
+        if (chave.isNotEmpty() && !Configuracao.chaveValida(chave)) {
+            campoChave.error = "Precisa ser a chave que o script mostrou, inteira."
+            campoChave.requestFocus()
+            return
+        }
+        if (!Configuracao.salvar(this, campoEndereco.text.toString(), chave.ifEmpty { null })) {
+            aviso("Não consegui guardar. Confira se o celular tem espaço e toque em Salvar de novo.")
+            return
+        }
+        if (!Configuracao.temChave(this)) aviso("Endereço salvo. Falta a chave.")
+        else {
+            Caderno.liberarEnvio(this)
+            Envio.garantirSinalDeVida(this)
+            Envio.pedir(this, sinal = true)
+            aviso("Salvo. Testando o script; toque em Atualizar daqui a pouco.")
+        }
+        campoEndereco.setText(Configuracao.endereco(this).orEmpty())
+        campoChave.text.clear()
+        desenhar()
     }
 
     private fun explicar(codigo: String): String = explicarErroEnvio(codigo)
@@ -186,17 +205,24 @@ class TelaVerificacoes : TelaDeTextos() {
 
     private fun aviso(t: String) = Toast.makeText(this, t, Toast.LENGTH_LONG).show()
 
-    private fun campo(dica: String, valor: String, tipo: Int): EditText = EditText(this).apply {
-        hint = dica
-        setText(valor)
+    private fun campo(tipo: Int): EditText = EditText(this).apply {
+        id = View.generateViewId()
+        // O texto não vai para o estado que o Android grava ao girar ou fechar a tela: um dos campos é a chave.
+        isSaveEnabled = false
         textSize = 16f
         inputType = tipo
         // O campo de senha troca a letra por uma de máquina.
         typeface = Pecas.letra(context)
         isSingleLine = true
+        minHeight = p.dp(Pecas.TOQUE_DP)
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-    }.also { por(it, 6) }
+    }
 
+    /** O nome fica em cima do campo, e não dentro dele: continua à vista depois de preenchido. */
+    private fun comRotulo(nome: String, campo: EditText) {
+        texto(nome, tamanho = 13f, topo = 14, cor = Cores.TINTA_CLARA).labelFor = campo.id
+        por(campo, 0)
+    }
 }
 
 /** Texto para o Isaac de cada código de erro do envio. */

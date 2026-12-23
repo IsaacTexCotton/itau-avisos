@@ -8,7 +8,7 @@ data class AlertaGastos(val nivel: PainelWidget.Nivel, val texto: String) {
     companion object {
         /** O que nunca rodou não conta: na primeira abertura o vigia e o autoteste ainda não tiveram a vez deles. */
         fun montar(r: RegistroAvisos, acesso: Boolean, configurado: Boolean, podeNotificar: Boolean, agoraMs: Long): AlertaGastos? {
-            val (nivel, estado) = PainelWidget.estado(r, acesso, agoraMs, contarQuemNaoRodou = false)
+            val (nivel, estado) = PainelWidget.estado(r, acesso, agoraMs, comOPassado = false)
             fun atencao(t: String) = AlertaGastos(PainelWidget.Nivel.ATENCAO, "Atenção: $t")
             return when {
                 nivel == PainelWidget.Nivel.PARADO -> AlertaGastos(nivel, estado)

@@ -126,6 +126,16 @@ class TelasFotoTest {
         casos.forEach { (nome, painel) ->
             foto("25-widget-$nome", WidgetTela.vista(app, painel).apply(app, FrameLayout(app)), (330 * d).toInt())
         }
+        // Três movimentos, o máximo: precisa caber na altura mínima que o widget declara.
+        val cheio = certo.copy(linhas = List(3) { certo.linhas[0] })
+        val v = WidgetTela.vista(app, cheio).apply(app, FrameLayout(app))
+        foto("25-widget-cheio", v, (330 * d).toInt())
+        val minimo = android.appwidget.AppWidgetManager.getInstance(app).let { app.packageManager.getReceiverInfo(ComponentName(app, WidgetAvisos::class.java), android.content.pm.PackageManager.GET_META_DATA) }
+            .loadXmlMetaData(app.packageManager, android.appwidget.AppWidgetManager.META_DATA_APPWIDGET_PROVIDER)!!.let { x ->
+                while (x.next() != org.xmlpull.v1.XmlPullParser.START_TAG) Unit
+                app.obtainStyledAttributes(x, intArrayOf(android.R.attr.minResizeHeight)).getDimensionPixelSize(0, 0)
+            }
+        assertTrue("${v.height} em $minimo", minimo > 0 && v.height <= minimo)
         val icone = app.getDrawable(R.mipmap.ic_canhoto)!!
         val b = Bitmap.createBitmap(432, 432, Bitmap.Config.ARGB_8888)
         icone.setBounds(0, 0, 432, 432); icone.draw(Canvas(b))

@@ -211,7 +211,7 @@ object ConstrutorPainel {
             meses = if (g.meses.size < 2) emptyList() else meses(g, atual, ateHoje),
             avisoSalario = g.semSalarioHaDias?.let { "Salário do mês ainda sem classificar (há $it dias). Marque o Salário nos cards ou na Lista de gastos." },
             avisoVelho = if (agoraMs - g.geradoEmMs > VELHO_APOS_MS)
-                "Estes números são de " + Horas.curtaBrasil(g.geradoEmMs) + ", há mais de 24 horas. O script pode ter parado: veja o Diagnóstico."
+                "Estes números são de " + Horas.curtaBrasil(g.geradoEmMs) + ", há mais de 24 horas. O script pode ter parado: veja o diagnóstico, em Verificações."
             else null,
         )
     }

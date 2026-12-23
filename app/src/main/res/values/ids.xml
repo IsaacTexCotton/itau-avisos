@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Com um id, o Android devolve a rolagem para o lugar quando refaz a tela. -->
+    <item name="rolagem_gastos" type="id" />
+</resources>

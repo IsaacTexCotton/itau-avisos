@@ -74,7 +74,7 @@ object Perguntas {
         criarCanal(ctx)
         // O lembrete junta todas as perguntas numa só.
         perguntasNaBarra(ctx).forEach { gerente(ctx).cancel(it, ID_PERGUNTA) }
-        val titulo = if (sobraram == 1) "Falta 1 gasto sem categoria" else "Faltam $sobraram gastos sem categoria"
+        val titulo = if (sobraram == 1) "Falta 1 sem categoria" else "Faltam $sobraram sem categoria"
         gerente(ctx).notify(ID_LEMBRETE, Notification.Builder(ctx, CANAL)
             .setSmallIcon(R.drawable.ic_aviso)
             .setContentTitle(titulo)
@@ -149,7 +149,8 @@ object Perguntas {
     )
 
     private fun abrirCards(ctx: Context, id: String?): PendingIntent {
-        val i = TelaGastos.paraOrganizar(ctx, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // Sem CLEAR_TOP: um extrato que ele está conferindo por cima da tela Gastos continua lá embaixo, com o que marcou.
+        val i = TelaGastos.paraOrganizar(ctx, id).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         if (id != null) i.setData(Uri.fromParts("gasto", id, null))
         return PendingIntent.getActivity(ctx, 4, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }

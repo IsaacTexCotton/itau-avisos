@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
+import android.os.SystemClock
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
@@ -58,6 +59,7 @@ internal class BlocoOrganizar(
     private var reembolsoId: String? = null
     private var alturaDasOpcoes = 0
     private var alturaDosCards = 0
+    private var alturaDaDica = 0
     /** O próximo desenho mede tudo de novo, em vez de guardar o espaço que já estava em uso. */
     private var visitaNova = false
     private var grade = Grade.SAIDA
@@ -65,11 +67,6 @@ internal class BlocoOrganizar(
     private val vistasCards = LinkedHashMap<String, View>()
     private val alvos = ArrayList<Pair<View, String>>()
     private var arrastando: Arraste? = null
-    /** Onde o dedo está, para o card sair de baixo dele quando o toque longo termina. */
-    private var dedoX = 0f
-    private var dedoY = 0f
-    private var dedoNaTela = false
-
     private class Arraste(val gasto: Gasto, val vista: View, val x: Float, val y: Float, val rolado: Int) {
         var andou = false
         var agoraX = x
@@ -103,10 +100,9 @@ internal class BlocoOrganizar(
         if (topo < rolagem.scrollY || passa > 0) rolagem.scrollTo(0, minOf(topo, rolagem.scrollY + maxOf(passa, 0)))
     }
 
-    /** As categorias ficaram abaixo da tela: desce até elas, sem passar do começo do bloco. */
+    /** As categorias ficaram abaixo da tela (celular deitado, letra grande): desce até elas, com a frase que diz o que fazer em cima. */
     private fun mostrarCategorias() = depoisDeMedir {
-        val (topo, passa) = medidas()
-        val desce = minOf(passa, topo - rolagem.scrollY)
+        val desce = minOf(medidas().second, vista.top + dica.top - rolagem.scrollY)
         if (desce > 0) rolagem.smoothScrollBy(0, desce)
     }
 
@@ -156,16 +152,18 @@ internal class BlocoOrganizar(
         vista.visibility = if (esperam.isEmpty() && feitas.isEmpty() && mensagem == null) View.GONE else View.VISIBLE
         titulo.text = when (esperam.size) {
             0 -> "Tudo organizado"
-            1 -> "1 gasto para organizar"
-            else -> "${esperam.size} gastos para organizar"
+            // Sem dizer "gastos": um card pode ser dinheiro que entrou.
+            else -> "${esperam.size} para organizar"
         }
         desfazer.isEnabled = feitas.isNotEmpty()
         desfazer.visibility = if (feitas.isEmpty()) View.INVISIBLE else View.VISIBLE
         val temCards = esperam.isNotEmpty()
         cards.visibility = if (temCards) View.VISIBLE else View.GONE
         baixo.visibility = cards.visibility
-        // Sempre o espaço de duas linhas enquanto há cards: trocar a frase não mexe no resto da tela.
+        // A frase nunca ocupa menos do que já ocupou: trocá-la não mexe no resto da tela, nem com letra grande.
+        if (visitaNova || !temCards) alturaDaDica = 0
         dica.minLines = if (temCards) 2 else 1
+        if (alturaDaDica > 0) dica.minHeight = alturaDaDica
 
         if (visitaNova) alturaDasOpcoes = 0
         alturaDosCards = if (temCards && !visitaNova) maxOf(alturaDosCards, cards.height) else 0
@@ -182,8 +180,8 @@ internal class BlocoOrganizar(
         }
         if (esperam.size > naTela.size) cards.addView(p.rotulo("E mais ${esperam.size - naTela.size} depois destes.", 13f, CoresGastos.CINZA_TEXTO))
         if (temCards) desenharBaixo(gradePara(focado() ?: naTela.first().takeIf { naTela.all { g -> g.pedeEntrada } })) else alturaDasOpcoes = 0
-        visitaNova = false
         dizer(mensagem ?: dicaPadrao())
+        visitaNova = false
     }
 
     private fun card(g: Gasto): View {
@@ -224,28 +222,29 @@ internal class BlocoOrganizar(
         val g = focado()
         when (nova) {
             Grade.SAIDA -> {
-                emTres(Categorias.SAIDA.map { alvo(it) })
+                emLinhas(Categorias.SAIDA.map { alvo(it) })
                 val semSinal = (g?.let { listOf(it) } ?: livro.pendentes.take(CARDS_NA_TELA)).any { it.sinal == ResumoAviso.Sinal.NENHUM }
-                emTres(listOfNotNull(
+                emLinhas(listOfNotNull(
                     alvo(Categorias.E_MEU, "entre contas minhas"), alvo(Categorias.IGNORAR, "não conta"),
                     if (semSinal) alvo(ENTROU, "salário e outros") else null,
                 ))
             }
             Grade.ENTRADA -> {
-                emTres(listOf(alvo(Categorias.SALARIO, "abre o mês"), alvo(Categorias.OUTRAS_ENTRADAS, "vale, venda, 13º"), alvo(Categorias.REEMBOLSO, "desconta de um gasto")))
-                emTres(listOfNotNull(
+                emLinhas(listOf(alvo(Categorias.SALARIO, "abre o mês"), alvo(Categorias.OUTRAS_ENTRADAS, "vale, venda, 13º"), alvo(Categorias.REEMBOLSO, "desconta de um gasto")))
+                emLinhas(listOfNotNull(
                     alvo(Categorias.E_MEU, "entre contas minhas"), alvo(Categorias.IGNORAR, "não conta"),
                     if (g != null && !g.pedeEntrada) alvo(FOI_GASTO, "voltar") else null,
                 ))
             }
             Grade.REEMBOLSO -> {
-                emTres(Categorias.SAIDA.map { alvo(it) })
-                emTres(listOf(alvo(CANCELAR)))
+                emLinhas(Categorias.SAIDA.map { alvo(it) })
+                emLinhas(listOf(alvo(CANCELAR)))
             }
         }
     }
 
-    private fun emTres(itens: List<View>) = itens.chunked(3).forEach { tres ->
+    /** Três por linha; com letra muito grande, duas, para o nome caber inteiro. */
+    private fun emLinhas(itens: List<View>) = itens.chunked(if (tela.resources.configuration.fontScale > 1.5f) 2 else 3).forEach { tres ->
         val l = p.linha().apply { clipChildren = false }        // a categoria cresce um pouco com o card em cima
         tres.forEachIndexed { i, v -> l.addView(v, LinearLayout.LayoutParams(0, MATCH, 1f).apply { if (i > 0) marginStart = p.dp(6) }) }
         baixo.addView(l, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = p.dp(6) })
@@ -345,8 +344,8 @@ internal class BlocoOrganizar(
         }
         recomecarEscolha()
         desenhar(if (feito == null) Livro.SEM_GRAVAR else if (m == null) "Este gasto mudou. Confira de novo." else frase(m))
-        // Ele pode ficar na tela olhando os números: o último card já manda tudo, sem esperar a tela fechar.
-        if (m != null && livro.pendentes.isEmpty()) Envio.pedirSeFalta(tela)
+        // Ele fica na mesma tela para olhar os números: cada escolha vai na hora, sem esperar a tela fechar. O Desfazer manda de novo.
+        if (m != null) Envio.pedirSeFalta(tela)
         aoMudar()
         return m != null
     }
@@ -369,6 +368,7 @@ internal class BlocoOrganizar(
             false -> "Não desfiz: este gasto já foi corrigido depois."
             null -> Livro.SEM_GRAVAR
         })
+        if (voltou == true) Envio.pedirSeFalta(tela)
         aoMudar()
         if (voltou == true) porNaVista()
     }
@@ -381,6 +381,10 @@ internal class BlocoOrganizar(
      */
     @SuppressLint("ClickableViewAccessibility")
     private fun ligarArraste(v: View, g: Gasto) {
+        // Onde está o dedo deste card, para ele sair de baixo dele quando o toque longo termina.
+        var dedoX = 0f
+        var dedoY = 0f
+        var dedoNaTela = false
         v.setOnLongClickListener {
             if (ocupado) return@setOnLongClickListener true
             // Um toque longo de teclado ou de acessibilidade não tem dedo para soltar o card depois.
@@ -397,6 +401,7 @@ internal class BlocoOrganizar(
                 dedoNaTela = e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_CANCEL
                 return@setOnTouchListener false
             }
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) dedoNaTela = false
             when (e.actionMasked) {
                 MotionEvent.ACTION_MOVE -> mover(a, e.rawX, e.rawY)
                 MotionEvent.ACTION_UP -> if (a.andou) soltar(a, alvoEm(e.rawX, e.rawY)?.second) else pousar(a)
@@ -437,7 +442,10 @@ internal class BlocoOrganizar(
         a.agoraY = y
         if (!a.andou && hypot(x - a.x, y - a.y) >= ViewConfiguration.get(tela).scaledTouchSlop) a.andou = true
         seguirDedo(a)
-        if (passoDaBorda(a) != 0) rolagem.removeCallbacks(rolarNaBorda).also { rolagem.postOnAnimation(rolarNaBorda) }
+        if (passoDaBorda(a, 1) != 0 && ultimoQuadro == 0L) {
+            ultimoQuadro = SystemClock.uptimeMillis()
+            rolagem.postOnAnimation(rolarNaBorda)
+        }
     }
 
     private fun seguirDedo(a: Arraste) {
@@ -450,26 +458,33 @@ internal class BlocoOrganizar(
     }
 
     /** Num celular pequeno ou com letra grande, card e categoria não cabem juntos: perto da borda, a tela anda com o card na mão. */
+    private var ultimoQuadro = 0L
     private val rolarNaBorda = object : Runnable {
         override fun run() {
+            val agora = SystemClock.uptimeMillis()
+            // Pelo tempo, e não por quadro: a mesma velocidade numa tela de 60 e numa de 120 quadros por segundo.
+            val passou = (agora - ultimoQuadro).coerceIn(1L, 48L).toInt()
+            ultimoQuadro = 0
             val a = arrastando ?: return
-            val antes = rolagem.scrollY
-            rolagem.scrollBy(0, passoDaBorda(a))
-            if (rolagem.scrollY == antes) return
+            val passo = passoDaBorda(a, passou)
+            if (passo == 0) return
+            rolagem.scrollBy(0, passo)
             seguirDedo(a)
+            ultimoQuadro = agora
             rolagem.postOnAnimation(this)
         }
     }
 
-    /** Quanto rolar por quadro: 0 longe da borda, ou quando o bloco já aparece até o fim daquele lado (as categorias não fogem do dedo). */
-    private fun passoDaBorda(a: Arraste): Int {
+    /** Quanto rolar em [ms] milésimos de segundo: 0 longe da borda, ou quando o bloco já aparece até o fim daquele lado (as categorias não fogem do dedo). */
+    private fun passoDaBorda(a: Arraste, ms: Int): Int {
         val canto = IntArray(2).also { rolagem.getLocationOnScreen(it) }
         val cima = canto[1] + rolagem.paddingTop + p.dp(BORDA_DP)
         val embaixo = canto[1] + rolagem.height - rolagem.paddingBottom - p.dp(BORDA_DP)
         val (topo, passa) = medidas()
+        val passo = maxOf(p.dp(DP_POR_SEGUNDO * ms) / 1000, 1)
         return when {
-            a.agoraY > embaixo && passa > 0 -> minOf(p.dp(PASSO_DP), passa)
-            a.agoraY < cima && rolagem.scrollY > topo -> -minOf(p.dp(PASSO_DP), rolagem.scrollY - topo)
+            a.agoraY > embaixo && passa > 0 -> minOf(passo, passa)
+            a.agoraY < cima && rolagem.scrollY > topo -> -minOf(passo, rolagem.scrollY - topo)
             else -> 0
         }
     }
@@ -498,8 +513,8 @@ internal class BlocoOrganizar(
 
     private fun baixar(a: Arraste) {
         arrastando = null
-        dedoNaTela = false
         rolagem.removeCallbacks(rolarNaBorda)
+        ultimoQuadro = 0
         vista.translationZ = 0f
         cards.translationZ = 0f
         (a.vista.parent as? View)?.translationZ = 0f
@@ -526,14 +541,22 @@ internal class BlocoOrganizar(
     }
 
     private fun dicaPadrao(): String = when {
-        livro.pendentes.isEmpty() -> "Não sobrou nenhum gasto sem categoria."
+        livro.pendentes.isEmpty() -> "Não sobrou nada sem categoria."
         focado()?.pedeEntrada == true -> "Agora toque no que é este dinheiro."
         focado() != null -> "Agora toque na categoria."
         leitorDeTela() -> "Toque num card e depois na categoria."
+        grade == Grade.ENTRADA -> "Segure um card e arraste até o que ele é, ou toque nele e depois na opção."
         else -> "Segure um card e arraste até a categoria, ou toque nele e depois nela."
     }
 
-    private fun dizer(t: String) { if (dica.text.toString() != t) dica.text = t }
+    private fun dizer(t: String) {
+        if (dica.text.toString() == t) return
+        if (cards.visibility == View.VISIBLE && !visitaNova && dica.height > 0) {
+            alturaDaDica = maxOf(alturaDaDica, dica.height)
+            dica.minHeight = alturaDaDica
+        }
+        dica.text = t
+    }
 
     private fun leitorDeTela() = (tela.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager).isTouchExplorationEnabled
 
@@ -549,7 +572,7 @@ internal class BlocoOrganizar(
         /** O card na mão fica acima do dedo o bastante para não tapar o nome da categoria. */
         private const val SOBE_DP = 74
         private const val BORDA_DP = 56
-        private const val PASSO_DP = 7
+        private const val DP_POR_SEGUNDO = 420
         private const val PASSOS_PARA_DESFAZER = 30
         const val ENTROU = "Entrou dinheiro"
         const val FOI_GASTO = "Foi gasto"

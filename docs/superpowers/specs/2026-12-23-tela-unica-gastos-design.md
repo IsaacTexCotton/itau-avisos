@@ -24,7 +24,8 @@ o que está sem categoria deixa os gráficos incompletos. Abas ("Resumo | Organi
 - **Uma fonte só para os totais**: o script. Antes cada botão de categoria mostrava a soma do celular, que não é a mesma da barra (não tem o que
   veio antes da instalação e conta parcela de outro jeito). Lado a lado, os dois números pareceriam erro. A soma do celular foi para a janela da
   categoria, dizendo o que ela é.
-- Uma escolha leva até 5 minutos para entrar nas barras. A tela diz isso enquanto há escolha por mandar ou feita há menos de 10 minutos.
+- Uma escolha leva até 5 minutos para entrar nas barras. Cada escolha vai na hora, e a tela diz isso por 10 minutos. Se o envio está
+  parado (sem internet, chave recusada), diz que a escolha está guardada.
 
 ## Regras
 
@@ -32,6 +33,9 @@ o que está sem categoria deixa os gráficos incompletos. Abas ("Resumo | Organi
 - Com um card marcado, um aviso que chega ou some no começo da tela não tira as categorias do lugar.
 - Durante a visita, o bloco não muda de altura a cada escolha (as categorias não fogem do dedo); quando acaba, encolhe de uma vez.
 - Com leitor de tela, só o toque vale. O card tem os nomes "botão" e "selecionado"; cada título é um cabeçalho.
+- Um card pode ser dinheiro que entrou: título, espera e lembrete dizem "para organizar" e "sem categoria", sem dizer "gasto".
+- Girar o celular não refaz a tela (como na do extrato): Desfazer, rolagem e janela aberta continuam.
+- Uma escolha não refaz os gráficos: só a frase da espera muda.
 - Notificação, lembrete da noite e "Organizar gastos" do extrato abrem esta tela já no bloco; "Outra" marca o card daquele gasto. Uma notificação
   da versão anterior, que aponta para `TelaCards`, continua abrindo (apelido no manifesto).
 - "Meses": os valores de cada mês estão escritos, e a barra do mês atual tem a mesma cor das outras (a clara tinha pouco contraste).
@@ -44,7 +48,7 @@ o que está sem categoria deixa os gráficos incompletos. Abas ("Resumo | Organi
 | `TelaGastos` | a tela: busca, números, gráficos, janela da categoria |
 | `BlocoOrganizar` | os cards e as categorias, com arrastar, tocar e Desfazer (era `TelaCards`) |
 | `CorrecaoDeGasto` | as janelas de trocar a categoria, usadas aqui e na `TelaLista` |
-| `Pecas` | texto, botão e moldura iguais em todas |
+| `Pecas` | texto, botão e moldura dos blocos desta tela |
 
 ## Fica para depois
 

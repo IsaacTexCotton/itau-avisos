@@ -103,6 +103,8 @@ com os seus números. A tela só mostra o que o script já calculou.
 | Sem internet | Ligue o modo avião e abra "Gastos" | Os números da última vez continuam na tela, com o aviso "Sem internet agora" no começo |
 | Script antigo | (só se o script ainda for o 0.7.x) | "O script publicado é antigo...": publique o 0.11.0 |
 | Sem categoria | Deixe um gasto sem categoria | Os cards aparecem logo depois do total; sem nenhum, essa parte some |
+| Girar | Organize um card, gire o celular e volte | O Desfazer continua lá |
+| Entrada | Com um Pix recebido esperando, toque nele | As opções viram Salário, Outras entradas e Reembolso |
 | Rolar | Passe o dedo por cima de um card, sem segurar | A tela rola e o card fica no lugar |
 | Categoria | Em "Onde foi", toque numa categoria e depois num gasto | Abrem os gastos dela; dá para trocar a categoria |
 | Atualização | Se havia uma pergunta na barra antes de atualizar o app, toque nela | Abre a tela Gastos, nos cards |

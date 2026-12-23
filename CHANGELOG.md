@@ -18,7 +18,10 @@ Segue o formato Keep a Changelog e versões SemVer.
   rola, e o dedo por cima de um card precisa poder rolar.
 - **Tocar numa categoria em "Onde foi"** mostra os gastos dela, e tocar num gasto troca a categoria, como na Lista de gastos.
 - Os botões de categoria não mostram mais uma soma: a do celular não era a mesma da barra. Ela aparece ao abrir a categoria.
-- Depois de uma escolha, a tela avisa que as barras levam até 5 minutos para mostrá-la. A última escolha é enviada na hora.
+- Cada escolha é enviada na hora. A tela avisa que as barras levam até 5 minutos para mostrá-la, ou que ela está guardada esperando o envio voltar.
+- Um card pode ser dinheiro que entrou, então a tela e o lembrete da noite não chamam mais tudo de "gasto" ("5 para organizar").
+- "Sobra" diz quando já desconta o que ainda vence no mês.
+- Girar o celular não perde o Desfazer nem o lugar da tela, e com letra muito grande as categorias ficam em duas colunas.
 - Sem internet, chave recusada e outros problemas aparecem no começo da tela, não no fim.
 - "Meses" mostra por escrito quanto você gastou e recebeu, e a barra do mês atual ficou mais fácil de ver.
 - "Colocar o extrato (PDF)" também abre daqui.

@@ -157,6 +157,13 @@ class TelaOrganizarFotoTest {
         foto("10-letra-grande-inteira", cards(), inteira = true)
     }
 
+    @Test @Config(sdk = [34], qualifiers = "w393dp-h873dp-xhdpi", fontScale = 2f)
+    fun `foto com a maior letra do Android`() {
+        val t = cards()
+        tocar(t, "Entrou R$ 2.900,00")
+        foto("15-letra-maxima", t, inteira = true)
+    }
+
     @Test @Config(sdk = [34], qualifiers = "w360dp-h740dp-xhdpi")
     fun `num celular menor a parte de organizar ainda cabe sem rolar`() {
         val t = cards()

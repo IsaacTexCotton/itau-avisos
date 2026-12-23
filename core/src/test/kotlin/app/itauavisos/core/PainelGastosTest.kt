@@ -234,14 +234,14 @@ class PainelGastosTest {
     }
 
     @Test fun `quantos lancamentos esperam categoria`() {
-        fun com(noApp: Int, noScript: Int = 0, novas: Boolean = false) =
-            ConstrutorPainel.montar(gastos().copy(aClassificar = noScript), geradoEm, noApp, novas).esperamCategoria
-        val demora = "As categorias que você escolhe no app entram nestes números em até 5 minutos."
-        assertEquals("2 gastos esperam categoria, no começo desta tela.", com(2))
-        assertEquals("1 gasto espera categoria, no começo desta tela.", com(1, 9))
-        assertEquals(demora, com(0, 3))
-        assertEquals(demora, com(0, novas = true))
-        assertEquals("1 gasto espera categoria, no começo desta tela. $demora", com(1, novas = true))
+        fun com(noApp: Int, escolhas: Escolhas = Escolhas.NENHUMA) = ConstrutorPainel.montar(gastos().copy(aClassificar = 9), geradoEm, noApp, escolhas).esperamCategoria
+        val demora = "As categorias que você escolheu entram nestes números em até 5 minutos. Depois disso, toque em Atualizar."
+        assertEquals("2 esperam categoria, no começo desta tela.", com(2))
+        assertEquals("1 espera categoria, no começo desta tela.", com(1))
+        assertNull(com(0), "sem escolha nenhuma a caminho, a tela não promete nada")
+        assertEquals(demora, com(0, Escolhas.A_CAMINHO))
+        assertEquals("1 espera categoria, no começo desta tela. $demora", com(1, Escolhas.A_CAMINHO))
+        assertEquals("As categorias que você escolheu estão guardadas e entram nestes números quando o envio voltar.", com(0, Escolhas.PARADAS))
         assertNull(painel(gastos().copy(aClassificar = 0)).esperamCategoria)
     }
 

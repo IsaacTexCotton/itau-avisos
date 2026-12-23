@@ -103,6 +103,8 @@ data class PainelGastos(
     /** Null (os dois) quando não há entrada no mês; [semEntrada] diz por quê. */
     val recebi: String?,
     val sobra: String?,
+    /** A sobra já desconta o que ainda vence: quando há, o nome diz. */
+    val rotuloSobra: String,
     val semEntrada: String?,
     /** O que já está lançado para depois de hoje neste mês (parcelas); null se nada. */
     val aindaVence: String?,
@@ -123,16 +125,19 @@ data class PainelGastos(
     val avisoVelho: String?,
 )
 
+/** Em que pé estão as escolhas de categoria que os números do script podem ainda não ter. */
+enum class Escolhas { NENHUMA, A_CAMINHO, PARADAS }
+
 object ConstrutorPainel {
     const val VELHO_APOS_MS = 24L * 60 * 60 * 1000
     const val SEM_CATEGORIA = "Sem categoria"
     private const val BARRAS_DO_MESMO_PONTO = 4
 
     /**
-     * [esperamNoApp]: quantos gastos esperam categoria no celular (o script pode ainda não ter recebido as últimas escolhas).
-     * [escolhasNovas]: ele escolheu categoria há pouco, e as barras podem ainda não a mostrar.
+     * [esperamNoApp]: quantos movimentos esperam categoria no celular. [escolhas]: se há escolha que as barras ainda não mostram, e se
+     * ela está indo ou parada (sem internet, chave recusada).
      */
-    fun montar(g: Gastos, agoraMs: Long, esperamNoApp: Int = 0, escolhasNovas: Boolean = false): PainelGastos {
+    fun montar(g: Gastos, agoraMs: Long, esperamNoApp: Int = 0, escolhas: Escolhas = Escolhas.NENHUMA): PainelGastos {
         val atual = g.meses.firstOrNull { it.mes == g.mesAtual } ?: g.meses.firstOrNull()
         val pos = if (atual == null) 0 else g.meses.indexOf(atual)
         // O script deixa de fora o mês sem lançamentos. Se o próximo da lista não é o mês imediatamente anterior, não há
@@ -164,6 +169,7 @@ object ConstrutorPainel {
             mesmoPonto = if (ritmo != null || atual == null || anterior == null) emptyList() else mesmoPonto(g, atual, ateHoje),
             recebi = if (recebi > 0) TextosGastos.reais(recebi) else null,
             sobra = if (recebi > 0) TextosGastos.reais(recebi - gastei) else null,
+            rotuloSobra = if (gastei > ateHoje) "Sobra, já sem o que vence" else "Sobra até agora",
             semEntrada = if (recebi > 0) null else "Nenhuma entrada registrada neste mês ainda. Por isso não mostro a sobra.",
             aindaVence = (gastei - ateHoje).takeIf { it > 0 }?.let { TextosGastos.reais(it) },
             categorias = categorias,
@@ -176,16 +182,20 @@ object ConstrutorPainel {
             esperamCategoria = listOfNotNull(
                 when (esperamNoApp) {
                     0 -> null
-                    1 -> "1 gasto espera categoria, no começo desta tela."
-                    else -> "$esperamNoApp gastos esperam categoria, no começo desta tela."
+                    1 -> "1 espera categoria, no começo desta tela."
+                    else -> "$esperamNoApp esperam categoria, no começo desta tela."
                 },
-                if (escolhasNovas || (esperamNoApp == 0 && g.aClassificar > 0)) "As categorias que você escolhe no app entram nestes números em até 5 minutos." else null,
+                when (escolhas) {
+                    Escolhas.NENHUMA -> null
+                    Escolhas.A_CAMINHO -> "As categorias que você escolheu entram nestes números em até 5 minutos. Depois disso, toque em Atualizar."
+                    Escolhas.PARADAS -> "As categorias que você escolheu estão guardadas e entram nestes números quando o envio voltar."
+                },
             ).joinToString(" ").ifEmpty { null },
             fraseSemana = fraseSemana(g, completo && vizinho != null),
             semanas = calendario(g.dias),
             avisoDiasCortados = if (g.dias.size < g.diasDecorridos) "Mostrando só os últimos ${g.dias.size} dias do mês." else null,
             meses = if (g.meses.size < 2) emptyList() else meses(g, atual, ateHoje),
-            avisoSalario = g.semSalarioHaDias?.let { "Salário do mês ainda sem classificar (há $it dias). Marque o Salário nos gastos para organizar ou na Lista de gastos." },
+            avisoSalario = g.semSalarioHaDias?.let { "Salário do mês ainda sem classificar (há $it dias). Marque o Salário nos cards ou na Lista de gastos." },
             avisoVelho = if (agoraMs - g.geradoEmMs > VELHO_APOS_MS)
                 "Estes números são de " + Horas.curtaBrasil(g.geradoEmMs) + ", há mais de 24 horas. O script pode ter parado: veja o Diagnóstico."
             else null,

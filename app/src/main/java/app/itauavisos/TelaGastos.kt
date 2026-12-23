@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -13,12 +14,14 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import app.itauavisos.Pecas.Companion.MATCH
 import app.itauavisos.Pecas.Companion.WRAP
 import app.itauavisos.core.BuscaGastos
 import app.itauavisos.core.Categorias
 import app.itauavisos.core.ConstrutorPainel
+import app.itauavisos.core.Escolhas
 import app.itauavisos.core.Gastos
 import app.itauavisos.core.GuardaGastos
 import app.itauavisos.core.Horas
@@ -42,6 +45,10 @@ class TelaGastos : Activity() {
     private lateinit var p: Pecas
     private lateinit var rolagem: ScrollView
     private lateinit var topo: LinearLayout
+    private lateinit var titulo: TextView
+    private lateinit var situacao: TextView
+    private lateinit var avisos: LinearLayout
+    private lateinit var numeros: LinearLayout
     private lateinit var organizar: BlocoOrganizar
     private lateinit var painel: LinearLayout
     private val correcao = CorrecaoDeGasto(this, ::corrigir)
@@ -49,13 +56,19 @@ class TelaGastos : Activity() {
     private var copia: Gastos? = null
     private var buscando = false
     private var problema: String? = null
+    private var semRede = false
+    /** O que está desenhado: uma escolha de categoria não precisa refazer os gráficos. */
+    private var avisosNaTela: List<String>? = null
+    private var painelNaTela: PainelGastos? = null
+    private var esperavam = 0
+    private lateinit var espera: TextView
     /** Quem abriu a tela pediu o bloco de organizar (notificação, lembrete, fim do extrato). */
     private var irParaOrganizar = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         p = Pecas(this)
-        topo = p.coluna()
+        topo = montarTopo()
         painel = p.coluna()
         val conteudo = p.coluna().apply {
             clipChildren = false
@@ -68,6 +81,7 @@ class TelaGastos : Activity() {
             descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
         }
         rolagem = ScrollView(this).apply {
+            id = R.id.rolagem_gastos
             fitsSystemWindows = true
             addView(conteudo)
         }
@@ -90,6 +104,14 @@ class TelaGastos : Activity() {
         // O nome antigo da tela dos cards: uma pergunta ou um lembrete que a versão anterior deixou na barra.
         irParaOrganizar = i.getBooleanExtra(ORGANIZAR, false) || i.hasExtra(Perguntas.ID_GASTO) || i.component?.className?.endsWith(".TelaCards") == true
         organizar.escolher(i.getStringExtra(Perguntas.ID_GASTO))
+    }
+
+    /** Girou o celular: as medidas mudam, e o resto (Desfazer, janela aberta, lugar da rolagem) continua. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        organizar.largar()
+        organizar.recomecarVisita()
+        organizar.desenhar()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -122,6 +144,8 @@ class TelaGastos : Activity() {
     private fun atualizar() {
         Livro.acompanharNaTela(this)
         organizar.desenhar()
+        // O que ainda não chegou ao script vai antes de perguntar os números.
+        Envio.pedirSeFalta(this)
         buscar()
     }
 
@@ -148,11 +172,12 @@ class TelaGastos : Activity() {
             runOnUiThread {
                 buscando = false
                 if (isDestroyed) return@runOnUiThread
+                semRede = resultado == BuscaGastos.Resultado.SemRede
                 if (novo != null) {
                     copia = novo
                     problema = if (gravou == false) "Não consegui guardar a cópia para abrir sem internet." else null
                 } else {
-                    problema = explicarBusca(resultado)
+                    problema = explicarBusca(resultado, temCopia = copia != null)
                 }
                 desenharNumeros()
             }
@@ -166,54 +191,76 @@ class TelaGastos : Activity() {
         desenharNumeros()
     }
 
+    /**
+     * O começo da tela. A linha do mês e o botão ficam os mesmos do começo ao fim: o foco do teclado e do leitor de tela não se perde ao
+     * tocar em Atualizar, e o leitor conta quando a busca termina ou quando aparece um aviso.
+     */
+    private fun montarTopo() = p.coluna().apply {
+        titulo = p.titulo("Este mês")
+        situacao = p.rotulo("", 13f, CoresGastos.CINZA_TEXTO).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        avisos = p.coluna().apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        numeros = p.coluna()
+        val nomes = p.coluna().apply { addView(titulo); addView(situacao) }
+        por(p.linha().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(nomes, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = p.dp(8) })
+            addView(p.botao("Atualizar") { if (!organizar.ocupado) atualizar() }, LinearLayout.LayoutParams(WRAP, WRAP))
+        })
+        por(avisos, topo = 0)
+        por(numeros, topo = 0)
+    }
+
     /** Tudo menos o bloco dos cards. Com um card no ar, espera: mudar a altura do começo da tela tiraria as categorias de baixo do dedo. */
     private fun desenharNumeros() {
         if (organizar.ocupado) return               // o bloco chama de novo quando o card pousa
         val livro = Livro.ler(this)
         val g = copia
         val esperam = livro.pendentes.size
-        val dados = g?.let { ConstrutorPainel.montar(it, agora(), esperam, livro.escolhaACaminho(agora())) }
-        val alturaDoTopo = topo.height
-        topo.removeAllViews()
-        topo.desenharTopo(dados, livro)
-        segurarCategorias(alturaDoTopo)
-        painel.removeAllViews()
-        if (dados != null) painel.desenharPainel(dados, esperam)
-        painel.desenharAtalhos()
+        val dados = g?.let { ConstrutorPainel.montar(it, agora(), esperam, escolhas(livro)) }
+        segurarCategorias()
+        titulo.text = dados?.cabecalho ?: "Este mês"
+        // No mesmo lugar da hora: começar e terminar a busca não empurra o resto da tela.
+        situacao.mudar(if (buscando) "Atualizando..." else dados?.atualizadoEm ?: "Sem números ainda")
+        desenharAvisos(listOfNotNull(dados?.avisoVelho, problema, explicarErroEscolhas(livro.erro), dados?.avisoSalario))
+        numeros.removeAllViews()
+        numeros.desenharTotal(dados)
+        desenharPainelSeMudou(dados, esperam)
+    }
+
+    private fun escolhas(livro: LivroCategorias): Escolhas = when {
+        !livro.escolhaACaminho(agora()) -> Escolhas.NENHUMA
+        livro.paraEnviar(1).isEmpty() -> Escolhas.A_CAMINHO
+        semRede || !Configuracao.configurado(this) || explicarErroEscolhas(livro.erro) != null -> Escolhas.PARADAS
+        else -> Escolhas.A_CAMINHO
     }
 
     /**
      * Com um card marcado, o próximo toque é numa categoria: se o começo da tela muda de altura (chegou um aviso, saiu outro), as
      * categorias ficam onde estavam. O começo não encolhe até a escolha, e o que ele cresce a rolagem compensa antes de desenhar.
      */
-    private fun segurarCategorias(antes: Int) {
-        val segura = organizar.escolhido != null && antes > 0
-        topo.minimumHeight = if (segura) antes else 0
+    private fun segurarCategorias() {
+        val segura = organizar.escolhido != null && topo.height > 0
+        topo.minimumHeight = if (segura) topo.height else 0
         if (!segura) return
+        val onde = organizar.vista.top - rolagem.scrollY
         topo.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 topo.viewTreeObserver.removeOnPreDrawListener(this)
-                val cresceu = topo.height - antes
-                if (cresceu > 0) rolagem.scrollBy(0, cresceu)
-                return cresceu <= 0
+                val saiu = organizar.vista.top - rolagem.scrollY - onde
+                if (saiu > 0) rolagem.scrollBy(0, saiu)
+                return saiu <= 0
             }
         })
     }
 
-    private fun LinearLayout.desenharTopo(d: PainelGastos?, livro: LivroCategorias) {
-        val linha = p.linha().apply { gravity = Gravity.CENTER_VERTICAL }
-        linha.addView(p.coluna().apply {
-            addView(p.titulo(d?.cabecalho ?: "Este mês"))
-            // No mesmo lugar da hora: começar e terminar a busca não empurra o resto da tela.
-            addView(p.rotulo(if (buscando) "Atualizando..." else d?.atualizadoEm ?: "Sem números ainda", 13f, CoresGastos.CINZA_TEXTO))
-        }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = p.dp(8) })
-        linha.addView(p.botao("Atualizar") { atualizar() }.apply { isEnabled = !buscando; alpha = if (buscando) .5f else 1f }, LinearLayout.LayoutParams(WRAP, WRAP))
-        por(linha)
+    private fun desenharAvisos(textos: List<String>) {
+        if (textos == avisosNaTela) return
+        avisosNaTela = textos
+        avisos.removeAllViews()
+        textos.forEach { avisos.destaque(it) }
+    }
 
-        d?.avisoVelho?.let { destaque(it) }
-        problema?.let { destaque(it) }
-        explicarErroEscolhas(livro.erro)?.let { destaque(it) }
-        d?.avisoSalario?.let { destaque(it) }
+    private fun LinearLayout.desenharTotal(d: PainelGastos?) {
         if (d == null) {
             texto(
                 when {
@@ -230,6 +277,25 @@ class TelaGastos : Activity() {
         texto(d.frase, tamanho = 16f, topo = 2)
     }
 
+    /** Numa escolha de categoria só a frase da espera muda: os gráficos ficam como estão. */
+    private fun desenharPainelSeMudou(d: PainelGastos?, esperam: Int) {
+        val antes = painelNaTela
+        val igual = painel.childCount > 0 && (esperam > 0) == (esperavam > 0) &&
+            d?.copy(esperamCategoria = null) == antes?.copy(esperamCategoria = null)
+        painelNaTela = d
+        esperavam = esperam
+        if (!igual) {
+            painel.removeAllViews()
+            if (d != null) painel.desenharPainel(d, esperam)
+            painel.desenharAtalhos()
+        }
+        if (d == null) return
+        espera.mudar(d.esperamCategoria.orEmpty())
+        espera.visibility = if (d.esperamCategoria == null) View.GONE else View.VISIBLE
+    }
+
+    private fun TextView.mudar(t: String) { if (text.toString() != t) text = t }
+
     /** Uma pergunta por bloco. */
     private fun LinearLayout.desenharPainel(d: PainelGastos, esperam: Int) {
         d.ritmo?.let {
@@ -245,7 +311,7 @@ class TelaGastos : Activity() {
         }
         d.recebi?.let { por(par("Recebi", it), topo = 14) }
         d.aindaVence?.let { por(par("Ainda vence neste mês", it), topo = 4) }
-        d.sobra?.let { por(par("Sobra até agora", it), topo = 4) }
+        d.sobra?.let { por(par(d.rotuloSobra, it), topo = 4) }
         d.semEntrada?.let { texto(it, tamanho = 14f, cor = CoresGastos.CINZA_TEXTO, topo = 12) }
 
         secao("Onde foi", d.fraseCategorias)
@@ -253,7 +319,8 @@ class TelaGastos : Activity() {
         else texto("Toque numa categoria para ver os gastos dela.", tamanho = 14f, cor = CoresGastos.CINZA_TEXTO, topo = 2)
         d.categorias.forEach { por(linhaDaCategoria(it, esperam), topo = 4) }
         d.legendaMarca?.let { legenda(CoresGastos.TINTA to it) }
-        d.esperamCategoria?.let { texto(it, tamanho = 14f, topo = 10) }
+        espera = p.rotulo("", 14f)
+        por(espera, topo = 10)
 
         secao("Em que dias", d.fraseSemana)
         d.avisoDiasCortados?.let { texto(it, tamanho = 13f, cor = CoresGastos.CINZA_TEXTO) }
@@ -293,15 +360,19 @@ class TelaGastos : Activity() {
 
     // ---------- os gastos de uma categoria ----------
 
-    /** O que entrou na categoria neste mês, no que o celular tem. A soma pode ser menor que a da barra, e a janela diz por quê. */
+    /**
+     * O que entrou na categoria neste mês, no que o celular tem. A soma pode não ser a da barra (o script conta cada parcela no mês da
+     * fatura dela, e tem o que veio antes do app), e a janela diz por quê.
+     */
     private fun abrirCategoria(nome: String) {
         val livro = Livro.ler(this)
         val desde = inicioDoMes()
         val dela = livro.daCategoria(nome, desde)
         val explica = when {
-            dela.isEmpty() -> "Nenhum gasto dela neste celular. Aqui só aparece o que chegou por aviso ou pelo extrato."
-            nome in Categorias.SAIDA -> TextosGastos.reais(livro.totais(desde)[nome] ?: 0L) + " no que chegou por aviso ou extrato neste celular. Toque num gasto para trocar a categoria."
-            else -> "Toque num gasto para trocar a categoria."
+            nome !in Categorias.SAIDA -> if (dela.isEmpty()) "Nada chegou neste mês por aviso ou extrato." else "Toque num para trocar a categoria."
+            dela.isEmpty() -> "Nenhuma compra deste mês chegou por aviso ou extrato neste celular. Parcela de compra de outro mês conta na barra, mas não aparece aqui."
+            else -> TextosGastos.reais(livro.totais(desde)[nome] ?: 0L) + " no que chegou por aviso ou extrato neste celular, sem as parcelas de " +
+                "compras de outros meses. Toque num gasto para trocar a categoria."
         }
         val cabeca = p.coluna().apply {
             setPadding(p.dp(24), p.dp(20), p.dp(24), p.dp(8))
@@ -326,8 +397,9 @@ class TelaGastos : Activity() {
             false -> "Este gasto mudou. Confira de novo."
             null -> Livro.SEM_GRAVAR
         }, Toast.LENGTH_SHORT).show()
+        Envio.pedirSeFalta(this)
         desenhar()
-        if (Livro.quantosEsperam(this) > antes) organizar.porNaVista() else Envio.pedirSeFalta(this)
+        if (Livro.quantosEsperam(this) > antes) organizar.porNaVista()
     }
 
     /** O mês dos números (que vira no Salário), se a cópia é recente; senão, o do calendário. */
@@ -440,9 +512,10 @@ class TelaGastos : Activity() {
 }
 
 /** Texto para o Isaac de cada resultado que não trouxe números novos. Nunca repete texto vindo do script. */
-internal fun explicarBusca(r: BuscaGastos.Resultado): String = when (r) {
+internal fun explicarBusca(r: BuscaGastos.Resultado, temCopia: Boolean = true): String = when (r) {
     is BuscaGastos.Resultado.Novo -> ""
-    BuscaGastos.Resultado.SemRede -> "Sem internet agora. Mostrando a última cópia; toque em Atualizar quando a internet voltar."
+    BuscaGastos.Resultado.SemRede -> if (temCopia) "Sem internet agora. Mostrando a última cópia; toque em Atualizar quando a internet voltar."
+        else "Sem internet agora. Toque em Atualizar quando a internet voltar."
     BuscaGastos.Resultado.ScriptAntigo -> "O script publicado é antigo e não conhece esta tela. Publique o script 0.11.0 (passo a passo em docs/planilha.md) e toque em Atualizar."
     BuscaGastos.Resultado.AppAntigo -> "O script é mais novo que este app. Atualize o app."
     BuscaGastos.Resultado.Ilegivel -> "O endereço respondeu algo que não é o script. Confira se a implantação está com acesso \"Qualquer pessoa\"."
@@ -451,6 +524,6 @@ internal fun explicarBusca(r: BuscaGastos.Resultado): String = when (r) {
         "chave_ilegivel" -> "Não consegui ler a chave guardada. Na tela principal, cole a chave de novo e toque em Salvar."
         "sem_planilha" -> "O script ainda não está ligado a uma planilha. Ligue a planilha (docs/planilha.md)."
         "sem_dados" -> "O script ainda não preparou os totais. Espere uns 5 minutos e toque em Atualizar."
-        else -> "O script respondeu com um erro que o app não conhece. Mostrando a última cópia."
+        else -> "O script respondeu com um erro que o app não conhece." + if (temCopia) " Mostrando a última cópia." else ""
     }
 }

@@ -43,10 +43,12 @@
             android:name=".TelaDiagnostico"
             android:exported="false"
             android:label="@string/nome_diagnostico" />
-        <!-- singleTop: o toque em outra notificação troca o card marcado, sem abrir uma segunda tela por cima. -->
+        <!-- singleTop: o toque em outra notificação troca o card marcado, sem abrir uma segunda tela por cima.
+             Girar o celular não perde o Desfazer, o lugar da rolagem nem a janela aberta. -->
         <activity
             android:name=".TelaGastos"
             android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:launchMode="singleTop"
             android:label="@string/nome_gastos" />
         <!-- A tela dos cards até a 0.10.0: uma pergunta que já estava na barra na hora da atualização continua abrindo. -->

@@ -320,11 +320,11 @@ class LivroCategoriasTest {
 
     // ---------- texto do card e palpites ----------
 
-    @Test fun `o card mostra o resumo do aviso`() {
-        assertEquals("Compra em LOJA A", entra(compra("LOJA A")).resumo)
-        assertEquals("Pix para Marina Exemplo", entra(pix("Marina Exemplo")).resumo)
-        assertEquals("Pix de Marina Exemplo", entra(recebido("Marina Exemplo")).resumo)
-        assertEquals("Compra em LOJA A (3x)", entra(aviso("Compra aprovada", "Compra parcelada em 3x de R$ 10,00 no cartão final #a1b2, em LOJA A.")).resumo)
+    @Test fun `o nome do lugar vem primeiro, e o tipo so quando o nome nao diz`() {
+        assertEquals("Loja A", entra(compra("LOJA A")).resumo)
+        assertEquals("Marina Exemplo · Pix enviado", entra(pix("Marina Exemplo")).resumo)
+        assertEquals("Marina Exemplo · Pix recebido", entra(recebido("Marina Exemplo")).resumo)
+        assertEquals("Loja A · em 3x", entra(aviso("Compra aprovada", "Compra parcelada em 3x de R$ 10,00 no cartão final #a1b2, em LOJA A.")).resumo)
         assertEquals("Débito automático", entra(aviso("Débito automático", "Pagamento de R$ 5,00.")).resumo)
     }
 

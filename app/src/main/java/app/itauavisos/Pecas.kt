@@ -86,7 +86,9 @@ internal class Pecas(private val ctx: Context) {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(12), dp(8), dp(12), dp(8))
         compoundDrawablePadding = dp(10)
-        setCompoundDrawablesRelative(ctx.getDrawable(desenho)?.apply { setBounds(0, 0, dp(22), dp(22)) }, null, null, null)
+        // A seta no fim mostra que o recado se toca.
+        val seta = if (aoTocar == null) null else ctx.getDrawable(R.drawable.ic_seta)?.mutate()?.apply { setTint(cor); setBounds(0, 0, dp(20), dp(20)) }
+        setCompoundDrawablesRelative(ctx.getDrawable(desenho)?.apply { setBounds(0, 0, dp(22), dp(22)) }, null, seta, null)
         if (aoTocar != null) {
             isFocusable = true
             comFoco(this, escuro = cor == Color.WHITE)

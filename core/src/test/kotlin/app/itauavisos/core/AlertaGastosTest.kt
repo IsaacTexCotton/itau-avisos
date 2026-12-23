@@ -62,4 +62,14 @@ class AlertaGastosTest {
         assertEquals("Atenção: o script não responde há mais de 24 horas", alerta(r)!!.texto)
         assertNull(alerta(r, configurado = false), "sem configurar, quem fala é o recado da configuração")
     }
+
+    @Test fun `na tela Gastos o alerta diz o que muda para ele, e que e so tocar`() {
+        fun diz(a: AlertaGastos?) = assertNotNull(a).consequencia
+        assertEquals("Os gastos novos não estão entrando. Toque para resolver.", diz(alerta(acesso = false)))
+        assertEquals("O app não consegue perguntar a categoria dos gastos novos. Toque para resolver.", diz(alerta(notifica = false)))
+        assertEquals("Algum gasto novo pode estar ficando de fora. Toque para resolver.", diz(alerta(saudavel().apply { anotarVigia(agora, conectado = false) })))
+        val parado = "Os gastos novos não estão chegando aos números desta tela. Toque para resolver."
+        assertEquals(parado, diz(alerta(saudavel().apply { parar("chave_invalida") })))
+        assertEquals(parado, diz(alerta(saudavel().apply { anotarContato(agora - 25 * hora, "0.11.0") })))
+    }
 }

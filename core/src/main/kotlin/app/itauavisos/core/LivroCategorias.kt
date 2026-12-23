@@ -68,14 +68,27 @@ data class Gasto(
     /** Dinheiro que entrou pede Salário, Outras entradas ou Reembolso. Estorno não: ele desconta de uma categoria de gasto. */
     val pedeEntrada: Boolean get() = sinal == ResumoAviso.Sinal.ENTRADA && especie != Especie.ESTORNO
 
-    /** O resumo do aviso, como aparece no card. */
-    val resumo: String get() = when (especie) {
-        Especie.PIX_ENVIADO -> if (quem.isEmpty()) "Pix enviado" else "Pix para $quem"
-        Especie.PIX_RECEBIDO -> if (quem.isEmpty()) "Pix recebido" else "Pix de $quem"
-        Especie.COMPRA -> (if (quem.isEmpty()) "Compra no cartão" else "Compra em $quem") + (if (parcelas > 1) " (${parcelas}x)" else "")
-        Especie.ESTORNO -> if (quem.isEmpty()) "Estorno" else "Estorno de $quem"
-        Especie.OUTRO -> quem.ifEmpty { "Movimento na conta" }
+    /** O nome do lugar ou da pessoa, que é o que o Isaac procura com os olhos. Sem nome no aviso, o que ele é. */
+    val nome: String get() = if (quem.isNotEmpty()) NomeDoLugar.bonito(quem) else when (especie) {
+        Especie.PIX_ENVIADO -> "Pix enviado"
+        Especie.PIX_RECEBIDO -> "Pix recebido"
+        Especie.COMPRA -> "Compra no cartão"
+        Especie.ESTORNO -> "Estorno"
+        Especie.OUTRO -> "Movimento na conta"
     }
+
+    /** O que o nome não diz. Vazio na compra comum, que é quase tudo. */
+    val tipo: String get() = when {
+        especie == Especie.COMPRA && parcelas > 1 -> "em ${parcelas}x"
+        quem.isEmpty() -> ""
+        especie == Especie.PIX_ENVIADO -> "Pix enviado"
+        especie == Especie.PIX_RECEBIDO -> "Pix recebido"
+        especie == Especie.ESTORNO -> "Estorno"
+        else -> ""
+    }
+
+    /** Nome e tipo numa linha só, para notificações, janelas e listas. */
+    val resumo: String get() = if (tipo.isEmpty()) nome else "$nome · $tipo"
 }
 
 /** Um lugar ou pessoa que o app conhece. [sempre]: vende de tudo, então pergunta toda vez. */

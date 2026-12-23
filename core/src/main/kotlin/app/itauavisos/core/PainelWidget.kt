@@ -24,6 +24,7 @@ data class PainelWidget(
     enum class Nivel { LENDO, ATENCAO, PARADO }
 
     companion object {
+        internal const val ENVIO_PARADO = "Atenção: envio ao Gmail parado"
         const val MOVIMENTOS = 3
         const val OCULTO = "•••"
         private const val HORA_MS = 3_600_000L
@@ -69,7 +70,7 @@ data class PainelWidget(
                 atrasou(t.ultimoResultadoMs, Diagnostico.HORAS_SEM_AUTOTESTE) ->
                     Nivel.ATENCAO to "Atenção: autoteste atrasado"
                 comOPassado && t.ultimoResultado == Autoteste.Resultado.SEM_PERMISSAO -> Nivel.ATENCAO to "Atenção: autoteste sem permissão de notificação"
-                r.parado.isNotEmpty() -> Nivel.ATENCAO to "Atenção: envio ao Gmail parado"
+                r.parado.isNotEmpty() -> Nivel.ATENCAO to ENVIO_PARADO
                 else -> Nivel.LENDO to "Lendo os avisos"
             }
         }
@@ -77,7 +78,7 @@ data class PainelWidget(
         private fun linha(m: ResumoAviso, horaMs: Long, escondido: Boolean): String {
             val sinal = when (m.sinal) { ResumoAviso.Sinal.SAIDA -> "- "; ResumoAviso.Sinal.ENTRADA -> "+ "; ResumoAviso.Sinal.NENHUM -> "" }
             val valor = if (escondido) "R$ $OCULTO" else TextosGastos.reais(m.centavos)
-            val quem = if (escondido) OCULTO else m.quem.ifEmpty { "sem nome" }
+            val quem = if (escondido) OCULTO else NomeDoLugar.bonito(m.quem).ifEmpty { "sem nome" }
             return "$sinal$valor · $quem · ${quando(horaMs)}"
         }
 

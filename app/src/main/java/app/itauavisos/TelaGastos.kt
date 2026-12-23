@@ -275,14 +275,14 @@ class TelaGastos : Activity() {
         })
     }
 
-    /** O alerta da leitura vem primeiro. Um aviso que fala da tela Verificações leva até ela. */
+    /** O alerta da leitura vem primeiro e diz o que muda para ele; a causa está em Verificações. Um aviso que fala da tela Verificações leva até ela. */
     private fun desenharAvisos(textos: List<String>) {
         val alerta = AlertaGastos.montar(Caderno.ler(this), VigiaLeitura.acessoLigado(this), Configuracao.configurado(this),
             ColetaDiagnostico.podeNotificar(this), System.currentTimeMillis())
         if (alerta to textos == avisosNaTela) return
         avisosNaTela = alerta to textos
         avisos.removeAllViews()
-        alerta?.let { avisos.por(if (it.nivel == PainelWidget.Nivel.PARADO) p.parada(it.texto, ::abrirVerificacoes) else p.recado(it.texto, ::abrirVerificacoes), topo = 12) }
+        alerta?.let { avisos.por(if (it.nivel == PainelWidget.Nivel.PARADO) p.parada(it.consequencia, ::abrirVerificacoes) else p.recado(it.consequencia, ::abrirVerificacoes), topo = 12) }
         textos.forEach { t -> avisos.por(p.recado(t, if (getString(R.string.nome_verificacoes) in t) ::abrirVerificacoes else null), topo = 12) }
     }
 

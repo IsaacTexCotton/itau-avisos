@@ -16,6 +16,7 @@ import app.itauavisos.core.Gasto
 import app.itauavisos.core.Horas
 import app.itauavisos.core.LivroCategorias
 import app.itauavisos.core.Lugar
+import app.itauavisos.core.NomeDoLugar
 import app.itauavisos.core.Origem
 import app.itauavisos.core.TextosGastos
 import java.security.SecureRandom
@@ -70,11 +71,11 @@ class TelaLista : TelaDeTextos() {
     }
 
     private fun linhaDoGasto(g: Gasto) {
-        val situacao = situacao(g)
+        val situacao = listOf(g.tipo, situacao(g)).filter { it.isNotEmpty() }.joinToString(" · ").replaceFirstChar { it.uppercase() }
         val valor = (if (g.entrou) "+ " else "") + TextosGastos.reais(g.centavos)
         val nomes = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(p.rotulo(g.resumo, 15f))
+            addView(p.rotulo(g.nome, 15f))
             addView(p.rotulo(situacao, 13f, if (g.categoria.isEmpty()) Cores.VINHO else Cores.TINTA_CLARA))
         }
         val linha = LinearLayout(this).apply {
@@ -87,7 +88,7 @@ class TelaLista : TelaDeTextos() {
             addView(p.rotulo(valor, 15f, forte = true))
             background = p.tocavel(null)
             p.comFoco(this)
-            contentDescription = "$valor, ${g.resumo}, $situacao"
+            contentDescription = "$valor, ${g.nome}, $situacao"
             accessibilityDelegate = Pecas.comoBotao("trocar a categoria")
             nomes.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             getChildAt(1).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -121,11 +122,11 @@ class TelaLista : TelaDeTextos() {
             .show()
     }
 
-    private fun nomeDoLugar(l: Lugar) = l.nome + ": " + if (l.sempre) "pergunta sempre" else Categorias.rotulo(l.categoria)
+    private fun nomeDoLugar(l: Lugar) = NomeDoLugar.bonito(l.nome) + ": " + if (l.sempre) "pergunta sempre" else Categorias.rotulo(l.categoria)
 
     private fun confirmarEsquecer(l: Lugar) {
         AlertDialog.Builder(this)
-            .setTitle("Esquecer ${l.nome}?")
+            .setTitle("Esquecer ${NomeDoLugar.bonito(l.nome)}?")
             .setMessage("O próximo gasto neste lugar vai perguntar a categoria. Os que já estão guardados não mudam.")
             .setPositiveButton("Esquecer") { _, _ -> mudar("Esquecido.") { it.esquecer(l.chave); true } }
             .setNegativeButton("Cancelar", null)

@@ -46,6 +46,13 @@ Texto só é copiável onde serve (relatório e avisos lidos), porque copiável 
 vence/Sobra) são lidos de uma vez. Todo controle tem contorno de foco (`Pecas.comFoco`) e onda de toque, clara sobre fundo escuro. Campos têm o nome
 em cima, sempre à vista. Refazer uma tela devolve o foco à mesma linha (`TelaDeTextos.refazer`).
 
+## Textos na tela Gastos
+
+- O alerta diz a consequência para o Isaac e "Toque para resolver.", com seta (`AlertaGastos.consequencia`). A causa técnica fica em Verificações.
+- O nome do lugar vem primeiro (`Gasto.nome`), e o tipo depois, só quando o nome não diz (`Gasto.tipo`). `NomeDoLugar.bonito` troca as maiúsculas
+  só na tela: o caderno, o envio e a comparação de lugares usam o nome do banco. Sigla com vogal sai como palavra ("ABC" vira "Abc").
+- O Desfazer fica na linha da frase que conta o que mudou; com letra grande, embaixo dela.
+
 ## Peças
 
 - `porPagina`: a faixa com voltar e o nome da tela. Gastos tem a própria, com a marca, Atualizar e Verificações.

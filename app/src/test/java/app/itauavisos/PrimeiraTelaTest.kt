@@ -81,7 +81,7 @@ class PrimeiraTelaTest {
 
     @Test fun `na primeira abertura a tela Gastos diz o que falta, e os dois avisos levam a Verificacoes`() {
         val tela = abrir()
-        val avisos = textos(tela).filter { it.text.startsWith("Leitura parada") || it.text.startsWith("O envio ainda não está configurado") }
+        val avisos = textos(tela).filter { it.text.startsWith("Os gastos novos não estão entrando") || it.text.startsWith("O envio ainda não está configurado") }
         assertEquals(textos(tela).map { it.text }.toString(), 2, avisos.size)
         avisos.forEach { it.performClick(); assertEquals(TelaVerificacoes::class.java.name, aberta(tela)) }
     }
@@ -89,7 +89,7 @@ class PrimeiraTelaTest {
     @Test fun `com tudo ligado nao ha alerta, e o botao do topo e o de baixo abrem Verificacoes`() {
         ligarTudo()
         val tela = abrir()
-        assertTrue(textos(tela).none { it.text.startsWith("Atenção") || it.text.startsWith("Leitura parada") })
+        assertTrue(textos(tela).none { it.text.endsWith("Toque para resolver.") || it.text.startsWith("Os gastos novos não estão entrando") })
         val caminhos = vistas(tela).filter { it.contentDescription == "Verificações" || (it is Button && it.text == "Verificações") }
         assertEquals(2, caminhos.size)
         caminhos.forEach { it.performClick(); assertEquals(TelaVerificacoes::class.java.name, aberta(tela)) }
@@ -99,10 +99,10 @@ class PrimeiraTelaTest {
         ligarTudo()
         Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "")
         val c = Robolectric.buildActivity(TelaGastos::class.java).setup()
-        assertTrue(textos(c.get()).any { it.text.startsWith("Leitura parada") })
+        assertTrue(textos(c.get()).any { it.text.startsWith("Os gastos novos não estão entrando") })
         ligarTudo()
         c.pause().resume()
-        assertTrue(textos(c.get()).none { it.text.startsWith("Leitura parada") })
+        assertTrue(textos(c.get()).none { it.text.startsWith("Os gastos novos não estão entrando") })
     }
 
     @Test fun `abrir em Gastos liga o icone fixo e o vigia, como a tela antiga fazia`() {

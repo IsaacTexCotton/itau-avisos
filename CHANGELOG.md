@@ -26,6 +26,11 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ### Adicionado (app 0.12.0)
 - Em Verificações, um botão para a permissão de notificações, quando ela falta.
+- O alerta em Gastos diz o que muda para você ("Os gastos novos não estão entrando. Toque para resolver.") e tem uma seta; a causa continua em
+  Verificações.
+- O nome do lugar vem primeiro, escrito como nome: "Posto Avenida Exemplo" em vez de "Compra em POSTO AVENIDA EXEMPLO". Vale nos cards, na
+  Lista, no extrato, nas notificações e no widget. O que é Pix, parcelado ou estorno vem depois do nome.
+- "Desfazer" fica ao lado da frase que conta o que mudou, entre os cards e as categorias.
 - Com o card na mão, a frase "Solte para pôr em…" aparece também em cima, onde o card não tapa.
 
 ### Corrigido (app 0.12.0)

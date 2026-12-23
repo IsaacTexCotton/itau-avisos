@@ -42,6 +42,7 @@ class PrimeiraTelaTest {
     @Before fun antes() {
         app = RuntimeEnvironment.getApplication()
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        OuvinteItau.conectado = false
         Caderno.recomecar()
         Livro.recomecar()
         TelaGastos.executar = { it.run() }
@@ -49,12 +50,15 @@ class PrimeiraTelaTest {
     }
 
     @After fun depois() {
+        OuvinteItau.conectado = false
         TelaGastos.buscador = null
         TelaGastos.executar = { Thread(it).start() }
         app.getSharedPreferences("configuracao", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
+    /** Com o acesso ligado, o Android conecta a leitura: o vigia, que roda na primeira abertura, precisa encontrá-la conectada. */
     private fun ligarTudo() {
+        OuvinteItau.conectado = true
         Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", ComponentName(app, OuvinteItau::class.java).flattenToString())
         app.getSharedPreferences("configuracao", Context.MODE_PRIVATE).edit()
             .putString("endereco", "https://script.google.com/macros/s/" + "A".repeat(30) + "/exec").putString("chave_cifrada", "x").commit()

@@ -205,6 +205,8 @@ class TelaGastosTest {
 
     @Test fun `a tela so le e nao muda a fila de avisos`() {
         TelaGastos.guarda(app).gravar(gastos())
+        // Abrir a tela agenda o vigia, e a primeira conferência dele roda na hora. O que se prova aqui é o que a tela faz.
+        VigiaLeitura.agendar(app)
         val antes = Caderno.ler(app).paraTexto()
         val tela = abrir()
         atualizar(tela).performClick()

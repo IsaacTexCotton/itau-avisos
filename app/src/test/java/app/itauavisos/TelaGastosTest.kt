@@ -56,6 +56,7 @@ class TelaGastosTest {
         app = RuntimeEnvironment.getApplication()
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
         Caderno.recomecar()
+        Livro.recomecar()
         File(app.filesDir, "gastos.json").delete()
         // Configurado sem Keystore (que só existe no celular): endereço certo e uma chave qualquer guardada.
         app.getSharedPreferences("configuracao", Context.MODE_PRIVATE).edit()

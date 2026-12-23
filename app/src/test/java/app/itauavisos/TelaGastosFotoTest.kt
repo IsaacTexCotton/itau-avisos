@@ -37,6 +37,8 @@ class TelaGastosFotoTest {
     }
 
     private fun foto(nome: String, dados: Gastos): Bitmap {
+        Caderno.recomecar()
+        Livro.recomecar()
         app.getSharedPreferences("configuracao", Context.MODE_PRIVATE).edit()
             .putString("endereco", "https://script.google.com/macros/s/" + "A".repeat(30) + "/exec").putString("chave_cifrada", "x").commit()
         TelaGastos.guarda(app).gravar(dados)

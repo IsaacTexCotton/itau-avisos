@@ -38,6 +38,7 @@ class DiagnosticoTelaTest {
         app = RuntimeEnvironment.getApplication()
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
         Caderno.recomecar()
+        Livro.recomecar()
         OuvinteItau.conectado = false
     }
 

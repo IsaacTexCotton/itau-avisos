@@ -24,6 +24,8 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
 - `script/`: script do Google. `src/Regras.js`, `src/Movimentos.js`, `src/Extrato.js` e `src/Planilha.js` são puros e rodam no Node; `src/Codigo.js` usa os serviços do Google (Gmail, Sheets, Propriedades).
 - `ferramentas/checagens.js`: trava de número de cartão e de segredos. `ferramentas/versao.js`: checagem de versão.
 - `.github/workflows/publicar.yml`: cria a Release com o APK assinado pela chave fixa (`docs/assinatura.md`).
+- `.github/workflows/publicar-script.yml` e `ferramentas/publicar-script.js`: publicam `script/src` no Google, na mesma implantação, depois das
+  Checagens verdes na main (`docs/publicar-script.md`). Juntar na main uma mudança do script publica o script. Suba `VERSAO_SCRIPT` a cada mudança.
 - `docs/`: contrato do envio, formato do e-mail e `registro-claude.md` (como o Claude registra os lançamentos).
 - `exemplos/`: exemplos inventados usados pelos testes dos dois lados (`mascara.tsv` e `pedido-app.json`,
   que o app precisa gerar igual e o script precisa aceitar).

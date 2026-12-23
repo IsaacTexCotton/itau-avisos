@@ -10,6 +10,7 @@ por um script do Google Apps Script, com cartão, CPF e conta mascarados. Reposi
 - Roteiro de instalação e testes no Redmi: `docs/roteiro-redmi.md`.
 - Testes no emulador (GitHub): `docs/proposta-emulador.md`.
 
+- Publicação automática do script: `docs/publicar-script.md`.
 - Assinatura fixa, instalação e atualização pelo celular: `docs/assinatura.md`.
 
 Instalar e atualizar: no celular, logado no GitHub, Releases → versão mais nova → `itau-avisos-X.Y.Z.apk`.

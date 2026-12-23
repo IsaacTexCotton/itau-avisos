@@ -4,6 +4,10 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ## [Não publicado]
 
+### Adicionado (publicação do script)
+- **O GitHub publica o script sozinho** quando a mudança entra na main, no mesmo endereço, sem copiar e colar. Confere antes e depois, e volta à
+  versão anterior se algo falhar. A autorização é feita uma vez (`docs/publicar-script.md`).
+
 ## [0.10.0] - 2026-12-22
 
 ### Adicionado (app 0.10.0, extrato em PDF)

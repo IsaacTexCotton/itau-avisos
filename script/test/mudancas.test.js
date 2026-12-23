@@ -54,3 +54,9 @@ test('o emulador roda quando o código do app, do core ou do emulador muda, e na
   assert.strictEqual(afetaOEmulador([]), true);
   assert.strictEqual(afetaOEmulador(['app/src/test/../main/x.kt']), true);
 });
+
+test('a publicação do script não afeta o app; a do app e as Checagens continuam afetando', () => {
+  assert.strictEqual(afetaOApp(['ferramentas/publicar-script.js', '.github/workflows/publicar-script.yml', 'docs/publicar-script.md']), false);
+  assert.strictEqual(afetaOApp(['.github/workflows/publicar.yml']), true);
+  assert.strictEqual(afetaOApp(['.github/workflows/outro.yml']), true);
+});

@@ -24,6 +24,7 @@ data class PainelWidget(
     enum class Nivel { LENDO, ATENCAO, PARADO }
 
     companion object {
+        internal const val ENVIO_PARADO = "Atenção: envio ao Gmail parado"
         const val MOVIMENTOS = 3
         const val OCULTO = "•••"
         private const val HORA_MS = 3_600_000L
@@ -50,9 +51,13 @@ data class PainelWidget(
             )
         }
 
-        /** Do mais grave ao mais leve. A hora do último aviso não entra: um dia sem gasto não é leitura parada. */
-        private fun estado(r: RegistroAvisos, acesso: Boolean, agoraMs: Long): Pair<Nivel, String> {
-            fun passou(ms: Long, horas: Long) = agoraMs - ms > horas * HORA_MS
+        /**
+         * Do mais grave ao mais leve. A hora do último aviso não entra: um dia sem gasto não é leitura parada.
+         * [comOPassado]: conta o que ainda não rodou (app recém-instalado) e o último autoteste sem permissão. Na tela Gastos não conta: o
+         * que nunca rodou não é problema, e a permissão se confere na hora.
+         */
+        internal fun estado(r: RegistroAvisos, acesso: Boolean, agoraMs: Long, comOPassado: Boolean = true): Pair<Nivel, String> {
+            fun atrasou(ms: Long, horas: Long) = if (ms == 0L) comOPassado else agoraMs - ms > horas * HORA_MS
             val v = r.vigia
             val t = r.autoteste
             return when {
@@ -60,12 +65,12 @@ data class PainelWidget(
                 v.faltasSeguidas >= 2 -> Nivel.PARADO to "Leitura parada: desconectada"
                 t.ultimoResultado == Autoteste.Resultado.FALHOU && t.falhasSeguidas > 0 -> Nivel.PARADO to "Leitura parada: o autoteste falhou"
                 v.faltasSeguidas == 1 -> Nivel.ATENCAO to "Atenção: leitura desconectada na última conferência"
-                v.ultimaMs == 0L || passou(v.ultimaMs, Diagnostico.HORAS_SEM_VIGIA) ->
+                atrasou(v.ultimaMs, Diagnostico.HORAS_SEM_VIGIA) ->
                     Nivel.ATENCAO to "Atenção: o vigia não confere há mais de ${Diagnostico.HORAS_SEM_VIGIA} horas"
-                t.ultimoResultadoMs == 0L || passou(t.ultimoResultadoMs, Diagnostico.HORAS_SEM_AUTOTESTE) ->
+                atrasou(t.ultimoResultadoMs, Diagnostico.HORAS_SEM_AUTOTESTE) ->
                     Nivel.ATENCAO to "Atenção: autoteste atrasado"
-                t.ultimoResultado == Autoteste.Resultado.SEM_PERMISSAO -> Nivel.ATENCAO to "Atenção: autoteste sem permissão de notificação"
-                r.parado.isNotEmpty() -> Nivel.ATENCAO to "Atenção: envio ao Gmail parado"
+                comOPassado && t.ultimoResultado == Autoteste.Resultado.SEM_PERMISSAO -> Nivel.ATENCAO to "Atenção: autoteste sem permissão de notificação"
+                r.parado.isNotEmpty() -> Nivel.ATENCAO to ENVIO_PARADO
                 else -> Nivel.LENDO to "Lendo os avisos"
             }
         }
@@ -73,7 +78,7 @@ data class PainelWidget(
         private fun linha(m: ResumoAviso, horaMs: Long, escondido: Boolean): String {
             val sinal = when (m.sinal) { ResumoAviso.Sinal.SAIDA -> "- "; ResumoAviso.Sinal.ENTRADA -> "+ "; ResumoAviso.Sinal.NENHUM -> "" }
             val valor = if (escondido) "R$ $OCULTO" else TextosGastos.reais(m.centavos)
-            val quem = if (escondido) OCULTO else m.quem.ifEmpty { "sem nome" }
+            val quem = if (escondido) OCULTO else NomeDoLugar.bonito(m.quem).ifEmpty { "sem nome" }
             return "$sinal$valor · $quem · ${quando(horaMs)}"
         }
 

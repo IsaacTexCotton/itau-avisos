@@ -41,6 +41,8 @@ class TelaOrganizarFotoTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
         Caderno.recomecar()
         Livro.recomecar()
+        android.provider.Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners",
+            android.content.ComponentName(app, OuvinteItau::class.java).flattenToString())
         TelaGastos.agora = { agora }
         TelaGastos.executar = { it.run() }
         TelaGastos.buscador = { BuscaGastos.Resultado.Novo(GastosInventados.completo()) }
@@ -73,7 +75,7 @@ class TelaOrganizarFotoTest {
 
     private fun foto(nome: String, tela: Activity, inteira: Boolean = false): Bitmap {
         ShadowLooper.idleMainLooper()
-        val raiz: View = if (inteira) (tela.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup).getChildAt(0) else tela.window.decorView
+        val raiz: View = if (inteira) rolagem(tela).getChildAt(0) else tela.window.decorView
         val m = tela.resources.displayMetrics
         raiz.measure(View.MeasureSpec.makeMeasureSpec(m.widthPixels, View.MeasureSpec.EXACTLY),
             if (inteira) View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED) else View.MeasureSpec.makeMeasureSpec(m.heightPixels, View.MeasureSpec.EXACTLY))
@@ -88,7 +90,8 @@ class TelaOrganizarFotoTest {
     private fun vista(v: View, comeco: String): View? =
         if (v.contentDescription?.startsWith(comeco) == true) v else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { vista(g.getChildAt(it), comeco) } }
     private fun tocar(a: Activity, comeco: String) { vista(a.window.decorView, comeco)!!.performClick(); ShadowLooper.idleMainLooper() }
-    private fun rolagem(a: Activity) = (a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ScrollView)
+    /** Gastos é a própria rolagem; nas outras telas ela fica embaixo da faixa com o nome. */
+    private fun rolagem(a: Activity): ScrollView = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0).let { it as? ScrollView ?: (it as ViewGroup).getChildAt(1) as ScrollView }
     /** Card e categoria juntos na mesma tela, sem rolar: a parte de organizar inteira cabe na janela. */
     private fun cabe(a: Activity): Boolean {
         val r = rolagem(a)
@@ -104,6 +107,15 @@ class TelaOrganizarFotoTest {
         foto("7-tela-unica-inteira", t, inteira = true)
         foto("5-tela-unica", t)
         tocar(t, "Entrou R$ 2.900,00"); foto("6-dinheiro-que-entrou", t)
+    }
+
+    @Test fun `foto com a leitura parada, com o alerta logo abaixo do topo`() {
+        android.provider.Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "")
+        val t = cards()
+        foto("16-leitura-parada", t); foto("16-leitura-parada", t)
+        rolagem(t).scrollTo(0, 0)
+        foto("16-leitura-parada", t)
+        assertEquals(0, rolagem(t).scrollY)
     }
 
     @Test fun `foto com o card no ar, em cima de uma categoria`() {

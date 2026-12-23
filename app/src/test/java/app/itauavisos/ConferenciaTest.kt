@@ -252,8 +252,8 @@ class ConferenciaTest {
         assertTrue(tela.isFinishing)
     }
 
-    @Test fun `a tela principal leva a conferencia`() {
-        val tela = Robolectric.buildActivity(TelaAvisos::class.java).setup().get()
+    @Test fun `a tela Verificacoes leva a conferencia`() {
+        val tela = Robolectric.buildActivity(TelaVerificacoes::class.java).setup().get()
         botao(tela, "Conferir os ajustes do celular").performClick()
         assertEquals(TelaConferencia::class.java.name, shadowOf(tela).nextStartedActivity.component?.className)
     }

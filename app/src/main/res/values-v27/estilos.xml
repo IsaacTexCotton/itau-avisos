@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Do Android 8.1 em diante a barra de baixo pode ser branca com os desenhos escuros. -->
+    <style name="TemaCanhoto" parent="TemaCanhotoBase">
+        <item name="android:navigationBarColor">@color/branco</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

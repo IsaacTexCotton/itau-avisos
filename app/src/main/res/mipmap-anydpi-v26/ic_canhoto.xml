@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A marca do Canhoto: o papel e o canhoto separados pelo picote. Desenho próprio. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/tangerina" />
+    <foreground android:drawable="@drawable/ic_canhoto_frente" />
+    <monochrome android:drawable="@drawable/ic_canhoto_frente" />
+</adaptive-icon>

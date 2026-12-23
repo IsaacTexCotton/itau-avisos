@@ -61,6 +61,7 @@ class TelaGastosTest {
         // Configurado sem Keystore (que só existe no celular): endereço certo e uma chave qualquer guardada.
         app.getSharedPreferences("configuracao", Context.MODE_PRIVATE).edit()
             .putString("endereco", "https://script.google.com/macros/s/"+"A".repeat(30)+"/exec").putString("chave_cifrada", "x").commit()
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         TelaGastos.executar = { it.run() }
         TelaGastos.agora = { geradoEm + 60 * 60 * 1000 }
         TelaGastos.buscador = { BuscaGastos.Resultado.SemRede }
@@ -82,7 +83,7 @@ class TelaGastosTest {
         val tela = abrir()
         assertEquals(1, fila.size)
         val t = textos(tela)
-        assertTrue(t.toString(), "Janeiro, desde 7/1" in t)
+        assertTrue(t.toString(), "Janeiro, desde 7/1. Gastei até hoje:" in t)
         assertTrue(t.toString(), "R$ 735,00" in t)
         assertTrue(t.toString(), "Atualizando..." in t)
     }
@@ -198,24 +199,18 @@ class TelaGastosTest {
         TelaGastos.buscador = { chamadas++; BuscaGastos.Resultado.SemRede }
         val tela = abrir()
         assertEquals(1, chamadas)
-        botao(tela, "Atualizar").performClick()
+        atualizar(tela).performClick()
         assertEquals(2, chamadas)
-    }
-
-    @Test fun `a tela principal leva a tela mesmo sem envio configurado, porque organizar nao depende dele`() {
-        app.getSharedPreferences("configuracao", Context.MODE_PRIVATE).edit().clear().commit()
-        val tela = Robolectric.buildActivity(TelaAvisos::class.java).setup().get()
-        botao(tela, "Gastos").performClick()
-        assertEquals(TelaGastos::class.java.name, shadowOf(tela).nextStartedActivity.component?.className)
     }
 
     @Test fun `a tela so le e nao muda a fila de avisos`() {
         TelaGastos.guarda(app).gravar(gastos())
+        // Abrir a tela agenda o vigia, e a primeira conferência dele roda na hora. O que se prova aqui é o que a tela faz.
+        VigiaLeitura.agendar(app)
         val antes = Caderno.ler(app).paraTexto()
         val tela = abrir()
-        botao(tela, "Atualizar").performClick()
+        atualizar(tela).performClick()
         assertEquals(antes, Caderno.ler(app).paraTexto())
-        assertNull(shadowOf(tela).nextStartedService)
     }
 
     // ---------- o desenho novo (0.8.0) ----------
@@ -234,8 +229,21 @@ class TelaGastosTest {
         assertTrue(t.toString(), listOf("Onde foi", "Em que dias", "Meses", "Recebi", "Sobra, já sem o que vence", "Sem categoria").all { it in t })
         assertTrue(t.toString(), "sobrou R$ 2.780,00" in t && "Gastei R$ 720,00 · Recebi R$ 3.500,00" in t)
         assertEquals(1, vistas(tela).filterIsInstance<GraficoRitmo>().size)
+        assertTrue("o leitor de tela lê nome e valor juntos", vistas(tela).any { it.contentDescription == "Recebi: R$ 4.200,00" })
+        assertTrue("texto comum não se anuncia como tocável", vistas(tela).none { it is TextView && it.isTextSelectable })
         assertTrue(vistas(tela).any { it.contentDescription == "R$ 150,00 em dezembro até o mesmo dia" })
-        assertTrue(vistas(tela).any { it.contentDescription == "Dia 8: 690 reais" })
+        assertTrue(vistas(tela).any { it.contentDescription == "Sexta, dia 8: 690 reais" })
+        assertTrue(t.toString(), "Cada quadradinho vale R$ 50." in t)
+    }
+
+    @Test fun `gastou mais e vinho com seta para cima, gastou menos e verde com seta para baixo`() {
+        fun frase(trecho: String): TextView = vistas(abrir()).filterIsInstance<TextView>().first { trecho in it.text }
+        fun desenho(v: TextView) = shadowOf(v.compoundDrawablesRelative[0]).createdFromResId
+        TelaGastos.guarda(app).gravar(completo())
+        frase("a mais que em dezembro até").let { assertEquals(Cores.VINHO to R.drawable.ic_subiu, it.currentTextColor to desenho(it)) }
+        val g = completo()
+        TelaGastos.guarda(app).gravar(g.copy(meses = listOf(g.meses[0], g.meses[1].copy(gasteiAteOMesmoPonto = 99_900_00))))
+        frase("a menos que em dezembro até").let { assertEquals(Cores.VERDE to R.drawable.ic_desceu, it.currentTextColor to desenho(it)) }
     }
 
     @Test fun `com o script antigo a tela abre sem a linha e com as barras do mesmo dia`() {
@@ -279,8 +287,7 @@ class TelaGastosTest {
         return todas
     }
 
-    private fun textos(a: Activity) = vistas(a).filter { it !is Button && it is TextView }.map { (it as TextView).text.toString() }
+    private fun atualizar(a: Activity) = vistas(a).first { it.contentDescription == "Atualizar" }
 
-    private fun botao(a: Activity, texto: String): Button =
-        vistas(a).filterIsInstance<Button>().firstOrNull { it.text.toString() == texto } ?: error("Sem o botão: $texto")
+    private fun textos(a: Activity) = vistas(a).filter { it !is Button && it is TextView }.map { (it as TextView).text.toString() }
 }

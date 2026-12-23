@@ -44,10 +44,11 @@ internal class BlocoOrganizar(
 
     private val p = Pecas(tela)
     val vista: LinearLayout = p.coluna()
-    private val titulo = p.titulo("", 18f)
+    private val titulo = p.titulo("")
     private val desfazer = p.botao("Desfazer", Color.WHITE) { voltarAtras() }
     private val cards = p.coluna()
-    private val dica = p.rotulo("", 14f, CoresGastos.CINZA_TEXTO)
+    private val dica = p.rotulo("", 13f, Cores.TINTA_CLARA)
+    private val frase = p.linha()
     private val baixo = p.coluna()
 
     private var livro = LivroCategorias()
@@ -102,7 +103,7 @@ internal class BlocoOrganizar(
 
     /** As categorias ficaram abaixo da tela (celular deitado, letra grande): desce até elas, com a frase que diz o que fazer em cima. */
     private fun mostrarCategorias() = depoisDeMedir {
-        val desce = minOf(medidas().second, vista.top + dica.top - rolagem.scrollY)
+        val desce = minOf(medidas().second, vista.top + frase.top - rolagem.scrollY)
         if (desce > 0) rolagem.smoothScrollBy(0, desce)
     }
 
@@ -117,28 +118,30 @@ internal class BlocoOrganizar(
     // ---------- desenho ----------
 
     private fun montar() {
-        desfazer.background = p.tocavel(p.moldura(Color.WHITE, 12, CoresGastos.EIXO))
-        val topo = p.linha().apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(titulo, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = p.dp(8) })
-            addView(desfazer, LinearLayout.LayoutParams(WRAP, WRAP))
+        desfazer.background = p.tocavel(p.moldura(Color.WHITE, 12, Cores.EIXO))
+        // O Desfazer fica ao lado da frase que conta o que mudou, perto do polegar. Com letra grande, embaixo dela.
+        val letraGrande = tela.resources.configuration.fontScale > 1.2f
+        frase.apply {
+            orientation = if (letraGrande) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = if (letraGrande) Gravity.START else Gravity.CENTER_VERTICAL
+            minimumHeight = p.dp(Pecas.TOQUE_DP)
+            addView(dica, if (letraGrande) LinearLayout.LayoutParams(MATCH, WRAP) else LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(desfazer, LinearLayout.LayoutParams(WRAP, WRAP).apply { if (letraGrande) topMargin = p.dp(4) else marginStart = p.dp(8) })
         }
         cards.clipChildren = false
         baixo.clipChildren = false
         dica.apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            gravity = Gravity.BOTTOM
+            gravity = Gravity.CENTER_VERTICAL
         }
         vista.apply {
-            background = p.moldura(CoresGastos.PAINEL, 16)
             // Sem sombra: o bloco sobe por cima dos gráficos só enquanto um card está no ar.
             outlineProvider = null
             clipChildren = false
             clipToPadding = false
-            setPadding(p.dp(12), p.dp(8), p.dp(12), p.dp(6))
-            addView(topo, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(titulo, LinearLayout.LayoutParams(MATCH, WRAP))
             addView(cards, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = p.dp(8) })
-            addView(dica, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = p.dp(2); bottomMargin = p.dp(8) })
+            addView(frase, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = p.dp(2); bottomMargin = p.dp(8) })
             addView(baixo, LinearLayout.LayoutParams(MATCH, WRAP))
         }
     }
@@ -150,13 +153,9 @@ internal class BlocoOrganizar(
         val esperam = livro.pendentes
         if (esperam.none { it.id == escolhido }) escolhido = null
         vista.visibility = if (esperam.isEmpty() && feitas.isEmpty() && mensagem == null) View.GONE else View.VISIBLE
-        titulo.text = when (esperam.size) {
-            0 -> "Tudo organizado"
-            // Sem dizer "gastos": um card pode ser dinheiro que entrou.
-            else -> "${esperam.size} para organizar"
-        }
+        contar(esperam.size)
         desfazer.isEnabled = feitas.isNotEmpty()
-        desfazer.visibility = if (feitas.isEmpty()) View.INVISIBLE else View.VISIBLE
+        desfazer.visibility = if (feitas.isEmpty()) View.GONE else View.VISIBLE
         val temCards = esperam.isNotEmpty()
         cards.visibility = if (temCards) View.VISIBLE else View.GONE
         baixo.visibility = cards.visibility
@@ -178,15 +177,25 @@ internal class BlocoOrganizar(
             if (par.size == 1) l.addView(View(tela), LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginStart = p.dp(8) })
             cards.addView(l, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = p.dp(8) })
         }
-        if (esperam.size > naTela.size) cards.addView(p.rotulo("E mais ${esperam.size - naTela.size} depois destes.", 13f, CoresGastos.CINZA_TEXTO))
+        if (esperam.size > naTela.size) cards.addView(p.rotulo("E mais ${esperam.size - naTela.size} depois destes.", 13f, Cores.TINTA_CLARA))
         if (temCards) desenharBaixo(gradePara(focado() ?: naTela.first().takeIf { naTela.all { g -> g.pedeEntrada } })) else alturaDasOpcoes = 0
         dizer(mensagem ?: dicaPadrao())
         visitaNova = false
     }
 
+    private fun contar(esperam: Int) {
+        titulo.maxHeight = Int.MAX_VALUE
+        titulo.minHeight = 0
+        titulo.maxLines = Int.MAX_VALUE
+        // Sem dizer "gastos": um card pode ser dinheiro que entrou.
+        titulo.text = if (esperam == 0) "Tudo organizado" else "$esperam para organizar"
+    }
+
     private fun card(g: Gasto): View {
         // O extrato só traz o dia, sem a hora.
         val quando = if (g.importadoMs > 0) Horas.nomeDoDia(g.ms, TelaGastos.agora()) else Horas.quando(g.ms, TelaGastos.agora())
+        // Se o Pix foi ou veio, o "+" do valor já diz; assim a linha cabe no card.
+        val noCard = when { g.tipo.isEmpty() -> ""; g.tipo.startsWith("Pix") -> "Pix · "; else -> g.tipo.replaceFirstChar { it.uppercase() } + " · " }
         val v = p.coluna().apply {
             minimumHeight = p.dp(96)
             setPadding(p.dp(12), p.dp(8), p.dp(12), p.dp(8))
@@ -194,13 +203,14 @@ internal class BlocoOrganizar(
             isFocusable = true
             addView(p.rotulo((if (g.pedeEntrada) "+ " else "") + TextosGastos.reais(g.centavos), 20f, forte = true).apply { maxLines = 1; p.encolher(this, 8, 20) },
                 LinearLayout.LayoutParams(MATCH, p.sp(28f)))
-            addView(p.rotulo(g.resumo, 15f).apply { maxLines = if (resources.configuration.fontScale > 1.2f) 3 else 2; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(MATCH, WRAP, 1f))
-            addView(p.rotulo(quando, 13f, CoresGastos.CINZA_TEXTO))
+            addView(p.rotulo(g.nome, 15f).apply { if (resources.configuration.fontScale <= 1.2f) maxLines = 3; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(MATCH, WRAP, 1f))
+            addView(p.rotulo(noCard + quando, 13f, Cores.TINTA_CLARA))
             for (i in 0 until childCount) getChildAt(i).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            contentDescription = (if (g.pedeEntrada) "Entrou " else "") + TextosGastos.reais(g.centavos) + ", " + g.resumo + ", " + quando
+            contentDescription = (if (g.pedeEntrada) "Entrou " else "") + TextosGastos.reais(g.centavos) + ", " + listOf(g.nome, g.tipo, quando).filter { it.isNotEmpty() }.joinToString(", ")
             accessibilityDelegate = comoBotao
             setOnClickListener { tocarCard(g) }
         }
+        p.comFoco(v)
         ligarArraste(v, g)
         vistasCards[g.id] = v
         pintarCard(v, g.id == escolhido)
@@ -209,7 +219,7 @@ internal class BlocoOrganizar(
 
     private fun pintarCard(v: View, marcado: Boolean) {
         v.isSelected = marcado
-        v.background = p.tocavel(p.moldura(Color.WHITE, 14, if (marcado) CoresGastos.AZUL else CoresGastos.GRADE, if (marcado) 3 else 1))
+        v.background = p.tocavel(p.moldura(if (marcado) Cores.PESSEGO else Color.WHITE, 12, if (marcado) Cores.TINTA else Cores.LINHA, if (marcado) 2 else 1))
     }
 
     private fun desenharBaixo(nova: Grade) {
@@ -246,8 +256,8 @@ internal class BlocoOrganizar(
     /** Três por linha; com letra muito grande, duas, para o nome caber inteiro. */
     private fun emLinhas(itens: List<View>) = itens.chunked(if (tela.resources.configuration.fontScale > 1.5f) 2 else 3).forEach { tres ->
         val l = p.linha().apply { clipChildren = false }        // a categoria cresce um pouco com o card em cima
-        tres.forEachIndexed { i, v -> l.addView(v, LinearLayout.LayoutParams(0, MATCH, 1f).apply { if (i > 0) marginStart = p.dp(6) }) }
-        baixo.addView(l, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = p.dp(6) })
+        tres.forEachIndexed { i, v -> l.addView(v, LinearLayout.LayoutParams(0, MATCH, 1f).apply { if (i > 0) marginStart = p.dp(8) }) }
+        baixo.addView(l, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = p.dp(8) })
     }
 
     private fun alvo(nome: String, legenda: String = ""): View = p.coluna().apply {
@@ -255,22 +265,24 @@ internal class BlocoOrganizar(
         minimumHeight = p.dp(Pecas.TOQUE_DP)
         setPadding(p.dp(4), p.dp(4), p.dp(4), p.dp(4))
         isFocusable = true
+        VisualDaCategoria.de(nome)?.let { addView(p.desenho(it.desenho, 20)) }
         addView(p.rotulo(Categorias.rotulo(nome), 14f, forte = true).apply { gravity = Gravity.CENTER; maxLines = 1; p.encolher(this, 9, 14) }, LinearLayout.LayoutParams(MATCH, p.sp(20f)))
-        if (legenda.isNotEmpty()) addView(p.rotulo(legenda, 12f, CoresGastos.CINZA_TEXTO).apply { gravity = Gravity.CENTER; maxLines = 2 })
+        if (legenda.isNotEmpty()) addView(p.rotulo(legenda, 13f, Cores.TINTA_CLARA).apply { gravity = Gravity.CENTER; maxLines = 2 })
         for (i in 0 until childCount) getChildAt(i).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         contentDescription = Categorias.rotulo(nome) + (if (legenda.isEmpty()) "" else ", $legenda")
         accessibilityDelegate = comoBotao
         setOnClickListener { tocarAlvo(nome) }
+        p.comFoco(this)
         pintarAlvo(this, nome, false)
         alvos.add(this to nome)
     }
 
     private fun pintarAlvo(v: View, nome: String, sobre: Boolean) {
-        val cor = CORES[nome]
+        val fundo = VisualDaCategoria.de(nome)?.fundo
         v.background = p.tocavel(when {
-            sobre -> p.moldura(AMARELO_FORTE, 12, CoresGastos.TINTA, 2)
-            cor != null -> p.moldura(cor, 12)
-            else -> p.moldura(Color.WHITE, 12, CoresGastos.EIXO)
+            sobre -> p.moldura(Cores.PESSEGO, 12, Cores.TINTA, 2)
+            fundo != null -> p.moldura(fundo, 12)
+            else -> p.moldura(Color.WHITE, 12, Cores.EIXO)
         })
         v.scaleX = if (sobre) 1.06f else 1f
         v.scaleY = v.scaleX
@@ -422,6 +434,10 @@ internal class BlocoOrganizar(
         vistasCards.forEach { (_, v) -> pintarCard(v, false) }
         desenharBaixo(gradePara(a.gasto))
         dizer(fraseSolte(a.gasto))
+        // A frase no título não muda a altura da tela com o card no ar.
+        titulo.maxHeight = titulo.height
+        titulo.minHeight = titulo.height
+        titulo.maxLines = 1
         // Por cima das categorias e do que vem depois do bloco.
         vista.translationZ = p.dp(24).toFloat()
         cards.translationZ = p.dp(24).toFloat()
@@ -454,7 +470,11 @@ internal class BlocoOrganizar(
         if (!a.andou) return
         val sob = alvoEm(a.agoraX, a.agoraY)
         alvos.forEach { (v, nome) -> pintarAlvo(v, nome, v === sob?.first) }
-        dizer(sob?.let { "Solte para pôr em ${Categorias.rotulo(it.second)}." } ?: fraseSolte(a.gasto))
+        val frase = sob?.let { "Solte para pôr em ${Categorias.rotulo(it.second)}." } ?: fraseSolte(a.gasto)
+        dizer(frase)
+        // O card na mão tapa a frase de baixo: a mesma vai no título, acima dos cards. Se não cabe numa linha (letra grande), só a categoria.
+        val emCima = if (titulo.paint.measureText(frase) <= titulo.width) frase else sob?.let { Categorias.rotulo(it.second) }.orEmpty()
+        if (titulo.text.toString() != emCima) titulo.text = emCima
     }
 
     /** Num celular pequeno ou com letra grande, card e categoria não cabem juntos: perto da borda, a tela anda com o card na mão. */
@@ -513,6 +533,7 @@ internal class BlocoOrganizar(
 
     private fun baixar(a: Arraste) {
         arrastando = null
+        contar(livro.pendentes.size)
         rolagem.removeCallbacks(rolarNaBorda)
         ultimoQuadro = 0
         vista.translationZ = 0f
@@ -577,13 +598,6 @@ internal class BlocoOrganizar(
         const val ENTROU = "Entrou dinheiro"
         const val FOI_GASTO = "Foi gasto"
         const val CANCELAR = "Cancelar"
-        private val AMARELO_FORTE = Color.parseColor("#FFB300")
         private val comoBotao = Pecas.comoBotao()
-
-        /** Fundo claro de cada categoria, com o texto sempre escuro. A cor só ajuda a achar: o nome está sempre escrito. */
-        private val CORES = mapOf(
-            "Mercado" to "#DDF7D4", "Restaurante" to "#F9E0D2", "Transporte" to "#D2E9F9", "Casa" to "#E4D2F9", "Saúde" to "#F9D2DC",
-            "Lazer" to "#F9D2F9", "Assinaturas" to "#D2D5F9", "Compras" to "#F9ECD2", "Outros" to "#D2E4F9",
-        ).mapValues { Color.parseColor(it.value) }
     }
 }

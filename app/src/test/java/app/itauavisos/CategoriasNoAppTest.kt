@@ -91,7 +91,7 @@ class CategoriasNoAppTest {
         val g = compra("PADARIA EXEMPLO")
         val tela = cards()
         assertTrue("1 para organizar" in textos(tela))
-        tocar(tela, "R$ 32,50, Compra em PADARIA EXEMPLO")
+        tocar(tela, "R$ 32,50, Padaria Exemplo")
         assertTrue(vista(tela, "R$ 32,50").isSelected)
         tocar(tela, "Mercado")
         assertEquals("Mercado" to Origem.VOCE, g.agora().let { it.categoria to it.origem })
@@ -101,6 +101,30 @@ class CategoriasNoAppTest {
         assertEquals("", g.agora().categoria)
         assertTrue(Livro.ler(app).lugares.isEmpty())
         assertFalse(botao(tela, "Desfazer").isEnabled)
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi", fontScale = 1.5f)
+    fun `com letra grande o Desfazer vai embaixo da frase, inteiro`() {
+        compra("LOJA A"); compra("LOJA B", "10,00")
+        val tela = cards()
+        tocar(tela, "R$ 32,50"); tocar(tela, "Mercado"); medir(tela)
+        val desfazer = botao(tela, "Desfazer")
+        val frase = (desfazer.parent as android.view.ViewGroup).getChildAt(0)
+        assertTrue(desfazer.top >= frase.bottom)
+        assertTrue(desfazer.width > 0 && desfazer.lineCount == 1 && desfazer.height >= 48 * raizDp)
+    }
+
+    @Test fun `o Desfazer aparece na mesma linha da frase que conta o que mudou, abaixo dos cards`() {
+        compra("LOJA A"); compra("LOJA B", "10,00")
+        val tela = cards()
+        val desfazer = botao(tela, "Desfazer")
+        assertEquals(View.GONE, desfazer.visibility)
+        tocar(tela, "R$ 32,50"); tocar(tela, "Mercado")
+        assertEquals(View.VISIBLE, desfazer.visibility)
+        val linha = desfazer.parent as android.view.ViewGroup
+        assertTrue((linha.getChildAt(0) as android.widget.TextView).text.startsWith("R$ 32,50 foi para Mercado."))
+        assertTrue("abaixo dos cards", centro(desfazer).second > centro(vista(tela, "R$ 10,00")).second)
+        assertTrue("acima das categorias", centro(desfazer).second < centro(vista(tela, "Mercado")).second)
     }
 
     @Test fun `arrastar o card ate a categoria faz a mesma coisa`() {
@@ -134,7 +158,7 @@ class CategoriasNoAppTest {
     @Test fun `aparecem quatro cards por vez e a tela diz quantos faltam`() {
         repeat(6) { compra("LOJA $it") }
         val tela = cards()
-        assertEquals(4, vistas(tela).count { it.contentDescription?.startsWith("R$ 32,50, Compra em LOJA") == true })
+        assertEquals(4, vistas(tela).count { it.contentDescription?.startsWith("R$ 32,50, Loja") == true })
         assertTrue("E mais 2 depois destes." in textos(tela))
     }
 
@@ -230,7 +254,7 @@ class CategoriasNoAppTest {
             val tela = cards()
             assertTrue(textos(tela).any { it.startsWith("Sem internet agora") })
             TelaGastos.executar = { }
-            botao(tela, "Atualizar").performClick()
+            vista(tela, "Atualizar").performClick()
             assertTrue(textos(tela).any { it.startsWith("Sem internet agora") } && "Atualizando..." in textos(tela))
         } finally { desconfigurar() }
     }
@@ -241,7 +265,7 @@ class CategoriasNoAppTest {
         val tela = c.get(); ShadowLooper.idleMainLooper()
         val bloco = vista(tela, "Mercado").parent.parent.parent as View
         val cheio = bloco.height
-        repeat(3) { i -> tocar(tela, "R$ 32,50, Compra em LOJA $i"); tocar(tela, "Mercado") }
+        repeat(3) { i -> tocar(tela, "R$ 32,50, Loja $i"); tocar(tela, "Mercado") }
         assertEquals(cheio, bloco.height)
         c.pause().resume(); ShadowLooper.idleMainLooper()
         assertTrue("${bloco.height} de $cheio", bloco.height < cheio - 90 * raizDp)
@@ -261,7 +285,7 @@ class CategoriasNoAppTest {
         compra("LOJA A")
         tocar(cards(), "Casa")
         val janela = ShadowAlertDialog.getLatestDialog() as AlertDialog
-        assertTrue(janela.listView.adapter.getItem(0).toString().startsWith("R$ 100,00 por mês · Compra em LOJA P (12x)"))
+        assertTrue(janela.listView.adapter.getItem(0).toString().startsWith("R$ 100,00 por mês · Loja P · em 12x"))
     }
 
     @Test @Config(sdk = [34], qualifiers = "w320dp-h480dp-xhdpi")
@@ -280,7 +304,7 @@ class CategoriasNoAppTest {
         val tela = cards()
         val rolagem = vistas(tela).filterIsInstance<android.widget.ScrollView>().single()
         assertTrue("a tela rola", rolagem.canScrollVertically(1))
-        val card = vista(tela, "R$ 32,50, Compra em LOJA 3"); val (x, y) = centro(card)
+        val card = vista(tela, "R$ 32,50, Loja 3"); val (x, y) = centro(card)
         val raiz = tela.window.decorView
         evento(raiz, MotionEvent.ACTION_DOWN, x, y); segurar()
         val (ax, ay) = centro(vista(tela, "Casa"))
@@ -357,7 +381,7 @@ class CategoriasNoAppTest {
             TelaGastos.guarda(app).gravar(resumo())
             TelaGastos.buscador = { BuscaGastos.Resultado.Novo(resumo()) }
             val tela = cards()
-            fun barra() = vistas(tela).filterIsInstance<BarraComMarca>().first()
+            fun barra() = vistas(tela).filterIsInstance<BarraDeQuadrados>().first()
             val antes = barra()
             WorkManagerTestInitHelper.initializeTestWorkManager(app)
             tocar(tela, "R$ 32,50"); tocar(tela, "Mercado")
@@ -449,8 +473,8 @@ class CategoriasNoAppTest {
             TelaGastos.guarda(app).gravar(resumo())
             val tela = cards()
             val t = textos(tela)
-            assertTrue(t.toString(), listOf("Gastei até hoje", "R$ 90,00", "1 para organizar", "Onde foi").all { it in t })
-            assertTrue("1 espera categoria, no começo desta tela." in t)
+            assertTrue(t.toString(), listOf("R$ 90,00", "1 para organizar", "Onde foi").all { it in t })
+            assertTrue(t.toString(), t.any { it.endsWith("Gastei até hoje:") } && "1 espera categoria, no começo desta tela." in t)
             tocar(tela, "R$ 32,50"); tocar(tela, "Mercado")
             assertTrue(textos(tela).any { it == "As categorias que você escolheu estão guardadas e entram nestes números quando o envio voltar." })
             assertEquals(1, androidx.work.WorkManager.getInstance(app).getWorkInfosForUniqueWork("envio").get().size)
@@ -468,7 +492,7 @@ class CategoriasNoAppTest {
             val tela = cards(); medir(tela)
             val card = vista(tela, "R$ 32,50"); val (x, y) = centro(card)
             evento(card, MotionEvent.ACTION_DOWN, x, y); segurar(); evento(card, MotionEvent.ACTION_MOVE, x + 60, y + 60)
-            botao(tela, "Atualizar").performClick()
+            vista(tela, "Atualizar").performClick()
             fila.removeFirst().run()
             tela.onWindowFocusChanged(true)
             assertTrue("nada foi redesenhado", "R$ 90,00" in textos(tela) && vista(tela, "R$ 32,50") === card)
@@ -505,8 +529,8 @@ class CategoriasNoAppTest {
         val bloco = vista(tela, "Mercado").parent.parent.parent as View
         medir(tela)
         val antes = bloco.height
-        tocar(tela, "R$ 32,50, Compra em LOJA A"); tocar(tela, "Mercado"); medir(tela)
-        assertEquals(2, vistas(tela).count { it.contentDescription?.startsWith("R$ 32,50, Compra em LOJA") == true })
+        tocar(tela, "R$ 32,50, Loja A"); tocar(tela, "Mercado"); medir(tela)
+        assertEquals(2, vistas(tela).count { it.contentDescription?.startsWith("R$ 32,50, Loja") == true })
         assertEquals("as categorias não fogem do dedo", antes, bloco.height)
     }
 
@@ -538,7 +562,7 @@ class CategoriasNoAppTest {
             assertTrue(textos(tela).toString(), Livro.SEM_GRAVAR in textos(tela))
             Perguntas.responderFora(app, a.id, "Casa", null); Perguntas.esperarFila()
             Caderno.guardar(app, Aviso("d".repeat(64), "com.itau", agora, agora, "Feito. Pix enviado", "Você enviou R$ 1,00 para Fulano."))
-            Robolectric.buildActivity(TelaAvisos::class.java).setup()
+            Robolectric.buildActivity(TelaVerificacoes::class.java).setup()
         } finally { trava.delete() }
         assertEquals("", a.agora().categoria)
     }
@@ -571,7 +595,7 @@ class CategoriasNoAppTest {
         val janela = ShadowAlertDialog.getLatestDialog() as AlertDialog
         assertEquals(1, janela.listView.adapter.count)
         assertTrue(todas(janela.window!!.decorView).filterIsInstance<TextView>().any { it.text.startsWith("R$ 32,50 no que chegou por aviso") })
-        escolherNoDialogo("R$ 32,50 · Compra em LOJA A · hoje"); escolherNoDialogo("Voltar para os cards")
+        escolherNoDialogo("R$ 32,50 · Loja A · hoje"); escolherNoDialogo("Voltar para os cards")
         assertEquals("", g.agora().categoria)
         assertTrue("2 para organizar" in textos(tela))
     }
@@ -619,7 +643,7 @@ class CategoriasNoAppTest {
         assertEquals("Lazer", a.agora().categoria)
         assertEquals("", compra("LOJA DE TUDO").categoria)
         botao(tela, "Lugares que o app lembra (1)").performClick()
-        escolherNoDialogo("LOJA DE TUDO: pergunta sempre")
+        escolherNoDialogo("Loja de Tudo: pergunta sempre")
         (ShadowAlertDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         ShadowLooper.idleMainLooper()
         assertTrue(Livro.ler(app).lugares.isEmpty())
@@ -651,7 +675,7 @@ class CategoriasNoAppTest {
     @Test fun `gasto novo pergunta sem som, com dois palpites e Outra, e nao aparece com o celular bloqueado`() {
         compra("PADARIA EXEMPLO")
         val p = perguntas().single()
-        assertEquals("R$ 32,50 · Compra em PADARIA EXEMPLO", titulo(p))
+        assertEquals("R$ 32,50 · Padaria Exemplo", titulo(p))
         assertEquals(listOf("Mercado", "Restaurante", "Outra"), p.actions.map { it.title.toString() })
         assertEquals(NotificationManager.IMPORTANCE_LOW, barra.getNotificationChannel(Perguntas.CANAL).importance)
         assertNull(barra.getNotificationChannel(Perguntas.CANAL).sound)
@@ -693,6 +717,20 @@ class CategoriasNoAppTest {
         assertTrue(vista(cards(i.getStringExtra(Perguntas.ID_GASTO)), "R$ 32,50, " + velho.resumo).isSelected)
     }
 
+    @Test fun `outra pergunta tocada com a tela aberta troca o card marcado`() {
+        val um = compra("LOJA A", "10,00")
+        val dois = compra("LOJA B", "20,00")
+        val i = { id: String -> Intent(app, TelaGastos::class.java).putExtra(Perguntas.ID_GASTO, id) }
+        val c = Robolectric.buildActivity(TelaGastos::class.java, i(um.id)).setup()
+        ShadowLooper.idleMainLooper()
+        assertTrue(vista(c.get(), "R$ 10,00").isSelected)
+        // O Android sempre pausa a tela antes de entregar o novo pedido e depois a retoma.
+        c.pause().newIntent(i(dois.id)).resume()
+        ShadowLooper.idleMainLooper()
+        assertFalse(vista(c.get(), "R$ 10,00").isSelected)
+        assertTrue(vista(c.get(), "R$ 20,00").isSelected)
+    }
+
     @Test fun `um lembrete por noite junta as perguntas e nao mostra valor`() {
         compra("LOJA A"); compra("LOJA B")
         assertTrue(Perguntas.lembrarSeForHora(app, agora))
@@ -717,13 +755,9 @@ class CategoriasNoAppTest {
         assertEquals(1, Livro.quantosEsperam(app))
     }
 
-    @Test fun `a tela principal diz quantos faltam e tem um caminho so para os gastos`() {
+    @Test fun `sem nada para organizar o bloco some, e a Lista continua a um toque`() {
         compra("LOJA A")
-        val principal = Robolectric.buildActivity(TelaAvisos::class.java).setup().get()
-        botao(principal, "Gastos (1 para organizar)").performClick()
-        assertEquals(TelaGastos::class.java.name, shadowOf(principal).nextStartedActivity.component?.className)
         Livro.guarda(app).mudar { x -> x.pendentes.forEach { x.escolher(it.id, "Casa") } }
-        assertNotNull(botao(Robolectric.buildActivity(TelaAvisos::class.java).setup().get(), "Gastos"))
         val depois = cards()
         assertTrue("sem nada para organizar, o bloco não aparece", vistas(depois).none { it.isShown && it.contentDescription?.startsWith("Mercado") == true })
         assertFalse("Tudo organizado" in textos(depois))

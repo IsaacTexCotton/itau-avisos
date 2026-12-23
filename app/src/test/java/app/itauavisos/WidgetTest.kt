@@ -10,6 +10,7 @@ import android.widget.ImageButton
 import android.widget.TextView
 import androidx.work.testing.WorkManagerTestInitHelper
 import app.itauavisos.core.Aviso
+import app.itauavisos.core.PainelWidget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -111,6 +112,23 @@ class WidgetTest {
         assertTrue(texto(raiz, R.id.widget_estado).startsWith("Leitura parada"))
         assertEquals("Nenhum movimento com valor ainda.", texto(raiz, R.id.widget_vazio))
         assertEquals(View.VISIBLE, raiz.findViewById<View>(R.id.widget_vazio).visibility)
+    }
+
+    @Test fun `o topo muda de cor e desenho com a situacao, e o toque abre o mesmo que o icone do app`() {
+        ligarAcesso()
+        val certo = PainelWidget.montar(Caderno.ler(app), true, hora, true)
+        fun de(id: Int, v: View) = shadowOf(v.findViewById<View>(id).let { if (it is android.widget.ImageView) it.drawable else it.background }).createdFromResId
+        fun desenhar(n: PainelWidget.Nivel) = WidgetTela.vista(app, certo.copy(nivel = n)).apply(app, android.widget.FrameLayout(app))
+        mapOf(
+            PainelWidget.Nivel.LENDO to (R.drawable.widget_topo_lendo to R.drawable.ic_marca),
+            PainelWidget.Nivel.ATENCAO to (R.drawable.widget_topo_atencao to R.drawable.ic_atencao),
+            PainelWidget.Nivel.PARADO to (R.drawable.widget_topo_parado to R.drawable.ic_parado),
+        ).forEach { (nivel, esperado) ->
+            val v = desenhar(nivel)
+            assertEquals(nivel.name, esperado, de(R.id.widget_topo, v) to de(R.id.widget_desenho, v))
+        }
+        desenhar(PainelWidget.Nivel.LENDO).performClick()
+        assertEquals(TelaGastos.ICONE, shadowOf(app).nextStartedActivity?.component?.className)
     }
 
     @Test fun `o manifesto declara o widget e o receptor do olho nao e exportado`() {

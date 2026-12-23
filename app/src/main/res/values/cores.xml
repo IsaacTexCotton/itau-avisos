@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- As cores do Canhoto que o XML usa. As mesmas estão em Cores.kt (um teste confere). -->
+<resources>
+    <color name="tangerina">#FF9B42</color>
+    <color name="tinta">#241307</color>
+    <color name="tinta_clara">#5E5047</color>
+    <color name="vinho">#8C1D5A</color>
+    <color name="branco">#FFFFFF</color>
+</resources>

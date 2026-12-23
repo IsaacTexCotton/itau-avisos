@@ -1,4 +1,4 @@
-# Avisos Itaú
+# Canhoto (antes Avisos Itaú)
 
 App que lê os avisos do Itaú no celular do Isaac e os transforma em e-mail, planilha e (em breve) uma tela de gastos.
 Este arquivo é só o vocabulário; o resto está em `CLAUDE.md` e em `docs/`.

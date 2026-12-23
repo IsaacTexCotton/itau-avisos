@@ -97,8 +97,8 @@ class PainelWidgetTest {
         assertEquals("Último aviso: 10/12 17:32 · 4 esperando envio", p.ultimo)
         assertEquals(
             listOf(
-                "- R$ 1.234,56 · LOJA EXEMPLO LTDA · 10/12 17:32",
-                "- R$ 45,90 · PADARIA EXEMPLO · 10/12 15:32",
+                "- R$ 1.234,56 · Loja Exemplo Ltda · 10/12 17:32",
+                "- R$ 45,90 · Padaria Exemplo · 10/12 15:32",
                 "+ R$ 10,00 · Beltrana Exemplo · 10/12 14:32",
             ),
             p.linhas,

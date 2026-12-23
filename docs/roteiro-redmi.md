@@ -36,8 +36,8 @@ O Isaac usa a conta gratuita de distribuição limitada do Android Developer Con
    - Mensagem de desenvolvedor não verificado: o aparelho não está autorizado. Volte ao item 1b.
    - Pedido de esperar 24 horas ou de reiniciar: é o fluxo avançado (item 1b, plano B).
    Se nada disso aparecer e o app instalar, anote que não precisou de nenhum passo extra.
-2. Permita as configurações restritas: Configurações → Apps → Avisos Itaú → ⋮ → "Permitir configurações restritas".
-3. Abra o app, cole o endereço e a chave, toque em Salvar e em "Enviar agora".
+2. Permita as configurações restritas: Configurações → Apps → Canhoto → ⋮ → "Permitir configurações restritas".
+3. Abra o app, toque em "Verificações" (o botão no alto, à direita), cole o endereço e a chave, toque em Salvar e em "Enviar agora".
 4. Toque em "Conferir os ajustes do celular" e faça os sete ajustes, na ordem. Toque em "Conferi tudo".
 5. Toque em "Ver o diagnóstico". Deve dizer que está tudo certo.
 
@@ -82,7 +82,7 @@ Para cada caso, depois de fazer, abra o diagnóstico e confira o resultado esper
 |---|---|---|
 | Modo avião | Ligue o modo avião, receba um aviso do Itaú (ou faça um Pix pequeno seu), espere 5 min, desligue o modo avião | O aviso fica "na fila" e depois vira "entregue"; um único e-mail |
 | Reinício | Reinicie o celular, sem abrir o app | Em até 15 min o ícone fixo volta e o diagnóstico mostra a leitura conectada |
-| Acesso retirado | Desligue "Avisos Itaú" em acesso a notificações | Aviso no celular, diagnóstico com o problema, e-mail `[ITAU-ALERTA]` no Gmail |
+| Acesso retirado | Desligue "Canhoto" em acesso a notificações | Aviso vinho no começo da tela Gastos, diagnóstico com o problema, e-mail `[ITAU-ALERTA]` no Gmail |
 | Acesso devolvido | Ligue de novo | Diagnóstico volta a "Tudo certo" |
 | Atualização por cima | Instale a Release seguinte por cima ("Atualizar") | O app volta sozinho, sem perder a fila nem a chave; anote se pediu de novo as configurações restritas |
 | Autoteste | Toque em "Testar a leitura agora" | Resultado "ok" no diagnóstico |
@@ -96,7 +96,7 @@ com os seus números. A tela só mostra o que o script já calculou.
 
 | Caso | O que fazer | Esperado |
 |---|---|---|
-| Abrir | Na tela principal, toque em "Gastos" | "Gastei até hoje" com a comparação em palavras, a linha do mês, "Onde foi", o calendário e os meses |
+| Abrir | Abra o app | "Gastei até hoje" com a comparação em palavras, a linha do mês, "Onde foi", o calendário e os meses |
 | Letra grande | Aumente a letra do celular nos Ajustes e abra de novo | Nada cortado; os valores do calendário encolhem até caber |
 | Primeiro mês | (enquanto só houver um mês na planilha) | A tela diz que a comparação aparece quando o próximo mês começar |
 | Script 0.8.0 | Abra a tela antes de publicar o script 0.9.0 | Barras "até o mesmo dia de cada mês" no lugar da linha (se já houver dois meses) |
@@ -108,17 +108,21 @@ com os seus números. A tela só mostra o que o script já calculou.
 | Rolar | Passe o dedo por cima de um card, sem segurar | A tela rola e o card fica no lugar |
 | Categoria | Em "Onde foi", toque numa categoria e depois num gasto | Abrem os gastos dela; dá para trocar a categoria |
 | Atualização | Se havia uma pergunta na barra antes de atualizar o app, toque nela | Abre a tela Gastos, nos cards |
-| Dado velho | (só se a passada do script parar por mais de 24 horas) | Aviso amarelo "há mais de 24 horas" |
+| Verificações | Toque no botão no alto, à direita, e depois na seta de voltar | Abre a tela com a leitura, a proteção e o envio; a seta volta a Gastos |
+| Ícone | Depois de atualizar para a 0.12.0, olhe a tela inicial do celular | O ícone continua no lugar, com o desenho e o nome novos |
+| Voltar pelo ícone | Marque um card, saia do app e volte pelo ícone | O card continua marcado |
+| Voltar ao extrato | Com o app fechado, toque numa pergunta da barra, abra "Colocar o extrato", saia e volte pelo ícone | Volta para o extrato, sem abrir outra Gastos |
+| Dado velho | (só se a passada do script parar por mais de 24 horas) | Aviso "há mais de 24 horas" |
 
 ## 6. Widget da tela inicial (app 0.7.0)
 O widget só mostra o que o app já guarda no celular; não usa internet.
 
 | Caso | O que fazer | Esperado |
 |---|---|---|
-| Pôr na tela | Segure num espaço vazio da tela inicial → Widgets → "Avisos Itaú" | Quadro com o estado da leitura, "conferido" com dia e hora e os últimos movimentos escondidos ("R$ •••") |
+| Pôr na tela | Segure num espaço vazio da tela inicial → Widgets → "Canhoto" | Quadro com o estado da leitura, "conferido" com dia e hora e os últimos movimentos escondidos ("R$ •••") |
 | Olho | Toque no olho | Valores e nomes aparecem; outro toque esconde de novo |
 | Aviso novo | Espere um aviso real (ou um Pix de teste) | Em poucos segundos a primeira linha mostra o movimento novo |
-| Abrir o app | Toque no texto do widget | Abre a tela principal do app |
+| Abrir o app | Toque no texto do widget | Abre a tela Gastos |
 | Reiniciar | Reinicie o celular e espere uns minutos | O widget volta, e a hora "conferido" anda em até 15 minutos |
 | Um dia depois | Olhe o widget no dia seguinte | "conferido" com hora recente; se estiver velha, o HyperOS parou o app: abra o app e mande o diagnóstico |
 | Tema escuro | Ligue o tema escuro | O widget continua legível |

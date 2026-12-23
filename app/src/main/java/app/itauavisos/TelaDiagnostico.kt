@@ -1,19 +1,11 @@
 package app.itauavisos
 
-import android.app.Activity
 import android.app.NotificationManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.Typeface
 import android.os.Build
-import android.os.Bundle
-import android.view.View
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
 import android.widget.Toast
 import app.itauavisos.core.Aparelho
 import app.itauavisos.core.Diagnostico
@@ -62,40 +54,23 @@ object ColetaDiagnostico {
  * Tela de diagnóstico: diz de cara se está tudo funcionando e mostra o relatório para copiar ou
  * compartilhar. Só lê; não muda nada no app.
  */
-class TelaDiagnostico : Activity() {
-    private lateinit var conteudo: LinearLayout
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        conteudo = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val p = dp(16)
-            setPadding(p, p, p, p)
-        }
-        setContentView(ScrollView(this).apply {
-            fitsSystemWindows = true
-            addView(conteudo)
-        })
-    }
-
+class TelaDiagnostico : TelaDeTextos() {
     override fun onResume() {
         super.onResume()
         desenhar()
     }
 
-    private fun desenhar() {
-        conteudo.removeAllViews()
+    private fun desenhar(): Unit = refazer {
         val agora = System.currentTimeMillis()
         val aparelho = ColetaDiagnostico.aparelho(this)
         val registro = Caderno.ler(this)
         val problemas = Diagnostico.problemas(registro, aparelho, agora)
         val relatorio = Diagnostico.relatorio(registro, aparelho, agora)
 
-        texto("Diagnóstico", tamanho = 20f, negrito = true)
         if (problemas.isEmpty()) {
-            texto("Tudo certo: o app está lendo e entregando os avisos.", tamanho = 17f, negrito = true)
+            subtitulo("Tudo certo: o app está lendo e entregando os avisos.", tamanho = 17f, topo = 8)
         } else {
-            texto(if (problemas.size == 1) "1 problema:" else "${problemas.size} problemas:", tamanho = 17f, negrito = true)
+            subtitulo(if (problemas.size == 1) "1 problema:" else "${problemas.size} problemas:", tamanho = 17f, topo = 8)
             problemas.forEach { texto("• $it") }
         }
         registro.pacotesParecidosPendentes.forEach { pacote ->
@@ -111,42 +86,22 @@ class TelaDiagnostico : Activity() {
         botao("Copiar o relatório") { copiar(relatorio) }
         botao("Compartilhar o relatório") { compartilhar(relatorio) }
         botao("Atualizar") { desenhar() }
-        texto("O relatório tem só versões, ajustes, horários e contagens. Nenhum texto de aviso, valor ou cartão.", topo = dp(12))
-        texto("Relatório", tamanho = 18f, negrito = true, topo = dp(16))
-        texto(relatorio, tamanho = 13f, fixo = true)
+        texto("O relatório tem só versões, ajustes, horários e contagens. Nenhum texto de aviso, valor ou cartão.", topo = 12)
+        secao("Relatório")
+        texto(relatorio, tamanho = 13f, fixo = true, copiavel = true)
     }
 
     private fun copiar(relatorio: String) {
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Diagnóstico Avisos Itaú", relatorio))
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Diagnóstico do Canhoto", relatorio))
         Toast.makeText(this, "Relatório copiado.", Toast.LENGTH_SHORT).show()
     }
 
     private fun compartilhar(relatorio: String) {
         val envio = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "Diagnóstico Avisos Itaú")
+            putExtra(Intent.EXTRA_SUBJECT, "Diagnóstico do Canhoto")
             putExtra(Intent.EXTRA_TEXT, relatorio)
         }
         startActivity(Intent.createChooser(envio, "Compartilhar o relatório"))
     }
-
-    private fun texto(t: String, tamanho: Float = 15f, negrito: Boolean = false, topo: Int = dp(6), fixo: Boolean = false) {
-        conteudo.addView(TextView(this).apply {
-            text = t
-            textSize = tamanho
-            setTextIsSelectable(true)
-            if (fixo) typeface = Typeface.MONOSPACE
-            if (negrito) setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, topo, 0, 0)
-        })
-    }
-
-    private fun botao(t: String, acao: (View) -> Unit) {
-        conteudo.addView(Button(this).apply {
-            text = t
-            setOnClickListener(acao)
-        })
-    }
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 }

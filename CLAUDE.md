@@ -1,6 +1,6 @@
 # itau-avisos
 
-App Android que lê os avisos do app do Itaú no celular do Isaac (Redmi Note 13, HyperOS)
+App Android (Canhoto; até a 0.11.0, Avisos Itaú) que lê os avisos do app do Itaú no celular do Isaac (Redmi Note 13, HyperOS)
 e entrega cada um como e-mail na conta Google dele, por um script do Google Apps Script.
 Claude lê esses e-mails depois. O plano completo está no documento "Planejamento do app
 de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
@@ -22,6 +22,10 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
   (`BuscaGastos`, consulta `gastos` com a mesma chave, `docs/contrato.md`) e mostra o ritmo do mês, categorias, calendário e meses (desenho em
   `docs/superpowers/specs/2026-12-22-tela-gastos-ritmo-design.md`; as vistas desenhadas ficam em `VistasGastos.kt`). As contas e os textos
   da tela ficam em `core` (`PainelGastos.kt`), para testar sem Android. A resposta da consulta nunca vai para log nem diagnóstico.
+  O app abre em Gastos; o que não é gasto fica em `TelaVerificacoes`. A entrada do app no manifesto é o apelido `.TelaAvisos` e **não pode mudar
+  de nome**: a atualização tiraria o ícone da tela inicial do celular.
+  Visual do Canhoto (`Cores.kt`, `Pecas.kt`, `Pagina.kt`): regras em `docs/superpowers/specs/2026-12-23-canhoto-visual-design.md`. O pacote
+  continua `app.itauavisos`, e a planilha e o script continuam "Avisos Itaú".
 - `script/`: script do Google. `src/Regras.js`, `src/Movimentos.js`, `src/Extrato.js` e `src/Planilha.js` são puros e rodam no Node; `src/Codigo.js` usa os serviços do Google (Gmail, Sheets, Propriedades).
 - `ferramentas/checagens.js`: trava de número de cartão e de segredos. `ferramentas/versao.js`: checagem de versão.
 - `.github/workflows/publicar.yml`: cria a Release com o APK assinado pela chave fixa (`docs/assinatura.md`).

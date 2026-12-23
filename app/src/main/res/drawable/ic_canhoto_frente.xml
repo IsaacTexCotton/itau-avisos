@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A marca do Canhoto no espaço do ícone adaptável. Desenho próprio. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="2.5"
+        android:scaleY="2.5"
+        android:translateX="24"
+        android:translateY="24">
+        <path
+            android:fillColor="#FF241307"
+            android:pathData="M4.5 4.5H9v1.7a1.3 1.3 0 0 0 0 2.6v1.9a1.3 1.3 0 0 0 0 2.6v1.9a1.3 1.3 0 0 0 0 2.6v1.7H4.5A1.5 1.5 0 0 1 3 18V6a1.5 1.5 0 0 1 1.5-1.5Z" />
+        <path
+            android:fillColor="#FF241307"
+            android:fillType="evenOdd"
+            android:pathData="M10.6 4.5h8.9A1.5 1.5 0 0 1 21 6v12a1.5 1.5 0 0 1-1.5 1.5h-8.9v-1.7a1.3 1.3 0 0 0 0-2.6v-1.9a1.3 1.3 0 0 0 0-2.6V8.8a1.3 1.3 0 0 0 0-2.6ZM13.5 9v1.7h5V9ZM13.5 13.3V15h3v-1.7Z" />
+    </group>
+</vector>

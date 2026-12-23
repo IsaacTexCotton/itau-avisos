@@ -111,7 +111,7 @@ object AutotesteDiario {
     private fun notificacao(ctx: Context, marca: Long): Notification {
         criarCanal(ctx)
         return Notification.Builder(ctx, CANAL)
-            .setSmallIcon(R.drawable.ic_aviso)
+            .setSmallIcon(R.drawable.ic_canhoto_notificacao)
             .setContentTitle("Autoteste da leitura")
             .setContentText("O app está conferindo se a leitura dos avisos funciona. Some sozinho.")
             .setExtras(Bundle().apply { putLong(EXTRA_MARCA, marca) })

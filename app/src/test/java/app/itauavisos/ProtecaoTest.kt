@@ -103,8 +103,8 @@ class ProtecaoTest {
         assertTrue(sombra.isStoppedBySelf)
     }
 
-    @Test fun `a tela pede a permissao do icone uma vez, e nao de novo ao voltar`() {
-        val controle = Robolectric.buildActivity(TelaAvisos::class.java).setup()
+    @Test fun `a primeira tela pede a permissao do icone uma vez, e nao de novo ao voltar`() {
+        val controle = Robolectric.buildActivity(TelaGastos::class.java).setup()
         val primeiro = shadowOf(controle.get()).lastRequestedPermission
         assertEquals(listOf(android.Manifest.permission.POST_NOTIFICATIONS), primeiro.requestedPermissions.toList())
         // A janela de permissão pausa a tela e a devolve; isso não pode pedir de novo.

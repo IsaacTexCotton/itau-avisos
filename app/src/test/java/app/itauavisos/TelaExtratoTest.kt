@@ -118,12 +118,12 @@ class TelaExtratoTest {
         assertTrue(tudo, "1 lançamento futuro ficou de fora" in tudo)
         assertEquals("Guardar 24", botao(t, "Guardar").text.toString())
         assertEquals(2, Livro.ler(app).todos.size)
-        assertTrue(linha(t, "FARMÁCIA").contentDescription.contains("parece com R$ 27,90, Pix para Marina Exemplo"))
+        assertTrue(linha(t, "Farmácia").contentDescription.contains("parece com R$ 27,90, Marina Exemplo · Pix enviado"))
     }
 
     @Test fun `desmarcar, guardar e ir para os cards`() {
         val t = comExtrato()
-        linha(t, "MARINA EXEMPLO").performClick()
+        linha(t, "Marina Exemplo").performClick()
         assertEquals("Guardar 25", botao(t, "Guardar").text.toString())
         tocar(t, "Guardar")
         foto("15-extrato-guardado", t)
@@ -189,7 +189,7 @@ class TelaExtratoTest {
             l.importar(p.itens, p.itens.map { it.gasto.id }.toSet(), agora)
         }
         val l = Robolectric.buildActivity(TelaLista::class.java).setup().get()
-        fun quantos() = textos(l).count { it.startsWith("Compra em LOJA") }
+        fun quantos() = textos(l).count { it.startsWith("Loja ") }
         assertEquals(100, quantos())
         tocar(l, "Mostrar mais antigos (30)")
         assertEquals(130, quantos())

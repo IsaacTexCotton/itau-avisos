@@ -8,6 +8,27 @@ Segue o formato Keep a Changelog e versões SemVer.
 - **O GitHub publica o script sozinho** quando a mudança entra na main, no mesmo endereço, sem copiar e colar. Confere antes e depois, e volta à
   versão anterior se algo falhar. A autorização é feita uma vez (`docs/publicar-script.md`).
 
+## [0.11.0] - 2026-12-23
+
+### Alterado (app 0.11.0, uma tela só para os gastos)
+- **Gastos e Organizar gastos viraram uma tela só**: em cima quanto você gastou até hoje, depois os gastos para organizar, depois a linha do mês,
+  "Onde foi", os dias e os meses. Quando não falta organizar nada, a parte dos cards some. Na tela principal há um botão só, "Gastos", que diz
+  quantos faltam.
+- **Para arrastar, segure o card** até ele subir. Um toque no card e outro na categoria continua funcionando. A mudança é porque a tela agora
+  rola, e o dedo por cima de um card precisa poder rolar.
+- **Tocar numa categoria em "Onde foi"** mostra os gastos dela, e tocar num gasto troca a categoria, como na Lista de gastos.
+- Os botões de categoria não mostram mais uma soma: a do celular não era a mesma da barra. Ela aparece ao abrir a categoria.
+- Cada escolha é enviada na hora. A tela avisa que as barras levam até 5 minutos para mostrá-la, ou que ela está guardada esperando o envio voltar.
+- Um card pode ser dinheiro que entrou, então a tela e o lembrete da noite não chamam mais tudo de "gasto" ("5 para organizar").
+- "Sobra" diz quando já desconta o que ainda vence no mês.
+- Girar o celular não perde o Desfazer nem o lugar da tela, e com letra muito grande as categorias ficam em duas colunas.
+- Sem internet, chave recusada e outros problemas aparecem no começo da tela, não no fim.
+- "Meses" mostra por escrito quanto você gastou e recebeu, e a barra do mês atual ficou mais fácil de ver.
+- "Colocar o extrato (PDF)" também abre daqui.
+
+### Corrigido (app 0.11.0)
+- Com 1 ou 3 gastos esperando categoria, o último card não aparecia (ficava com menos de um milímetro de altura). Vinha desde a 0.9.0.
+
 ## [0.10.0] - 2026-12-22
 
 ### Adicionado (app 0.10.0, extrato em PDF)

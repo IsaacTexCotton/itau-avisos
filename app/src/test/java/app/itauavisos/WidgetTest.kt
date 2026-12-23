@@ -37,6 +37,7 @@ class WidgetTest {
         app = RuntimeEnvironment.getApplication()
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
         Caderno.recomecar()
+        Livro.recomecar()
         OuvinteItau.conectado = false
         app.getSharedPreferences("widget", 0).edit().clear().commit()
         gerente = shadowOf(AppWidgetManager.getInstance(app))

@@ -234,10 +234,14 @@ class PainelGastosTest {
     }
 
     @Test fun `quantos lancamentos esperam categoria`() {
-        fun com(noApp: Int, noScript: Int = 0) = ConstrutorPainel.montar(gastos().copy(aClassificar = noScript), geradoEm, noApp).esperamCategoria
-        assertEquals("2 gastos esperam categoria. Toque em Organizar gastos.", com(2))
-        assertEquals("1 gasto espera categoria. Toque em Organizar gastos.", com(1, 9))
-        assertEquals("As categorias que você escolhe no app entram nestes números em até 5 minutos.", com(0, 3))
+        fun com(noApp: Int, escolhas: Escolhas = Escolhas.NENHUMA) = ConstrutorPainel.montar(gastos().copy(aClassificar = 9), geradoEm, noApp, escolhas).esperamCategoria
+        val demora = "As categorias que você escolheu entram nestes números em até 5 minutos. Depois disso, toque em Atualizar."
+        assertEquals("2 esperam categoria, no começo desta tela.", com(2))
+        assertEquals("1 espera categoria, no começo desta tela.", com(1))
+        assertNull(com(0), "sem escolha nenhuma a caminho, a tela não promete nada")
+        assertEquals(demora, com(0, Escolhas.A_CAMINHO))
+        assertEquals("1 espera categoria, no começo desta tela. $demora", com(1, Escolhas.A_CAMINHO))
+        assertEquals("As categorias que você escolheu estão guardadas e entram nestes números quando o envio voltar.", com(0, Escolhas.PARADAS))
         assertNull(painel(gastos().copy(aClassificar = 0)).esperamCategoria)
     }
 
@@ -281,6 +285,8 @@ class PainelGastosTest {
         val m = painel(g).meses
         assertEquals(listOf("Janeiro", "Dezembro", "Novembro", "Outubro"), m.map { it.nome })
         assertEquals(listOf("até agora", "sobrou R$ 2.780,00", "faltou R$ 800,00", "sem entradas registradas"), m.map { it.situacao })
+        assertEquals("Gastei " + painel(g).gastei + " · Recebi R$ 4.200,00", m[0].valores, "o mês de agora repete o número do começo da tela")
+        assertEquals(listOf("Gastei R$ 720,00 · Recebi R$ 3.500,00", "Gastei R$ 1.800,00 · Recebi R$ 1.000,00", "Gastei R$ 50,00"), m.drop(1).map { it.valores })
         assertEquals(72000f / 420000f, m[1].fracao, 0.0001f)
         assertEquals(350000f / 420000f, m[1].marca!!, 0.0001f)
         assertNull(m[3].marca)

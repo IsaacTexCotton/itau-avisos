@@ -81,8 +81,8 @@ data class CelulaDia(val dia: Int, val texto: String, val tom: Int)
 /** Uma linha do calendário: sete dias de segunda a domingo (null fora do período) e o total da semana, em reais inteiros. */
 data class SemanaCalendario(val dias: List<CelulaDia?>, val total: String)
 
-/** Um mês da lista "Meses": barra do que gastei, traço no que recebi e o resultado em palavras. */
-data class LinhaMes(val nome: String, val fracao: Float, val marca: Float?, val situacao: String)
+/** Um mês da lista "Meses": barra do que gastei, traço no que recebi, o resultado em palavras e os dois [valores] por escrito. */
+data class LinhaMes(val nome: String, val fracao: Float, val marca: Float?, val situacao: String, val valores: String)
 
 /**
  * Tudo o que a tela Gastos mostra, já em texto e proporção. Só conta e formata o resumo recebido do script: nenhum texto vindo
@@ -103,6 +103,8 @@ data class PainelGastos(
     /** Null (os dois) quando não há entrada no mês; [semEntrada] diz por quê. */
     val recebi: String?,
     val sobra: String?,
+    /** A sobra já desconta o que ainda vence: quando há, o nome diz. */
+    val rotuloSobra: String,
     val semEntrada: String?,
     /** O que já está lançado para depois de hoje neste mês (parcelas); null se nada. */
     val aindaVence: String?,
@@ -123,13 +125,19 @@ data class PainelGastos(
     val avisoVelho: String?,
 )
 
+/** Em que pé estão as escolhas de categoria que os números do script podem ainda não ter. */
+enum class Escolhas { NENHUMA, A_CAMINHO, PARADAS }
+
 object ConstrutorPainel {
     const val VELHO_APOS_MS = 24L * 60 * 60 * 1000
     const val SEM_CATEGORIA = "Sem categoria"
     private const val BARRAS_DO_MESMO_PONTO = 4
 
-    /** [esperamNoApp]: quantos gastos esperam categoria no celular (o script pode ainda não ter recebido as últimas escolhas). */
-    fun montar(g: Gastos, agoraMs: Long, esperamNoApp: Int = 0): PainelGastos {
+    /**
+     * [esperamNoApp]: quantos movimentos esperam categoria no celular. [escolhas]: se há escolha que as barras ainda não mostram, e se
+     * ela está indo ou parada (sem internet, chave recusada).
+     */
+    fun montar(g: Gastos, agoraMs: Long, esperamNoApp: Int = 0, escolhas: Escolhas = Escolhas.NENHUMA): PainelGastos {
         val atual = g.meses.firstOrNull { it.mes == g.mesAtual } ?: g.meses.firstOrNull()
         val pos = if (atual == null) 0 else g.meses.indexOf(atual)
         // O script deixa de fora o mês sem lançamentos. Se o próximo da lista não é o mês imediatamente anterior, não há
@@ -161,6 +169,7 @@ object ConstrutorPainel {
             mesmoPonto = if (ritmo != null || atual == null || anterior == null) emptyList() else mesmoPonto(g, atual, ateHoje),
             recebi = if (recebi > 0) TextosGastos.reais(recebi) else null,
             sobra = if (recebi > 0) TextosGastos.reais(recebi - gastei) else null,
+            rotuloSobra = if (gastei > ateHoje) "Sobra, já sem o que vence" else "Sobra até agora",
             semEntrada = if (recebi > 0) null else "Nenhuma entrada registrada neste mês ainda. Por isso não mostro a sobra.",
             aindaVence = (gastei - ateHoje).takeIf { it > 0 }?.let { TextosGastos.reais(it) },
             categorias = categorias,
@@ -170,17 +179,23 @@ object ConstrutorPainel {
                 else -> maiorAlta(g, TextosGastos.mes(anterior.mes).lowercase())
             },
             legendaMarca = if (temMarca && anterior != null) TextosGastos.mes(anterior.mes) + ateQuando(inteiro != null) else null,
-            esperamCategoria = when {
-                esperamNoApp == 1 -> "1 gasto espera categoria. Toque em Organizar gastos."
-                esperamNoApp > 1 -> "$esperamNoApp gastos esperam categoria. Toque em Organizar gastos."
-                g.aClassificar > 0 -> "As categorias que você escolhe no app entram nestes números em até 5 minutos."
-                else -> null
-            },
+            esperamCategoria = listOfNotNull(
+                when (esperamNoApp) {
+                    0 -> null
+                    1 -> "1 espera categoria, no começo desta tela."
+                    else -> "$esperamNoApp esperam categoria, no começo desta tela."
+                },
+                when (escolhas) {
+                    Escolhas.NENHUMA -> null
+                    Escolhas.A_CAMINHO -> "As categorias que você escolheu entram nestes números em até 5 minutos. Depois disso, toque em Atualizar."
+                    Escolhas.PARADAS -> "As categorias que você escolheu estão guardadas e entram nestes números quando o envio voltar."
+                },
+            ).joinToString(" ").ifEmpty { null },
             fraseSemana = fraseSemana(g, completo && vizinho != null),
             semanas = calendario(g.dias),
             avisoDiasCortados = if (g.dias.size < g.diasDecorridos) "Mostrando só os últimos ${g.dias.size} dias do mês." else null,
-            meses = if (g.meses.size < 2) emptyList() else meses(g, atual),
-            avisoSalario = g.semSalarioHaDias?.let { "Salário do mês ainda sem classificar (há $it dias). Marque o Salário em Organizar gastos ou na Lista de gastos." },
+            meses = if (g.meses.size < 2) emptyList() else meses(g, atual, ateHoje),
+            avisoSalario = g.semSalarioHaDias?.let { "Salário do mês ainda sem classificar (há $it dias). Marque o Salário nos cards ou na Lista de gastos." },
             avisoVelho = if (agoraMs - g.geradoEmMs > VELHO_APOS_MS)
                 "Estes números são de " + Horas.curtaBrasil(g.geradoEmMs) + ", há mais de 24 horas. O script pode ter parado: veja o Diagnóstico."
             else null,
@@ -319,17 +334,20 @@ object ConstrutorPainel {
         else -> 4
     }
 
-    private fun meses(g: Gastos, atual: MesGasto?): List<LinhaMes> {
+    /** O mês de agora conta só até hoje, como o número do começo da tela: o que ainda vence tem a sua linha. */
+    private fun meses(g: Gastos, atual: MesGasto?, ateHoje: Long): List<LinhaMes> {
         val maior = g.meses.maxOf { maxOf(it.gastei, it.recebi) }.coerceAtLeast(1L)
         return g.meses.map { m ->
+            val gastei = if (m == atual) ateHoje else m.gastei
             LinhaMes(
-                nome = TextosGastos.mes(m.mes), fracao = proporcao(m.gastei, maior), marca = if (m.recebi > 0) proporcao(m.recebi, maior) else null,
+                nome = TextosGastos.mes(m.mes), fracao = proporcao(gastei, maior), marca = if (m.recebi > 0) proporcao(m.recebi, maior) else null,
                 situacao = when {
                     m == atual -> "até agora"
                     m.recebi <= 0 -> "sem entradas registradas"
                     m.sobrou < 0 -> "faltou " + TextosGastos.reais(-m.sobrou)
                     else -> "sobrou " + TextosGastos.reais(m.sobrou)
                 },
+                valores = "Gastei " + TextosGastos.reais(gastei) + if (m.recebi > 0) " · Recebi " + TextosGastos.reais(m.recebi) else "",
             )
         }
     }

@@ -13,12 +13,12 @@ import app.itauavisos.core.TextosGastos
 /** As cores da tela Gastos (o app só tem tema claro). O sentido nunca depende só da cor: sempre há texto junto. */
 internal object CoresGastos {
     val AZUL = Color.parseColor("#1565C0")
-    val AZUL_CLARO = Color.parseColor("#84B9F3")
     val CINZA_TEXTO = Color.parseColor("#5F5F5F")
     val CINZA_BARRA = Color.parseColor("#8B8B8B")
     val TRILHO = Color.parseColor("#EEF1F4")
     val GRADE = Color.parseColor("#E7E7E7")
     val EIXO = Color.parseColor("#C2C2C2")
+    val PAINEL = Color.parseColor("#F3F6FA")
     val TINTA = Color.parseColor("#191919")
     val VERMELHO = Color.parseColor("#B71C1C")
     val AMARELO = Color.parseColor("#FFE082")

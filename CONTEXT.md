@@ -22,7 +22,7 @@ A loja (ou a pessoa, num Pix) de um movimento, pelo nome que o aviso traz. O app
 _Avoid_: estabelecimento, favorecido
 
 **Card**:
-Um movimento sem categoria, na tela Organizar gastos.
+Um movimento sem categoria, na parte "para organizar" da tela Gastos.
 _Avoid_: pendência, cartão (cartão é o de crédito)
 
 **Tipo**:

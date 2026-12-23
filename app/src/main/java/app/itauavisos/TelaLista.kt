@@ -16,16 +16,13 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import app.itauavisos.core.Alcance
 import app.itauavisos.core.Categorias
 import app.itauavisos.core.Dinheiro
-import app.itauavisos.core.Especie
 import app.itauavisos.core.Gasto
 import app.itauavisos.core.Horas
 import app.itauavisos.core.LivroCategorias
 import app.itauavisos.core.Lugar
 import app.itauavisos.core.Origem
-import app.itauavisos.core.ResumoAviso
 import app.itauavisos.core.TextosGastos
 import java.security.SecureRandom
 import java.time.LocalDate
@@ -38,6 +35,7 @@ class TelaLista : Activity() {
     private lateinit var conteudo: LinearLayout
     /** Um extrato traz centenas de gastos: montar todos de uma vez deixaria a tela lenta. */
     private var mostrando = DE_CADA_VEZ
+    private val correcao = CorrecaoDeGasto(this, ::mudar)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,7 +64,7 @@ class TelaLista : Activity() {
 
     private fun desenhar() {
         val livro = Livro.ler(this)
-        val agora = TelaCards.agora()
+        val agora = TelaGastos.agora()
         conteudo.removeAllViews()
         explicarErroEscolhas(livro.erro)?.let { destaque(it) }
         texto("Toque num gasto para trocar a categoria.", 15f)
@@ -106,7 +104,7 @@ class TelaLista : Activity() {
             contentDescription = "$valor, ${g.resumo}, $situacao. Trocar a categoria."
             nomes.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             getChildAt(1).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            setOnClickListener { escolherCategoria(g) }
+            setOnClickListener { correcao.abrir(g) }
         }
         conteudo.addView(linha)
         conteudo.addView(View(this).apply { setBackgroundColor(CoresGastos.GRADE) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
@@ -122,64 +120,6 @@ class TelaLista : Activity() {
                 g.origem == Origem.APP -> " · posta pelo app"
                 else -> ""
             }
-    }
-
-    // ---------- corrigir ----------
-
-    private fun escolherCategoria(g: Gasto) {
-        val opcoes = opcoesPara(g)
-        val devolver = if (g.categoria.isNotEmpty() && !g.manual) listOf("Voltar para os cards, sem categoria") else emptyList()
-        AlertDialog.Builder(this)
-            .setTitle(TextosGastos.reais(g.centavos) + " · " + g.resumo)
-            .setItems((opcoes.map { nomeNaLista(it) } + devolver).toTypedArray()) { _, i ->
-                val c = opcoes.getOrNull(i)
-                when {
-                    c == null -> mudar("Voltou para os cards.") { it.devolver(g.id) != null }
-                    c == Categorias.REEMBOLSO -> escolherReembolso(g)
-                    c == Categorias.E_MEU && g.sinal == ResumoAviso.Sinal.NENHUM -> perguntarSentido(g)
-                    else -> escolherAlcance(g, c)
-                }
-            }
-            .setNegativeButton("Fechar", null)
-            .show()
-    }
-
-    /** O aviso não diz se o dinheiro entrou ou saiu, e entre contas próprias a categoria também não diz. */
-    private fun perguntarSentido(g: Gasto) {
-        val sentidos = listOf(ResumoAviso.Sinal.SAIDA, ResumoAviso.Sinal.ENTRADA)
-        AlertDialog.Builder(this)
-            .setTitle("Este dinheiro saiu ou entrou na conta?")
-            .setItems(arrayOf("Saiu", "Entrou")) { _, i ->
-                mudar("Guardado.") { it.corrigir(g.id, Categorias.E_MEU, "", Alcance.SO_ESTE, sentidos[i]) != null }
-            }
-            .setNegativeButton("Fechar", null)
-            .show()
-    }
-
-    private fun escolherReembolso(g: Gasto) {
-        AlertDialog.Builder(this)
-            .setTitle("Reembolso de quê? Desconta desta categoria:")
-            .setItems(Categorias.SAIDA.toTypedArray()) { _, i ->
-                mudar("Guardado.") { it.corrigir(g.id, Categorias.REEMBOLSO, Categorias.SAIDA[i], Alcance.SO_ESTE) != null }
-            }
-            .setNegativeButton("Fechar", null)
-            .show()
-    }
-
-    private fun escolherAlcance(g: Gasto, categoria: String) {
-        if (!Livro.ler(this).podeLembrar(g, categoria)) {
-            mudar("Guardado.") { it.corrigir(g.id, categoria, "", Alcance.SO_ESTE) != null }
-            return
-        }
-        val quem = if (g.especie == Especie.COMPRA) "deste lugar" else "desta pessoa"
-        val nomes = arrayOf("Só este", "Este e os próximos $quem", if (g.especie == Especie.COMPRA) "Este, e perguntar sempre neste lugar" else "Este, e perguntar sempre desta pessoa")
-        AlertDialog.Builder(this)
-            .setTitle(Categorias.rotulo(categoria) + ": vale para quais?")
-            .setItems(nomes) { _, i ->
-                mudar("Guardado.") { it.corrigir(g.id, categoria, "", Alcance.entries[i]) != null }
-            }
-            .setNegativeButton("Fechar", null)
-            .show()
     }
 
     // ---------- lugares lembrados ----------
@@ -230,7 +170,7 @@ class TelaLista : Activity() {
     }
 
     private fun pedirDiaDoSalario(centavos: Long) {
-        val hoje = LocalDate.parse(Horas.dia(TelaCards.agora()))
+        val hoje = LocalDate.parse(Horas.dia(TelaGastos.agora()))
         DatePickerDialog(this, { _, ano, mes, dia -> guardarSalario(centavos, LocalDate.of(ano, mes + 1, dia)) }, hoje.year, hoje.monthValue - 1, hoje.dayOfMonth).apply {
             datePicker.maxDate = System.currentTimeMillis()
             show()
@@ -241,7 +181,7 @@ class TelaLista : Activity() {
         val id = ByteArray(32).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
         val meioDia = Horas.inicioDoDia(dia.toString()) + MEIO_DIA_MS
         // Se hoje ainda não é meio-dia, a hora de agora: o script não aceita um salário no futuro.
-        mudar("Salário guardado.") { it.lancarSalario(id, centavos, minOf(meioDia, TelaCards.agora())) }
+        mudar("Salário guardado.") { it.lancarSalario(id, centavos, minOf(meioDia, TelaGastos.agora())) }
     }
 
     // ---------- miudezas ----------
@@ -284,21 +224,6 @@ class TelaLista : Activity() {
     companion object {
         private const val DE_CADA_VEZ = 100
         private const val MEIO_DIA_MS = 12 * 3_600_000L
-
-        /** As categorias que servem para este gasto. Sem saber se entrou ou saiu, aparecem todas. */
-        internal fun opcoesPara(g: Gasto): List<String> = when {
-            g.manual -> listOf(Categorias.SALARIO, Categorias.OUTRAS_ENTRADAS, Categorias.IGNORAR)
-            g.pedeEntrada -> Categorias.ENTRADA + Categorias.SISTEMA
-            g.sinal == ResumoAviso.Sinal.NENHUM -> Categorias.SAIDA + Categorias.ENTRADA + Categorias.SISTEMA
-            else -> Categorias.SAIDA + Categorias.SISTEMA
-        }
-
-        private fun nomeNaLista(c: String) = when (c) {
-            Categorias.E_MEU -> "É meu (entre contas minhas)"
-            Categorias.IGNORAR -> "Ignorar (não conta)"
-            Categorias.REEMBOLSO -> "Reembolso (desconta de um gasto)"
-            else -> c
-        }
     }
 }
 

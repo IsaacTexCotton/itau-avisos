@@ -31,6 +31,7 @@ class FunilLeituraAppTest {
     @Before fun antes() {
         app = RuntimeEnvironment.getApplication()
         Caderno.recomecar()
+        Livro.recomecar()
         OuvinteItau.conectado = false
     }
 

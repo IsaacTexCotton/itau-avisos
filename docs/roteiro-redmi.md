@@ -90,19 +90,24 @@ Para cada caso, depois de fazer, abra o diagnóstico e confira o resultado esper
 
 Quando todos os casos derem o esperado, a fase 3 fecha e o Claude detalha a fase 4 com você.
 
-## 5. Tela Gastos (app 0.8.0)
+## 5. Tela Gastos (app 0.8.0; desde a 0.11.0 é também a de organizar)
 Publique antes o script 0.9.0 (passo a passo em `docs/planilha.md`) e compare o Resumo e o Painel da planilha
 com os seus números. A tela só mostra o que o script já calculou.
 
 | Caso | O que fazer | Esperado |
 |---|---|---|
-| Abrir | Na tela principal, toque em "Ver gastos" (o botão só aparece com o envio configurado) | "Gastei até hoje" com a comparação em palavras, a linha do mês, "Onde foi", o calendário e os meses |
+| Abrir | Na tela principal, toque em "Gastos" | "Gastei até hoje" com a comparação em palavras, a linha do mês, "Onde foi", o calendário e os meses |
 | Letra grande | Aumente a letra do celular nos Ajustes e abra de novo | Nada cortado; os valores do calendário encolhem até caber |
 | Primeiro mês | (enquanto só houver um mês na planilha) | A tela diz que a comparação aparece quando o próximo mês começar |
 | Script 0.8.0 | Abra a tela antes de publicar o script 0.9.0 | Barras "até o mesmo dia de cada mês" no lugar da linha (se já houver dois meses) |
-| Sem internet | Ligue o modo avião e abra "Ver gastos" | Os números da última vez continuam na tela, com o aviso "Sem internet agora" |
+| Sem internet | Ligue o modo avião e abra "Gastos" | Os números da última vez continuam na tela, com o aviso "Sem internet agora" no começo |
 | Script antigo | (só se o script ainda for o 0.7.x) | "O script publicado é antigo...": publique o 0.11.0 |
-| Sem categoria | Deixe um gasto sem categoria | A tela diz quantos esperam e leva para "Organizar gastos" |
+| Sem categoria | Deixe um gasto sem categoria | Os cards aparecem logo depois do total; sem nenhum, essa parte some |
+| Girar | Organize um card, gire o celular e volte | O Desfazer continua lá |
+| Entrada | Com um Pix recebido esperando, toque nele | As opções viram Salário, Outras entradas e Reembolso |
+| Rolar | Passe o dedo por cima de um card, sem segurar | A tela rola e o card fica no lugar |
+| Categoria | Em "Onde foi", toque numa categoria e depois num gasto | Abrem os gastos dela; dá para trocar a categoria |
+| Atualização | Se havia uma pergunta na barra antes de atualizar o app, toque nela | Abre a tela Gastos, nos cards |
 | Dado velho | (só se a passada do script parar por mais de 24 horas) | Aviso amarelo "há mais de 24 horas" |
 
 ## 6. Widget da tela inicial (app 0.7.0)
@@ -125,10 +130,10 @@ Publique o script 0.11.0 (`docs/planilha.md`) antes ou depois; sem ele as escolh
 
 | Caso | O que fazer | Esperado |
 |---|---|---|
-| Arrastar | "Organizar gastos", segure um card e leve até uma categoria com o polegar | O card sobe acima do dedo, a categoria fica amarela e o gasto entra nela |
+| Arrastar | Na tela Gastos, segure um card até ele subir e leve até uma categoria com o polegar | O celular vibra de leve, o card sobe acima do dedo, a categoria fica amarela e o gasto entra nela |
 | Tocar | Toque num card e depois numa categoria | O mesmo resultado; Desfazer volta |
-| Tela inteira | Olhe a tela sem rolar | Os 4 cards e todas as categorias aparecem juntos; nada fica atrás da barra de gestos |
-| Letra grande | Aumente a letra nos Ajustes | Nada cortado; se não couber, a tela rola e o toque continua funcionando |
+| Tela inteira | Toque no lembrete da noite, ou em "Organizar gastos" depois do extrato | Os 4 cards e todas as categorias aparecem juntos; nada fica atrás da barra de gestos |
+| Letra grande | Aumente a letra nos Ajustes | Nada cortado; se não couber, a tela rola sozinha com o card na mão, perto da borda |
 | Lugar conhecido | Compre de novo num lugar já escolhido | Entra sozinho, sem notificação, e aparece "posta pelo app" na lista |
 | Lugar novo | Compre num lugar novo | Notificação sem som com dois palpites e "Outra"; um toque resolve |
 | Tela bloqueada | Bloqueie o celular e receba um gasto de lugar novo | A pergunta do app não aparece na tela bloqueada; aparece ao desbloquear |

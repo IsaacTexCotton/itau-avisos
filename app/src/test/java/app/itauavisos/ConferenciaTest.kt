@@ -45,6 +45,7 @@ class ConferenciaTest {
         nm = app.getSystemService(NotificationManager::class.java)
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
         Caderno.recomecar()
+        Livro.recomecar()
         OuvinteItau.conectado = false
     }
 

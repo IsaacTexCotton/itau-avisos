@@ -187,6 +187,27 @@ class TelaExtratoTest {
         assertEquals(listOf("MERCADO EXEMPLO"), Livro.ler(app).todos.map { it.quem })
     }
 
+    @Test fun `liberar um dia mostra a diferenca antes, e so entao as linhas dele entram`() {
+        val t = abrir()
+        tocar(t, "Escolher o PDF"); escolher(t, quebrado())
+        assertTrue(textos(t).joinToString("\n"), textos(t).any { "1 dia conferido com o saldo. 1 dia precisa de você:" in it })
+        fun janela() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        fun tocarLiberar() { (0 until lista(t).adapter.count).map { lista(t).adapter.getView(it, null, lista(t)) }.flatMap { vistas(it) }.filterIsInstance<Button>().first { it.text == "Liberar 05/12" }.performClick(); ShadowLooper.idleMainLooper() }
+        tocarLiberar()
+        val recado = shadowOf(janela()).message.toString()
+        assertTrue(recado, "05/12: saíram R$ 10,00 que não achei" in recado && "fim do extrato" in recado)
+        janela().getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick(); ShadowLooper.idleMainLooper()
+        assertFalse(linha(t, "Padaria").isEnabled)
+        tocarLiberar()
+        janela().getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); ShadowLooper.idleMainLooper()
+        assertTrue(linha(t, "Padaria").isEnabled)
+        assertFalse(linha(t, "Padaria").contentDescription.contains("não entra"))
+        foto("34-extrato-liberado", t)
+        assertEquals("Guardar 2", botao(t, "Guardar").text.toString())
+        tocar(t, "Guardar")
+        assertEquals(setOf("PADARIA EXEMPLO", "MERCADO EXEMPLO"), Livro.ler(app).todos.map { it.quem }.toSet())
+    }
+
     // ---------- relatório ----------
 
     private fun relatorio(t: TelaExtrato): TelaRelatorio {

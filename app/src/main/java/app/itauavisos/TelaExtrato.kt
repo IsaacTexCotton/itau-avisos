@@ -40,6 +40,8 @@ class TelaExtrato : Activity() {
     /** Só contagens. Existe também quando a leitura falha. */
     private var relatorio: String? = null
     private val marcados = LinkedHashSet<String>()
+    /** Dias que não batem com o saldo e que ele liberou, um por vez, depois de ver a diferença. */
+    private val liberados = HashSet<String>()
     private lateinit var guardar: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -136,6 +138,7 @@ class TelaExtrato : Activity() {
     private fun mostrarPlano(p: PlanoExtrato) {
         plano = p
         marcados.clear()
+        liberados.clear()
         p.itens.filter { it.marcado }.forEach { marcados.add(it.gasto.id) }
         val lista = ListView(this).apply {
             divider = null
@@ -165,9 +168,9 @@ class TelaExtrato : Activity() {
         val abertos = p.conferido.naoFecham
         when {
             abertos.isNotEmpty() -> addView(destaque(
-                "A soma não fecha com o saldo do extrato:\n" + abertos.take(TRECHOS_NA_TELA).joinToString("\n") { trecho(it) } +
+                resumoDosDias(p) + "\n" + abertos.take(TRECHOS_NA_TELA).joinToString("\n") { trecho(it) } +
                     (if (abertos.size > TRECHOS_NA_TELA) "\ne mais ${abertos.size - TRECHOS_NA_TELA}" else "") +
-                    "\nAs linhas desses dias não entram, para não guardar um valor errado.",
+                    "\nAs linhas desses dias só entram se você liberar o dia, na lista.",
             ))
             p.conferido.fecham.isEmpty() -> addView(texto("Não achei saldos no extrato para conferir a soma.", 15f))
             else -> {
@@ -181,6 +184,7 @@ class TelaExtrato : Activity() {
             quantos(SituacaoItem.JA_AVISADO) to ("já tinha chegado por aviso" to "já tinham chegado por aviso"),
             quantos(SituacaoItem.PARECE) to ("parece com um aviso: confira" to "parecem com um aviso: confira"),
             quantos(SituacaoItem.JA_ENTROU) to ("já tinha entrado por um extrato" to "já tinham entrado por um extrato"),
+            p.naoLidas to ("linha com valor ficou de fora: não entendi, ou está sem data" to "linhas com valor ficaram de fora: não entendi, ou estão sem data"),
             p.futuros to ("lançamento futuro ficou de fora" to "lançamentos futuros ficaram de fora"),
         ).filter { it.first > 0 }.forEach { (n, frases) -> addView(texto("· " + plural(n, frases.first, frases.second), 15f, topo = dp(2))) }
         addView(texto("Toque numa linha para tirar ou pôr.", 15f, Cores.TINTA_CLARA))
@@ -195,6 +199,14 @@ class TelaExtrato : Activity() {
         val ano = de.take(4) != ate.take(4)
         fun d(t: String) = curto(t) + if (ano) "/" + t.take(4) else ""
         return ", de ${d(de)} a ${d(ate)}"
+    }
+
+    private fun resumoDosDias(p: PlanoExtrato): String {
+        val dias = p.itens.groupBy { Horas.dia(it.gasto.ms) }.values
+        val certos = dias.count { it.first().fecha == true }
+        val abertos = dias.count { it.first().fecha == false }
+        if (abertos == 0) return "A soma não fecha com o saldo do extrato:"
+        return (if (certos == 0) "" else plural(certos, "dia conferido", "dias conferidos") + " com o saldo. ") + plural(abertos, "dia precisa", "dias precisam") + " de você:"
     }
 
     private fun trecho(t: ConferenciaExtrato.Trecho): String {
@@ -214,17 +226,55 @@ class TelaExtrato : Activity() {
         override fun getCount() = tudo.size
         override fun getItem(i: Int) = tudo[i]
         override fun getItemId(i: Int) = i.toLong()
-        override fun getViewTypeCount() = 2
-        override fun getItemViewType(i: Int) = if (tudo[i] is String) 0 else 1
+        override fun getViewTypeCount() = 3
+        override fun getItemViewType(i: Int) = when (val x = tudo[i]) { is ItemExtrato -> 1; else -> if (trechoDe(x as String) == null) 0 else 2 }
         override fun areAllItemsEnabled() = false
         override fun isEnabled(i: Int) = false          // o toque é da própria linha
 
         override fun getView(i: Int, antiga: View?, pai: ViewGroup): View = when (val x = tudo[i]) {
             is ItemExtrato -> (antiga as? LinhaDoExtrato ?: LinhaDoExtrato()).apply { mostrar(x) }
-            else -> (antiga as? TextView ?: texto("", 17f, forte = true).apply {
-                setPadding(dp(16), dp(16), dp(16), dp(2))
-                if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
-            }).apply { text = tituloDoDia(x as String) }
+            else -> trechoDe(x as String).let { t -> if (t == null) (antiga as? TextView ?: titulo()).apply { text = tituloDoDia(x) } else (antiga as? DiaAberto ?: DiaAberto()).apply { mostrar(x, t) } }
+        }
+
+        private fun titulo() = texto("", 17f, forte = true).apply {
+            setPadding(dp(16), dp(16), dp(16), dp(2))
+            if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+        }
+
+        private fun trechoDe(dia: String) = conferido.naoFecham.firstOrNull { dia in it.de..it.ate }
+
+        /** O título de um dia que não bate, com o botão que o libera. */
+        private inner class DiaAberto : LinearLayout(this@TelaExtrato) {
+            private val nome = titulo()
+            private val liberar = botao("") {}
+            init {
+                orientation = VERTICAL
+                addView(nome)
+                addView(liberar, LayoutParams(MATCH, WRAP).apply { setMargins(dp(16), dp(6), dp(16), dp(4)) })
+            }
+            fun mostrar(dia: String, t: ConferenciaExtrato.Trecho) {
+                val livre = dia in liberados
+                nome.text = tituloDoDia(dia) + if (livre) ", liberado por você" else ""
+                liberar.visibility = if (livre) GONE else VISIBLE
+                liberar.text = "Liberar ${curto(dia)}"
+                liberar.setOnClickListener { perguntarLiberar(dia, t) }
+            }
+        }
+
+        private fun perguntarLiberar(dia: String, t: ConferenciaExtrato.Trecho) {
+            val porque = if (t.ponta) "É o começo ou o fim do extrato, e o saldo pode ainda não trazer tudo desses dias."
+                else "Pode ser uma linha que o app não leu ou leu errado."
+            AlertDialog.Builder(this@TelaExtrato)
+                .setTitle("Liberar ${curto(dia)}?")
+                .setMessage("Pelo saldo, ${trecho(t)}.\n\n$porque Compare as linhas com o app do Itaú antes.")
+                .setPositiveButton("Liberar ${curto(dia)}") { _, _ ->
+                    liberados.add(dia)
+                    tudo.filterIsInstance<ItemExtrato>().filter { Horas.dia(it.gasto.ms) == dia && it.situacao == SituacaoItem.NOVO }.forEach { marcados.add(it.gasto.id) }
+                    notifyDataSetChanged()
+                    contarMarcados()
+                }
+                .setNegativeButton("Cancelar", null)
+                .show()
         }
 
         private fun tituloDoDia(dia: String) = Horas.nomeDoDia(Horas.inicioDoDia(dia), TelaGastos.agora()).replaceFirstChar { it.uppercase() } +
@@ -271,8 +321,8 @@ class TelaExtrato : Activity() {
             detalhe.visibility = if (explica.isEmpty()) GONE else VISIBLE
             caixa.isChecked = g.id in marcados
             contentDescription = listOf(quanto, g.resumo, explica).filter { it.isNotEmpty() }.joinToString(", ")
-            // A linha de um dia que não bate com o saldo pode ter o valor errado: não entra.
-            val entra = x.fecha != false
+            // A linha de um dia que não bate com o saldo pode ter o valor errado: só entra se ele liberar o dia.
+            val entra = x.fecha != false || Horas.dia(g.ms) in liberados
             isEnabled = entra
             caixa.isEnabled = entra
             setOnClickListener {
@@ -283,7 +333,7 @@ class TelaExtrato : Activity() {
         }
     }
 
-    private fun explicar(x: ItemExtrato): String = if (x.fecha == false) "não entra: a conta deste dia não bate" else when (x.situacao) {
+    private fun explicar(x: ItemExtrato): String = if (x.fecha == false && Horas.dia(x.gasto.ms) !in liberados) "não entra: a conta deste dia não bate" else when (x.situacao) {
         SituacaoItem.JA_AVISADO -> "já chegou por aviso"
         SituacaoItem.PARECE -> x.parecido?.let { "parece com " + TextosGastos.reais(it.centavos) + ", " + it.resumo + ", " + curto(Horas.dia(it.ms)) } ?: ""
         SituacaoItem.DEIXADO -> "você deixou de fora antes"
@@ -310,7 +360,7 @@ class TelaExtrato : Activity() {
         val p = plano ?: return
         guardar.isEnabled = false
         val agora = TelaGastos.agora()
-        val entraram = Livro.tentar(this) { it.importar(p.itens, marcados, agora) }
+        val entraram = Livro.tentar(this) { it.importar(p.itens, marcados, agora, liberados) }
         if (entraram == null) {
             android.widget.Toast.makeText(this, Livro.SEM_GRAVAR, android.widget.Toast.LENGTH_LONG).show()
             contarMarcados()

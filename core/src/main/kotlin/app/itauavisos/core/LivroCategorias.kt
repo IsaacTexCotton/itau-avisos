@@ -234,18 +234,22 @@ class LivroCategorias {
 
     /** Os gastos que vieram de aviso (ou à mão), inclusive os que a lista já esqueceu, para comparar com o extrato. */
     internal fun avisosParaCasar(): List<Gasto> =
-        (todos.filter { it.id !in repetidos } + esquecidos).filter { it.importadoMs == 0L && it.parcelas == 1 }
+        (todos + esquecidos).filter { it.id !in repetidos }.filter { it.importadoMs == 0L && it.parcelas == 1 }
+
+    /** O que entrou por um extrato e não foi apagado, inclusive o que a lista já esqueceu. */
+    internal fun importados(): List<Gasto> = (gastos.values + esquecidos).filter { it.importadoMs > 0 }
 
     /**
      * Põe no caderno as linhas que o Isaac deixou marcadas e anota as outras, para o próximo extrato não perguntar de novo.
      * Devolve quantas entraram. Passagem posta pelo app não vai ao script: não é gasto, e o cofrinho lá entra pela conferência.
-     * A linha de um dia que não bate com o saldo não entra, marcada ou não, nem fica anotada: numa leitura certa ela é nova.
+     * A linha de um dia que não bate com o saldo não entra, marcada ou não, nem fica anotada: numa leitura certa ela é nova. A não ser que
+     * ele tenha liberado o dia, depois de ver a diferença ([liberados], AAAA-MM-DD).
      */
-    fun importar(itens: List<ItemExtrato>, marcados: Set<String>, agoraMs: Long): Int {
+    fun importar(itens: List<ItemExtrato>, marcados: Set<String>, agoraMs: Long, liberados: Set<String> = emptySet()): Int {
         var entraram = 0
-        val aceitos = itens.filter { it.fecha != false }
+        val aceitos = itens.filter { it.fecha != false || Horas.dia(it.gasto.ms) in liberados }
         // O estorno procura a compra dele, que precisa ter entrado antes.
-        aceitos.filter { it.gasto.id in marcados && marcaDoExtrato(it.gasto.id) != true }
+        aceitos.filter { it.gasto.id in marcados && it.situacao != SituacaoItem.JA_ENTROU && marcaDoExtrato(it.gasto.id) != true }
             .sortedWith(compareBy({ it.gasto.ms }, { it.gasto.especie == Especie.ESTORNO }))
             .forEach { i ->
                 val g = escolhidaAntes(categorizar(i.gasto.copy(importadoMs = agoraMs), if (i.gasto.especie == Especie.ESTORNO) compraDoEstornoNoExtrato(i.gasto) else null))
@@ -257,7 +261,7 @@ class LivroCategorias {
         if (entraram > 0) apagamentos.clear()
         aceitos.forEach { i ->
             val marca = i.gasto.id.take(TAMANHO_MARCA)
-            doExtrato[marca] = doExtrato[marca] == true || i.gasto.id in gastos || i.situacao == SituacaoItem.JA_AVISADO
+            doExtrato[marca] = doExtrato[marca] == true || i.gasto.id in gastos || i.situacao == SituacaoItem.JA_AVISADO || i.situacao == SituacaoItem.JA_ENTROU
         }
         return entraram
     }
@@ -288,7 +292,7 @@ class LivroCategorias {
         if (a.quantos == 0) return null
         a.marcas += doExtrato
         doExtrato.clear()
-        val saem = a.gastos.map { it.id }.toSet()
+        val saem = (a.gastos + a.saidos).map { it.id }.toSet()
         a.repetidos += repetidos.filter { (aviso, linha) -> aviso in saem || linha in saem }
         a.gastos.forEach { gastos.remove(it.id) }
         esquecidos.removeAll(a.saidos)
@@ -296,7 +300,8 @@ class LivroCategorias {
         a.gastos.filter { !it.semAviso }.forEach { naoVoltam[it.id.take(TAMANHO_CODIGO)] = it.ms }
         a.repetidos.keys.forEach { aviso -> 
             repetidos.remove(aviso)
-            gastos[aviso]?.let { gastos[aviso] = voltaAContar(it); seguirCompra(aviso) }
+            mudarOndeEstiver(aviso) { voltaAContar(it) }
+            seguirCompra(aviso)
         }
         if (tudo) escolhidas.clear()
         if (!tudo) a.gastos.filter { it.origem == Origem.VOCE && it.categoria.isNotEmpty() }
@@ -305,6 +310,12 @@ class LivroCategorias {
         apagamentos.add(a)
         val todosOsQueSaem = a.gastos + a.saidos
         return ResumoApagar(a.quantos, todosOsQueSaem.any { it.categoria == Categorias.SALARIO }, todosOsQueSaem.any { it.parcelas > 1 })
+    }
+
+    /** Na lista, ou entre os que ela já esqueceu. */
+    private fun mudarOndeEstiver(id: String, mudar: (Gasto) -> Gasto) {
+        gastos[id]?.let { gastos[id] = mudar(it) }
+        esquecidos.replaceAll { if (it.id == id) mudar(it) else it }
     }
 
     /** O aviso que estava Ignorado porque o extrato já trazia o gasto: sem a linha do extrato, ele é o gasto. */
@@ -331,10 +342,9 @@ class LivroCategorias {
         esquecidos += a.saidos.map { volta(it) }
         a.marcas.forEach { (marca, entrou) -> doExtrato[marca] = entrou || doExtrato[marca] == true }
         a.repetidos.forEach { (aviso, linha) ->
-            val g = gastos[aviso] ?: return@forEach
+            if (aviso !in gastos && esquecidos.none { it.id == aviso }) return@forEach
             repetidos[aviso] = linha
-            if (g.categoria == Categorias.IGNORAR) return@forEach
-            gastos[aviso] = mudou(g.copy(categoria = Categorias.IGNORAR, reembolsoDe = "", origem = Origem.APP, segue = ""))
+            mudarOndeEstiver(aviso) { if (it.categoria == Categorias.IGNORAR) it else mudou(it.copy(categoria = Categorias.IGNORAR, reembolsoDe = "", origem = Origem.APP, segue = "")) }
             seguirCompra(aviso)
         }
         // A compra pode ter mudado de categoria enquanto o estorno dela estava apagado.
@@ -545,9 +555,9 @@ class LivroCategorias {
         val corte = agoraMs - DIAS_NO_CELULAR * DIA_MS
         gastos.values.filter { maxOf(it.ms, it.importadoMs) < corte && it.enviada && repetidos[it.id] !in gastos }.forEach { g ->
             gastos.remove(g.id)
-            if (g.id !in repetidos) esquecidos.add(g.copy(quem = "", cartao = "", segue = ""))
+            esquecidos.add(g.copy(quem = "", cartao = "", segue = ""))
         }
-        repetidos.keys.retainAll(gastos.keys)
+        repetidos.keys.retainAll(gastos.keys + esquecidos.map { it.id })
         apagamentos.removeAll { agoraMs >= it.ateMs }
         naoVoltam.values.removeAll { it < corte }
     }

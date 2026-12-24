@@ -181,11 +181,26 @@ class RelatorioExtratoTest {
         assertTrue("saldo" in motivo(letras), t)
     }
 
-    @Test fun `um saldo mal lido aparece como dois trechos que se compensam`() {
+    @Test fun `um saldo mal lido aparece como dois trechos que se compensam, e juntos eles batem`() {
         val letras = pdf(meses(1), saldo = { d, s -> br(if (d == 10) s + 100_000 else s) })
         val t = relatorio(letras)
-        assertEquals(2, quanto(t, "Trechos que não batem"))
+        assertEquals(2, quanto(t, "sem juntar os dias vizinhos"))
         assertEquals(1, quanto(t, "saldos talvez mal lidos"), t)
+        assertEquals(0, quanto(t, "Trechos que não batem"), t)
+    }
+
+    /** O relatório que o Isaac colou em 24/12/2026, com um extrato inventado: tem que dizer qual das causas é. */
+    @Test fun `o relatorio separa as causas possiveis do dele`() {
+        for (c in ExtratoComoODoRelatorio.Cabecalho.entries) {
+            val t = relatorio(ExtratoComoODoRelatorio(7, c).letras())
+            assertEquals(377, quanto(t, "Lançamentos lidos")); assertEquals(59, quanto(t, "Linhas de saldo")); assertEquals(41, quanto(t, "sem juntar os dias vizinhos"))
+            assertTrue(quanto(t, "Trechos que não batem") <= 2, t)
+            assertTrue("Colunas de valor e saldo achadas: sim" in t, t)
+            assertTrue((c == ExtratoComoODoRelatorio.Cabecalho.CERTO) == ("Achadas por: título" + "\n" in t), "$c\n$t")
+        }
+        assertTrue("Achadas por: posição dos valores\n" in relatorio(ExtratoComoODoRelatorio(7, ExtratoComoODoRelatorio.Cabecalho.SEM_SALDO).letras()))
+        assertTrue("Cofrinho e aplicação fora da conta: não" in relatorio(ExtratoComoODoRelatorio(7).letras()))
+        assertTrue("Cofrinho e aplicação fora da conta: sim" in relatorio(ExtratoComoODoRelatorio(7, porque = ExtratoComoODoRelatorio.Porque.COFRINHO_FORA_DO_SALDO).letras()))
     }
 
     @Test fun `mais de um saldo no mesmo dia`() {

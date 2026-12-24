@@ -66,6 +66,38 @@ A tela Gastos soma no script, então a linha confirmada vai para lá como o sal�
 
 Receber o PDF pelo "Compartilhar" do Itaú, ler a fatura do cartão.
 
+## Mudou na 0.14.0 (24/12/2026)
+
+O primeiro PDF de verdade (90 dias) deu 41 de 58 trechos sem bater. O relatório da 0.13.0, só com contagens, mostrou 377 lançamentos, nenhum
+número quebrado, o título nas 21 páginas e as colunas em nenhuma. Um extrato inventado (`ExtratoComoODoRelatorio`) dá as mesmas contagens com
+**todas as linhas certas**:
+
+- **A conferência dia a dia errava** (provável, não confirmado no PDF dele). Se parte do dia só entra no saldo do dia seguinte, os dois dias
+  erram, com diferenças que se anulam. O relatório dele tem 5 pares assim. Linha faltando, valor errado ou saldo lido como lançamento não
+  formam pares; cofrinho fora do saldo, com valores redondos, forma.
+- **As colunas** só eram achadas se "Valor" e "Saldo" viessem inteiras, separadas e na mesma linha (confirmado no código; qual dos defeitos
+  é o do PDF dele, não dá para saber). Isso não estragava os valores, mas deixava passar um saldo com outro nome e juntava o tipo ao nome.
+
+**Conferir juntando vizinhos** (`ConferenciaExtrato`). Para cada saldo, o app calcula o que ele tem além das linhas até ali. Dois dias com o
+mesmo número: entre eles, tudo está explicado. O caminho escolhido tem o menor número de trechos sem fechar e junta até 15 saldos. É a mesma conta,
+num trecho maior: um erro de verdade muda o número para todos os dias seguintes e não some. Nas pontas do extrato não há vizinho; aí o que falta ao
+saldo tem que ser exatamente a soma das primeiras ou das últimas linhas do dia. A conta também é feita sem cofrinho e aplicação, e vale a que fecha
+mais.
+
+Em 600 extratos inventados (saldo sem a noite, sem o cofrinho e os dois juntos), 599 fecharam inteiros. Nos 200 do primeiro tipo, pus 800 erros
+de propósito, um por vez (linha que falta, valor vezes dez, sinal trocado, linha repetida): 797 deixaram um trecho aberto. Quando a conta só fecha
+sem o cofrinho, as linhas dele aparecem como não conferidas.
+
+**Colunas**: pelo título inteiro; senão pela posição dos próprios números (a linha que só tem data e dinheiro é um saldo); senão pelas letras do
+título.
+
+**Liberar um dia** (plano aprovado em 23/12): o dia que não bate continua fora, mas ele pode liberar um por vez, vendo a diferença antes.
+
+**A mesma linha com outro código**: se o tipo e o nome passam a ser separados, o código muda. A linha já guardada é reconhecida pelo dia e pelo valor,
+uma para uma. A que ele tinha deixado de fora volta como nova.
+
+Do plano ficou de fora, porque o relatório mostrou que não era o problema: tentar várias leituras do mesmo PDF e trocar as linhas já guardadas.
+
 ## Mudou na 0.13.0 (24/12/2026)
 
 A linha de um dia que não bate com o saldo não entra (antes começava desmarcada, com um botão para marcar todas), e não fica anotada como

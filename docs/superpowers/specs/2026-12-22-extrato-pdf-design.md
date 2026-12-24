@@ -64,4 +64,9 @@ A tela Gastos soma no script, então a linha confirmada vai para lá como o sal�
 
 ## Fica para depois
 
-Receber o PDF pelo "Compartilhar" do Itaú, ler a fatura do cartão, desfazer uma importação inteira.
+Receber o PDF pelo "Compartilhar" do Itaú, ler a fatura do cartão.
+
+## Mudou na 0.13.0 (24/12/2026)
+
+A linha de um dia que não bate com o saldo não entra (antes começava desmarcada, com um botão para marcar todas), e não fica anotada como
+"deixada de fora": numa leitura certa ela é nova. Apagar uma importação e o relatório da leitura: `2026-12-24-apagar-historico-design.md`.

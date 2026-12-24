@@ -243,13 +243,18 @@ class TelaGastos : Activity() {
         segurarCategorias()
         // No mesmo lugar da hora: começar e terminar a busca não empurra o resto da tela.
         situacao.mudar(if (buscando) "Atualizando..." else dados?.atualizadoEm ?: "Sem números ainda")
-        desenharAvisos(listOfNotNull(dados?.avisoVelho, problema, explicarErroEscolhas(livro.erro), dados?.avisoSalario))
+        desenharAvisos(listOfNotNull(if (dados == null) null else avisoApagando(livro), dados?.avisoVelho, problema, explicarErroEscolhas(livro.erro), dados?.avisoSalario))
         numeros.removeAllViews()
         numeros.desenharTotal(dados)
         desenharPainelSeMudou(dados, esperam)
     }
 
+    /** O script tira os apagados aos poucos: até lá, o total ainda os conta. */
+    private fun avisoApagando(livro: LivroCategorias): String? =
+        if (livro.apagandoNosTotais(agora())) "Estes números ainda podem contar o que você apagou. Com internet, eles se acertam em uns 20 minutos: toque em Atualizar." else null
+
     private fun escolhas(livro: LivroCategorias): Escolhas = when {
+        livro.apagandoNosTotais(agora()) -> Escolhas.NENHUMA            // a frase de cima já explica
         !livro.escolhaACaminho(agora()) -> Escolhas.NENHUMA
         livro.paraEnviar(1).isEmpty() -> Escolhas.A_CAMINHO
         semRede || !Configuracao.configurado(this) || explicarErroEscolhas(livro.erro) != null -> Escolhas.PARADAS

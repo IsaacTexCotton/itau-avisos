@@ -347,6 +347,13 @@ class RegistroAvisos(private val limite: Int = LIMITE_PADRAO) {
         return velhos.size
     }
 
+    /** O texto dos entregues que ele apagou de vez sai do celular. [codigos]: o começo de cada ID. O que ainda não foi entregue fica. */
+    fun esquecerEntregues(codigos: Set<String>, agoraMs: Long): Int {
+        val saem = itens.values.filter { it.situacao == Situacao.ENTREGUE && curto(it.aviso.id) in codigos }
+        saem.forEach { apagar(it, agoraMs) }
+        return saem.size
+    }
+
     /** Devolve o item com título e texto mascarados pela regra de hoje; soma [remascarados] se algo mudou. */
     private var apelido: ApelidoDoFinal? = null
 

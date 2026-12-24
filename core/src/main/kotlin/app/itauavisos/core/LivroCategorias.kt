@@ -119,11 +119,24 @@ class LivroCategorias {
     private val memoria = LinkedHashMap<String, Lugar>()
     /** As linhas de extrato que ele já viu, pelo começo do código: true se entrou (ou já estava), false se deixou de fora. */
     private val doExtrato = LinkedHashMap<String, Boolean>()
-    /** Avisos que já saíram do celular, só com dia, valor e tipo (sem nome): um extrato antigo não pode contá-los de novo. */
+    /**
+     * O que já saiu da lista aos 60 dias, sem nome: um extrato antigo não pode contar de novo o que veio de aviso, e "Apagar tudo" ainda
+     * alcança os totais. Os de antes da 0.13.0 não têm código.
+     */
     private val esquecidos = ArrayList<Gasto>()
     /** Aviso lido depois que o extrato já tinha trazido o gasto: código do aviso e o da linha do extrato. */
     private val repetidos = LinkedHashMap<String, String>()
     private var ultimaVez = 0L
+
+    /** Do mais antigo ao mais novo. */
+    private val apagamentos = ArrayList<Apagamento>()
+    private val ordens = LinkedHashMap<String, Ordem>()
+    /** Avisos apagados (começo do código e a hora): a lista de avisos do celular é relida toda hora, e eles não podem voltar. */
+    private val naoVoltam = LinkedHashMap<String, Long>()
+    /** O que ele tinha escolhido à mão em linhas do extrato que apagou: a mesma linha, importada de novo, volta com a categoria. */
+    private val escolhidas = LinkedHashMap<String, Pair<String, String>>()
+    /** Quando o script confirmou a última ordem. */
+    private var ordemMs = 0L
 
     /** Só os testes trocam. */
     internal var relogio: () -> Long = { System.currentTimeMillis() }
@@ -160,10 +173,13 @@ class LivroCategorias {
     /** Põe no caderno os avisos que ainda não estão nele. Devolve os gastos novos, na ordem em que aconteceram. */
     fun acompanhar(avisos: List<Aviso>, agoraMs: Long): List<Gasto> {
         val corte = maxOf(inicioMs, agoraMs - DIAS_NO_CELULAR * DIA_MS)
-        return avisos.filter { it.id !in gastos && it.horaItauMs >= corte }.sortedBy { it.horaItauMs }
+        return trazer(avisos.filter { it.horaItauMs >= corte })
+    }
+
+    private fun trazer(avisos: List<Aviso>): List<Gasto> =
+        avisos.filter { it.id !in gastos && !foiApagado(it.id) }.sortedBy { it.horaItauMs }
             // Um aviso esquisito fica fora sozinho; os outros entram.
             .mapNotNull { runCatching { registrar(it) }.getOrNull() }
-    }
 
     private fun registrar(a: Aviso): Gasto? {
         val l = LeituraAviso.de(a.titulo, a.texto) ?: return null
@@ -201,9 +217,11 @@ class LivroCategorias {
     }.maxByOrNull { it.ms }
 
     /** O relógio serve para a vez continuar crescendo depois de reinstalar o app; o contador, para um relógio que volta. */
-    private fun mudou(g: Gasto): Gasto {
+    private fun mudou(g: Gasto): Gasto = g.copy(enviada = false, vez = proximaVez())
+
+    private fun proximaVez(): Long {
         ultimaVez = maxOf(ultimaVez + 1, relogio())
-        return g.copy(enviada = false, vez = ultimaVez)
+        return ultimaVez
     }
 
     // ---------- extrato em PDF ----------
@@ -213,27 +231,37 @@ class LivroCategorias {
 
     /** Os gastos que vieram de aviso (ou à mão), inclusive os que a lista já esqueceu, para comparar com o extrato. */
     internal fun avisosParaCasar(): List<Gasto> =
-        todos.filter { it.importadoMs == 0L && it.parcelas == 1 && it.id !in repetidos } + esquecidos
+        (todos.filter { it.id !in repetidos } + esquecidos).filter { it.importadoMs == 0L && it.parcelas == 1 }
 
     /**
      * Põe no caderno as linhas que o Isaac deixou marcadas e anota as outras, para o próximo extrato não perguntar de novo.
      * Devolve quantas entraram. Passagem posta pelo app não vai ao script: não é gasto, e o cofrinho lá entra pela conferência.
+     * A linha de um dia que não bate com o saldo não entra, marcada ou não, nem fica anotada: numa leitura certa ela é nova.
      */
     fun importar(itens: List<ItemExtrato>, marcados: Set<String>, agoraMs: Long): Int {
         var entraram = 0
+        val aceitos = itens.filter { it.fecha != false }
         // O estorno procura a compra dele, que precisa ter entrado antes.
-        itens.filter { it.gasto.id in marcados && marcaDoExtrato(it.gasto.id) != true }
+        aceitos.filter { it.gasto.id in marcados && marcaDoExtrato(it.gasto.id) != true }
             .sortedWith(compareBy({ it.gasto.ms }, { it.gasto.especie == Especie.ESTORNO }))
             .forEach { i ->
-                val g = categorizar(i.gasto.copy(importadoMs = agoraMs), if (i.gasto.especie == Especie.ESTORNO) compraDoEstornoNoExtrato(i.gasto) else null)
+                val g = escolhidaAntes(categorizar(i.gasto.copy(importadoMs = agoraMs), if (i.gasto.especie == Especie.ESTORNO) compraDoEstornoNoExtrato(i.gasto) else null))
+                ordens.remove(g.id)
                 gastos[g.id] = if (g.categoria == Categorias.E_MEU && g.segue.isEmpty() && i.gasto.categoria.isNotEmpty()) g else mudou(g)
                 entraram++
             }
-        itens.forEach { i ->
+        // Devolver agora o que foi apagado somaria com o que acabou de entrar.
+        if (entraram > 0) apagamentos.clear()
+        aceitos.forEach { i ->
             val marca = i.gasto.id.take(TAMANHO_MARCA)
             doExtrato[marca] = doExtrato[marca] == true || i.gasto.id in gastos || i.situacao == SituacaoItem.JA_AVISADO
         }
         return entraram
+    }
+
+    private fun escolhidaAntes(g: Gasto): Gasto {
+        val (categoria, reembolsoDe) = escolhidas.remove(g.id.take(TAMANHO_MARCA)) ?: return g
+        return g.copy(categoria = categoria, reembolsoDe = reembolsoDe, origem = Origem.VOCE, segue = "")
     }
 
     /** No extrato não há número de cartão: vale o mesmo lugar e o mesmo valor, até 90 dias antes. */
@@ -241,6 +269,79 @@ class LivroCategorias {
         c.especie == Especie.COMPRA && c.parcelas == 1 && c.centavos == e.centavos && PlanoExtrato.nomesCombinam(c.quem, e.quem) &&
             Horas.dia(c.ms) <= Horas.dia(e.ms) && e.ms - c.ms <= 90 * DIA_MS && gastos.values.none { it.segue == c.id }
     }.maxByOrNull { it.ms }
+
+    // ---------- apagar o histórico ----------
+
+    /**
+     * Tira da lista e dos totais o que veio do extrato, ou [tudo]. Fica uma cópia no próprio caderno para o Desfazer, e o script recebe
+     * Ignorar para cada um. [avisos]: os que estão no celular, porque o script conta também os que o caderno nunca pegou.
+     * Null se não havia nada.
+     */
+    fun apagar(tudo: Boolean, lugares: Boolean = false, avisos: List<Aviso> = emptyList(), agoraMs: Long): ResumoApagar? {
+        if (tudo) trazer(avisos.filter { it.horaItauMs >= agoraMs - DIAS_NO_CELULAR * DIA_MS })
+        val a = Apagamento(agoraMs, tudo)
+        a.gastos += gastos.values.filter { tudo || it.importadoMs > 0 }
+        a.saidos += esquecidos.filter { tudo || it.importadoMs > 0 }
+        if (a.quantos == 0) return null
+        a.marcas += doExtrato
+        doExtrato.clear()
+        val saem = a.gastos.map { it.id }.toSet()
+        a.repetidos += repetidos.filter { (aviso, linha) -> aviso in saem || linha in saem }
+        a.gastos.forEach { gastos.remove(it.id) }
+        esquecidos.removeAll(a.saidos)
+        (a.gastos + a.saidos).filter { it.foiAoScript }.forEach { ordens[it.id] = Ordem(it.id, it.ms, it.sinalCerto, proximaVez()) }
+        a.gastos.filter { !it.semAviso }.forEach { naoVoltam[it.id.take(TAMANHO_CODIGO)] = it.ms }
+        a.repetidos.keys.forEach { aviso -> repetidos.remove(aviso); gastos[aviso]?.let { gastos[aviso] = voltaAContar(it) } }
+        escolhidas.clear()
+        if (!tudo) a.gastos.filter { it.origem == Origem.VOCE && it.categoria.isNotEmpty() }
+            .forEach { escolhidas[it.id.take(TAMANHO_MARCA)] = it.categoria to it.reembolsoDe }
+        if (lugares) { a.lugares += memoria.values; memoria.clear() }
+        apagamentos.add(a)
+        val todosOsQueSaem = a.gastos + a.saidos
+        return ResumoApagar(a.quantos, todosOsQueSaem.any { it.categoria == Categorias.SALARIO }, todosOsQueSaem.any { it.parcelas > 1 })
+    }
+
+    /** O aviso que estava Ignorado porque o extrato já trazia o gasto: sem a linha do extrato, ele é o gasto. */
+    private fun voltaAContar(aviso: Gasto): Gasto {
+        if (aviso.categoria != Categorias.IGNORAR || aviso.origem != Origem.APP) return aviso
+        val limpo = aviso.copy(categoria = "", origem = Origem.NINGUEM)
+        return mudou(categorizar(limpo, if (limpo.especie == Especie.ESTORNO) compraDoEstorno(limpo) else null))
+    }
+
+    /** O último apagamento, se ainda está no prazo. */
+    fun podeDesfazer(agoraMs: Long): PodeDesfazer? = apagamentos.lastOrNull()?.takeIf { agoraMs < it.ateMs }?.let { PodeDesfazer(it.quantos, it.tudo, it.ateMs) }
+
+    /** Devolve o que o último apagamento tirou, sem mexer no que chegou depois. O script recebe tudo de novo. Quantos voltaram. */
+    fun desfazerApagar(agoraMs: Long): Int {
+        if (podeDesfazer(agoraMs) == null) return 0
+        val a = apagamentos.removeAt(apagamentos.lastIndex)
+        fun volta(g: Gasto): Gasto {
+            ordens.remove(g.id)
+            naoVoltam.remove(g.id.take(TAMANHO_CODIGO))
+            escolhidas.remove(g.id.take(TAMANHO_MARCA))
+            return if (g.foiAoScript) mudou(g) else g
+        }
+        a.gastos.forEach { if (it.id !in gastos) gastos[it.id] = volta(it) }
+        esquecidos += a.saidos.map { volta(it) }
+        a.marcas.forEach { (marca, entrou) -> doExtrato[marca] = entrou || doExtrato[marca] == true }
+        a.repetidos.forEach { (aviso, linha) ->
+            val g = gastos[aviso] ?: return@forEach
+            repetidos[aviso] = linha
+            if (g.categoria != Categorias.IGNORAR) gastos[aviso] = mudou(g.copy(categoria = Categorias.IGNORAR, reembolsoDe = "", origem = Origem.APP, segue = ""))
+        }
+        a.lugares.forEach { memoria.putIfAbsent(it.chave, it) }
+        return a.quantos
+    }
+
+    /** Tira já a cópia do Desfazer. As ordens que o script ainda não confirmou continuam. */
+    fun apagarDeVez() = apagamentos.clear()
+
+    /** Este aviso foi apagado: não aparece mais no app. */
+    fun foiApagado(idAviso: String): Boolean = idAviso.take(TAMANHO_CODIGO) in naoVoltam
+
+    /** O começo do código dos avisos apagados que já não voltam: o texto deles também pode sair do celular. */
+    fun apagadosDeVez(): Set<String> =
+        naoVoltam.keys - apagamentos.flatMap { a -> a.gastos.map { it.id.take(TAMANHO_CODIGO) } }.toSet()
 
     // ---------- escolhas ----------
 
@@ -388,7 +489,10 @@ class LivroCategorias {
      * Há escolha que os números do script podem ainda não ter: a que não foi mandada, ou a dos últimos minutos ([DEMORA_MS]). A hora
      * dos números não serve para saber: o script só a troca quando os totais mudam.
      */
-    fun escolhaACaminho(agoraMs: Long): Boolean = gastos.values.any { !it.enviada || (it.vez > 0 && agoraMs - it.vez < DEMORA_MS) }
+    fun escolhaACaminho(agoraMs: Long): Boolean = apagandoNosTotais(agoraMs) || (gastos.values + esquecidos).any { !it.enviada || (it.vez > 0 && agoraMs - it.vez < DEMORA_MS) }
+
+    /** Os números do script podem ainda contar o que foi apagado. */
+    fun apagandoNosTotais(agoraMs: Long): Boolean = ordens.isNotEmpty() || (ordemMs > 0 && agoraMs - ordemMs < DEMORA_MS)
 
     // ---------- memória ----------
 
@@ -408,51 +512,74 @@ class LivroCategorias {
 
     // ---------- envio e limpeza ----------
 
-    fun paraEnviar(maximo: Int): List<Gasto> = gastos.values.filter { !it.enviada }.sortedBy { it.ms }.take(maximo)
+    fun paraEnviar(maximo: Int): List<Gasto> =
+        ((gastos.values + esquecidos).filter { !it.enviada } + ordens.values.map { it.comoGasto() }).sortedBy { it.ms }.take(maximo)
 
     /** Só marca o que não mudou desde que foi mandado: uma escolha feita durante o envio continua esperando. */
     fun marcarEnviadas(mandados: List<Gasto>) {
-        mandados.forEach { if (gastos[it.id] == it) gastos[it.id] = it.copy(enviada = true) }
+        mandados.forEach {
+            if (gastos[it.id] == it) gastos[it.id] = it.copy(enviada = true)
+            if (ordens[it.id]?.vez == it.vez) { ordens.remove(it.id); ordemMs = relogio() }
+        }
+        val saidos = mandados.toSet()
+        esquecidos.replaceAll { if (!it.enviada && it in saidos) it.copy(enviada = true) else it }
         erro = ""
     }
 
     /**
      * Tira do celular o que passou de [DIAS_NO_CELULAR] dias; o que veio de um extrato conta do dia em que entrou. Uma escolha que
-     * ainda não chegou ao script nunca some.
+     * ainda não chegou ao script nunca some. O prazo do Desfazer também vence aqui.
      */
     fun limpar(agoraMs: Long) {
         val corte = agoraMs - DIAS_NO_CELULAR * DIA_MS
         gastos.values.filter { maxOf(it.ms, it.importadoMs) < corte && it.enviada }.forEach { g ->
             gastos.remove(g.id)
-            if (g.importadoMs == 0L && g.parcelas == 1 && g.id !in repetidos) esquecidos.add(esquecido(esquecidos.size, g.ms, g.especie, g.sinalCerto, g.centavos))
+            if (g.id !in repetidos) esquecidos.add(g.copy(quem = "", cartao = "", segue = ""))
         }
         repetidos.keys.retainAll(gastos.keys)
+        apagamentos.removeAll { agoraMs >= it.ateMs }
+        naoVoltam.values.removeAll { it < corte }
     }
 
     // ---------- arquivo ----------
 
     fun paraTexto(): String = buildString {
-        appendLine("livro\t1")
-        appendLine("inicio\t$inicioMs")
-        if (ultimaVez > 0) appendLine("vez\t$ultimaVez")
-        if (ultimoLembrete.isNotEmpty()) appendLine("lembrete\t$ultimoLembrete")
-        if (erro.isNotEmpty()) appendLine("erro\t$erro")
-        memoria.values.forEach { appendLine(listOf("lugar", b64(it.chave), b64(it.nome), b64(it.categoria), it.sempre).joinToString("\t")) }
-        doExtrato.forEach { (marca, entrou) -> appendLine("extrato\t$marca\t$entrou") }
-        repetidos.forEach { (aviso, linha) -> appendLine("repetido\t$aviso\t$linha") }
-        esquecidos.forEach { appendLine(listOf("esquecido", it.ms, it.especie, it.sinal, it.centavos).joinToString("\t")) }
-        gastos.values.forEach { g ->
-            appendLine(
-                listOf(
-                    "gasto", g.id, g.ms, g.especie, g.sinal, g.centavos, b64(g.quem), g.parcelas, g.total, b64(g.cartao),
-                    b64(g.categoria), b64(g.reembolsoDe), g.origem, g.enviada, g.segue, g.manual, g.disse, g.vez, g.importadoMs,
-                ).joinToString("\t"),
-            )
+        fun linha(vararg campos: Any) = appendLine(campos.joinToString("\t"))
+        fun lugar(nome: String, l: Lugar) = linha(nome, b64(l.chave), b64(l.nome), b64(l.categoria), l.sempre)
+        fun gasto(nome: String, g: Gasto) = linha(
+            nome, g.id, g.ms, g.especie, g.sinal, g.centavos, b64(g.quem), g.parcelas, g.total, b64(g.cartao),
+            b64(g.categoria), b64(g.reembolsoDe), g.origem, g.enviada, g.segue, g.manual, g.disse, g.vez, g.importadoMs,
+        )
+        fun saido(prefixo: String, g: Gasto) =
+            if (g.temCodigo) gasto(prefixo + "saido", g) else linha(prefixo + "esquecido", g.ms, g.especie, g.sinal, g.centavos)
+        linha("livro", 1)
+        linha("inicio", inicioMs)
+        if (ultimaVez > 0) linha("vez", ultimaVez)
+        if (ultimoLembrete.isNotEmpty()) linha("lembrete", ultimoLembrete)
+        if (erro.isNotEmpty()) linha("erro", erro)
+        memoria.values.forEach { lugar("lugar", it) }
+        doExtrato.forEach { (marca, entrou) -> linha("extrato", marca, entrou) }
+        repetidos.forEach { (aviso, linha) -> linha("repetido", aviso, linha) }
+        esquecidos.forEach { saido("", it) }
+        gastos.values.forEach { gasto("gasto", it) }
+        if (ordemMs > 0) linha("ordem-ms", ordemMs)
+        ordens.values.forEach { linha("ordem", it.id, it.ms, it.sinal, it.vez) }
+        naoVoltam.forEach { (id, ms) -> linha("nao-volta", id, ms) }
+        escolhidas.forEach { (marca, e) -> linha("escolhida", marca, b64(e.first), b64(e.second)) }
+        // Cada "apagamento" abre uma cópia; as linhas "ap-" seguintes são dela.
+        apagamentos.forEach { a ->
+            linha("apagamento", a.emMs, a.tudo)
+            a.gastos.forEach { gasto("ap-gasto", it) }
+            a.saidos.forEach { saido("ap-", it) }
+            a.marcas.forEach { (marca, entrou) -> linha("ap-extrato", marca, entrou) }
+            a.repetidos.forEach { (aviso, linha) -> linha("ap-repetido", aviso, linha) }
+            a.lugares.forEach { lugar("ap-lugar", it) }
         }
     }
 
     companion object {
         const val DIAS_NO_CELULAR = 60L
+        const val DIAS_PARA_DESFAZER = 7L
         /** 20h30. */
         const val MINUTO_DO_LEMBRETE = 20 * 60 + 30
         /** Um aviso mais velho que isto não vira pergunta na barra: fica para os cards e o lembrete da noite. */
@@ -464,6 +591,8 @@ class LivroCategorias {
         private const val TAMANHO_QUEM = 60
         /** 16 letras do código bastam para não confundir duas linhas, e o arquivo fica pequeno. */
         private const val TAMANHO_MARCA = 16
+        /** O script também compara só os 32 primeiros. */
+        private const val TAMANHO_CODIGO = 32
         private val LEMBRAVEIS = setOf(Especie.COMPRA, Especie.PIX_ENVIADO, Especie.PIX_RECEBIDO)
 
         /**
@@ -481,30 +610,44 @@ class LivroCategorias {
         private fun b64(s: String): String = Base64.getEncoder().encodeToString(s.toByteArray(Charsets.UTF_8))
         private fun de64(s: String): String = String(Base64.getDecoder().decode(s), Charsets.UTF_8)
 
+        private fun lerGasto(c: List<String>) = Gasto(
+            c[1], c[2].toLong(), Especie.valueOf(c[3]), ResumoAviso.Sinal.valueOf(c[4]), c[5].toLong(), de64(c[6]), c[7].toInt(),
+            c[8].toLong(), de64(c[9]), de64(c[10]), de64(c[11]), Origem.valueOf(c[12]), c[13].toBooleanStrict(), c[14], c[15].toBooleanStrict(),
+            ResumoAviso.Sinal.valueOf(c[16]), c[17].toLong(), c.getOrNull(18)?.toLong() ?: 0L,
+        )
+        private fun lerLugar(c: List<String>) = Lugar(de64(c[1]), de64(c[2]), de64(c[3]), c[4].toBooleanStrict())
+        private fun lerEsquecido(n: Int, c: List<String>) =
+            esquecido(n, c[1].toLong(), Especie.valueOf(c[2]), ResumoAviso.Sinal.valueOf(c[3]), c[4].toLong())
+
         /** Uma linha estragada é ignorada sozinha; o resto do caderno continua valendo. */
         fun deTexto(texto: String): LivroCategorias = LivroCategorias().apply {
-            texto.lineSequence().forEach { linha ->
-                val c = linha.split('\t')
-                runCatching {
-                    when (c[0]) {
-                        "inicio" -> inicioMs = c[1].toLong()
-                        "vez" -> ultimaVez = c[1].toLong()
-                        "lembrete" -> ultimoLembrete = c[1]
-                        "erro" -> anotarErro(c[1])
-                        "lugar" -> Lugar(de64(c[1]), de64(c[2]), de64(c[3]), c[4].toBooleanStrict()).let { memoria[it.chave] = it }
-                        "extrato" -> doExtrato[c[1]] = c[2].toBooleanStrict()
-                        "repetido" -> repetidos[c[1]] = c[2]
-                        "esquecido" -> esquecidos.add(
-                            esquecido(esquecidos.size, c[1].toLong(), Especie.valueOf(c[2]), ResumoAviso.Sinal.valueOf(c[3]), c[4].toLong()),
-                        )
-                        "gasto" -> Gasto(
-                            c[1], c[2].toLong(), Especie.valueOf(c[3]), ResumoAviso.Sinal.valueOf(c[4]), c[5].toLong(), de64(c[6]), c[7].toInt(),
-                            c[8].toLong(), de64(c[9]), de64(c[10]), de64(c[11]), Origem.valueOf(c[12]), c[13].toBooleanStrict(), c[14], c[15].toBooleanStrict(),
-                            ResumoAviso.Sinal.valueOf(c[16]), c[17].toLong(), c.getOrNull(18)?.toLong() ?: 0L,
-                        ).let { gastos[it.id] = it }
-                        else -> Unit
-                    }
-                }
+            texto.lineSequence().forEach { linha -> runCatching { ler(linha.split('\t')) } }
+        }
+
+        private fun LivroCategorias.ler(c: List<String>) {
+            when (c[0]) {
+                "inicio" -> inicioMs = c[1].toLong()
+                "vez" -> ultimaVez = c[1].toLong()
+                "lembrete" -> ultimoLembrete = c[1]
+                "erro" -> anotarErro(c[1])
+                "lugar" -> lerLugar(c).let { memoria[it.chave] = it }
+                "extrato" -> doExtrato[c[1]] = c[2].toBooleanStrict()
+                "repetido" -> repetidos[c[1]] = c[2]
+                "esquecido" -> esquecidos.add(lerEsquecido(esquecidos.size, c))
+                "saido" -> esquecidos.add(lerGasto(c))
+                "gasto" -> lerGasto(c).let { gastos[it.id] = it }
+                "ordem-ms" -> ordemMs = c[1].toLong()
+                "ordem" -> ordens[c[1]] = Ordem(c[1], c[2].toLong(), ResumoAviso.Sinal.valueOf(c[3]), c[4].toLong())
+                "nao-volta" -> naoVoltam[c[1]] = c[2].toLong()
+                "escolhida" -> escolhidas[c[1]] = de64(c[2]) to de64(c[3])
+                "apagamento" -> apagamentos.add(Apagamento(c[1].toLong(), c[2].toBooleanStrict()))
+                "ap-gasto" -> apagamentos.last().gastos.add(lerGasto(c))
+                "ap-saido" -> apagamentos.last().saidos.add(lerGasto(c))
+                "ap-esquecido" -> apagamentos.last().saidos.let { it.add(lerEsquecido(it.size, c)) }
+                "ap-extrato" -> apagamentos.last().marcas[c[1]] = c[2].toBooleanStrict()
+                "ap-repetido" -> apagamentos.last().repetidos[c[1]] = c[2]
+                "ap-lugar" -> apagamentos.last().lugares.add(lerLugar(c))
+                else -> Unit
             }
         }
     }

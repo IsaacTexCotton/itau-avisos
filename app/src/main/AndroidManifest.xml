@@ -68,6 +68,14 @@
             android:name=".TelaLista"
             android:exported="false"
             android:label="@string/nome_lista" />
+        <activity
+            android:name=".TelaApagar"
+            android:exported="false"
+            android:label="@string/nome_apagar" />
+        <activity
+            android:name=".TelaRelatorio"
+            android:exported="false"
+            android:label="@string/nome_relatorio" />
         <!-- Girar o celular não perde o extrato que está sendo conferido. -->
         <activity
             android:name=".TelaExtrato"

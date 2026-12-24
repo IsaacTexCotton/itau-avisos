@@ -2,11 +2,13 @@ package app.itauavisos
 
 import android.app.AlertDialog
 import android.app.DatePickerDialog
+import android.content.Context
 import android.content.Intent
 import android.text.method.DigitsKeyListener
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
@@ -18,7 +20,9 @@ import app.itauavisos.core.LivroCategorias
 import app.itauavisos.core.Lugar
 import app.itauavisos.core.NomeDoLugar
 import app.itauavisos.core.Origem
+import app.itauavisos.core.PodeDesfazer
 import app.itauavisos.core.TextosGastos
+import java.io.IOException
 import java.security.SecureRandom
 import java.time.LocalDate
 
@@ -32,11 +36,18 @@ class TelaLista : TelaDeTextos() {
     private val correcao = CorrecaoDeGasto(this, ::mudar)
     /** A linha que abriu a janela de categoria: o leitor de tela volta para ela. */
     private var tocada = -1
+    /** Voltou de apagar: o leitor de tela começa pela frase do Desfazer. */
+    private var contarQueApagou = false
 
     override fun onResume() {
         super.onResume()
         Livro.acompanharNaTela(this)
         desenhar()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        contarQueApagou = intent.getBooleanExtra(APAGOU, false)
     }
 
     override fun onPause() {
@@ -54,12 +65,14 @@ class TelaLista : TelaDeTextos() {
         val livro = Livro.ler(this)
         val agora = TelaGastos.agora()
         explicarErroEscolhas(livro.erro)?.let { por(p.recado(it), 8) }
+        livro.podeDesfazer(agora)?.let { mostrarDesfazer(it) }
         texto("Toque num gasto para trocar a categoria.")
         val lugares = livro.lugares
         botao(if (lugares.isEmpty()) "Lugares que o app lembra: nenhum ainda" else "Lugares que o app lembra (${lugares.size})") { mostrarLugares() }
             .isEnabled = lugares.isNotEmpty()
         botao("O salário caiu e o Itaú não avisou") { pedirSalario() }
         botao("Colocar o extrato (PDF)") { startActivity(Intent(this, TelaExtrato::class.java)) }
+        botao(getString(R.string.nome_apagar)) { startActivity(Intent(this, TelaApagar::class.java)) }
 
         val todos = livro.todos
         if (todos.isEmpty()) texto("Ainda não há gastos aqui. Eles aparecem quando o Itaú avisar.", 15f, topo = 16)
@@ -108,6 +121,39 @@ class TelaLista : TelaDeTextos() {
                 g.origem == Origem.APP -> " · posta pelo app"
                 else -> ""
             }
+    }
+
+    // ---------- desfazer o que apagou ----------
+
+    /** Fica no alto da tela até vencer o prazo: apagar centenas de gastos não pode depender de uma mensagem que some. */
+    private fun mostrarDesfazer(d: PodeDesfazer) {
+        val quantos = if (d.quantos == 1) "Você apagou 1 gasto." else "Você apagou ${d.quantos} gastos."
+        val frase = p.recado("$quantos Dá para desfazer até ${diaEHora(d.ateMs)}.").apply { isFocusable = true }
+        por(frase, 8)
+        if (contarQueApagou) {
+            contarQueApagou = false
+            conteudo.post { frase.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }
+        }
+        botao("Desfazer", principal = true) {
+            aviso(try {
+                val n = Livro.desfazerApagar(this, TelaGastos.agora())
+                if (n == 0) "O prazo para desfazer acabou." else if (n == 1) "1 gasto voltou." else "$n gastos voltaram."
+            } catch (e: IOException) { Livro.SEM_GRAVAR })
+            desenhar()
+        }
+        botao("Apagar de vez agora") { confirmarDeVez() }
+    }
+
+    private fun confirmarDeVez() {
+        AlertDialog.Builder(this)
+            .setTitle("Apagar a cópia do Desfazer?")
+            .setMessage("Os gastos que você apagou não voltam mais.")
+            .setPositiveButton("Apagar de vez") { _, _ ->
+                aviso(try { Livro.apagarDeVez(this, TelaGastos.agora()); "Apagado de vez." } catch (e: IOException) { Livro.SEM_GRAVAR })
+                desenhar()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 
     // ---------- lugares lembrados ----------
@@ -186,6 +232,18 @@ class TelaLista : TelaDeTextos() {
     private fun aviso(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
 
     companion object {
+        private const val APAGOU = "apagou"
+
+        /** A lista que já está aberta por baixo, com a frase do Desfazer em foco. */
+        fun depoisDeApagar(ctx: Context): Intent = Intent(ctx, TelaLista::class.java).putExtra(APAGOU, true)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+        /** "30/12, às 20h15": o prazo do Desfazer. */
+        internal fun diaEHora(ms: Long): String {
+            val m = Horas.minutoDoDia(ms)
+            return Horas.dia(ms).let { it.substring(8, 10) + "/" + it.substring(5, 7) } + ", às ${m / 60}h" + if (m % 60 == 0) "" else "%02d".format(m % 60)
+        }
+
         private const val DE_CADA_VEZ = 100
         private const val MEIO_DIA_MS = 12 * 3_600_000L
     }

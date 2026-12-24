@@ -241,3 +241,6 @@ Um problema aqui **nunca para o envio dos avisos**, e uma escolha não entregue 
 
 Decisão D15 (22/12/2026): **a chave do script passa também a gravar a categoria** (e o salário sem aviso). Antes ela entregava avisos e lia
 totais (D14). Quem tem a chave não consegue ler loja, pessoa nem texto, nem apagar um movimento. Aprovado pelo Isaac.
+
+**Apagar o histórico** (app 0.13.0) usa este mesmo pedido: cada gasto apagado vai como `Ignorar (não é movimento)`, só com o `id`, o `sinal` e a
+`vez`, sem `lancar`. A linha continua na planilha e deixa de contar. O Desfazer manda a categoria de antes, com `lancar` se não houve aviso.

@@ -309,6 +309,17 @@ class ApagarHistoricoTest {
         assertTrue(livro.paraEnviar(50).any { it.id == estorno.id && it.categoria == "Casa" })
     }
 
+    @Test fun `apagar um segundo extrato nao perde as escolhas do primeiro, e apagar tudo perde`() {
+        val marina = linha("2026-12-05", "PIX ENVIADO", "MARINA EXEMPLO", -2000); val joao = linha("2026-12-06", "PIX ENVIADO", "JOAO EXEMPLO", -3000)
+        fun escolher(nome: String, c: String) = livro.escolher(livro.todos.first { nome in it.quem }.id, c)
+        importar(marina); escolher("MARINA", "Lazer"); livro.apagar(tudo = false, agoraMs = agora)
+        importar(joao); escolher("JOAO", "Casa"); livro.apagar(tudo = false, agoraMs = agora); reabrir()
+        importar(marina, joao)
+        assertEquals(setOf("Lazer", "Casa"), livro.todos.map { it.categoria }.toSet())
+        livro.apagar(tudo = true, agoraMs = agora); importar(marina, joao)
+        assertEquals(setOf(""), livro.todos.map { it.categoria }.toSet())
+    }
+
     @Test fun `quando a compra do aviso volta a contar, o estorno dela volta junto`() {
         livro.escolher(compra("LOJA A", "1,00", ms = agora - 10 * dia).id, "Mercado")
         importar(linha("2026-12-22", "COMPRA DÉBITO", "LOJA A", -5000))

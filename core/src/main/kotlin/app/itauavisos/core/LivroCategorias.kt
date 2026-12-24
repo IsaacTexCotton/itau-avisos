@@ -298,7 +298,7 @@ class LivroCategorias {
             repetidos.remove(aviso)
             gastos[aviso]?.let { gastos[aviso] = voltaAContar(it); seguirCompra(aviso) }
         }
-        escolhidas.clear()
+        if (tudo) escolhidas.clear()
         if (!tudo) a.gastos.filter { it.origem == Origem.VOCE && it.categoria.isNotEmpty() }
             .forEach { escolhidas[it.id.take(TAMANHO_MARCA)] = it.categoria to it.reembolsoDe }
         if (lugares) { a.lugares += memoria.values; memoria.clear() }

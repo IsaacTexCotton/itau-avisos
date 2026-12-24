@@ -203,6 +203,12 @@ class LivroCategorias {
         ).map { CardDeGastos(it.value) }
     }
 
+    /** Quantos do mesmo lugar ou pessoa ainda esperam: o que ele respondeu na notificação não os leva junto. */
+    fun esperamComo(g: Gasto): Int = pendentes.count { chaveDoCard(it) == chaveDoCard(g) && it.id != g.id }
+
+    /** A escolha neste card vai valer também para as próximas compras do lugar. */
+    fun aprendeNo(c: CardDeGastos): Boolean = aprendeCom(c.primeiro.id, Categorias.SAIDA.first())
+
     /** O card de [ids] vai para o fim da fila. Continua sem categoria, e o que chegar do mesmo lugar vai junto. */
     fun deixarParaDepois(ids: List<String>): Boolean {
         val chave = chaveDoCard(ids.firstNotNullOfOrNull { gastos[it] } ?: return false)

@@ -29,6 +29,7 @@ import app.itauavisos.core.GuardaGastos
 import app.itauavisos.core.Horas
 import app.itauavisos.core.LinhaCategoria
 import app.itauavisos.core.LivroCategorias
+import app.itauavisos.core.Mudanca
 import app.itauavisos.core.PainelGastos
 import app.itauavisos.core.PainelWidget
 import app.itauavisos.core.SemanaCalendario
@@ -55,7 +56,7 @@ class TelaGastos : Activity() {
     private lateinit var numeros: LinearLayout
     private lateinit var organizar: BlocoOrganizar
     private lateinit var painel: LinearLayout
-    private val correcao = CorrecaoDeGasto(this, ::corrigir)
+    private val correcao = CorrecaoDeGasto(this, mudar = ::corrigir)
 
     private var copia: Gastos? = null
     private var buscando = false
@@ -92,7 +93,7 @@ class TelaGastos : Activity() {
             background = FundoComFaixa(this)
             addView(conteudo)
         }
-        organizar = BlocoOrganizar(this, rolagem, ::abrirCategoria, ::desenharNumeros)
+        organizar = BlocoOrganizar(this, rolagem, ::inicioDoMes, ::abrirCategoria, ::desenharNumeros)
         conteudo.addView(topo)
         conteudo.addView(organizar.vista, naMargem().apply { topMargin = p.dp(12) })
         conteudo.addView(painel, naMargem())
@@ -238,7 +239,7 @@ class TelaGastos : Activity() {
         if (organizar.ocupado) return               // o bloco chama de novo quando o card pousa
         val livro = Livro.ler(this)
         val g = copia
-        val esperam = livro.pendentes.size
+        val esperam = livro.cards(inicioDoMes()).size
         val dados = g?.let { ConstrutorPainel.montar(it, agora(), esperam, escolhas(livro)) }
         segurarCategorias()
         // No mesmo lugar da hora: começar e terminar a busca não empurra o resto da tela.
@@ -258,6 +259,8 @@ class TelaGastos : Activity() {
         !livro.escolhaACaminho(agora()) -> Escolhas.NENHUMA
         livro.paraEnviar(1).isEmpty() -> Escolhas.A_CAMINHO
         semRede || !Configuracao.configurado(this) || explicarErroEscolhas(livro.erro) != null -> Escolhas.PARADAS
+        // O script recebe perto de 150 por passada de 5 minutos: um extrato inteiro vai em várias.
+        livro.paraEnviar(MUITAS).size == MUITAS -> Escolhas.MUITAS_A_CAMINHO
         else -> Escolhas.A_CAMINHO
     }
 
@@ -453,13 +456,10 @@ class TelaGastos : Activity() {
             .show()
     }
 
-    private fun corrigir(certo: String, acao: (LivroCategorias) -> Boolean) {
+    private fun corrigir(frase: (Mudanca) -> String, acao: (LivroCategorias) -> Mudanca?) {
         val antes = Livro.quantosEsperam(this)
-        Toast.makeText(this, when (Livro.tentar(this, acao)) {
-            true -> certo
-            false -> "Este gasto mudou. Confira de novo."
-            null -> Livro.SEM_GRAVAR
-        }, Toast.LENGTH_SHORT).show()
+        val feito = Livro.tentar(this) { listOfNotNull(acao(it)) }
+        Toast.makeText(this, if (feito == null) Livro.SEM_GRAVAR else feito.firstOrNull()?.let(frase) ?: "Este gasto mudou. Confira de novo.", Toast.LENGTH_SHORT).show()
         Envio.pedirSeFalta(this)
         desenhar()
         if (Livro.quantosEsperam(this) > antes) organizar.porNaVista()
@@ -559,6 +559,7 @@ class TelaGastos : Activity() {
         private val NOMES_DOS_DIAS = listOf("Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo")
         private const val ESCOLHIDO = "escolhido"
         private const val ORGANIZAR = "organizar"
+        private const val MUITAS = 100
         private const val TRES_DIAS_MS = 3 * 86_400_000L
 
         /** Abre a tela já nos cards, com o de [id] marcado. Se ela já está aberta embaixo de outra, volta para ela. */

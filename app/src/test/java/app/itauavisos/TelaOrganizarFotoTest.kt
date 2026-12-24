@@ -12,6 +12,13 @@ import android.widget.ScrollView
 import androidx.work.testing.WorkManagerTestInitHelper
 import app.itauavisos.core.Aviso
 import app.itauavisos.core.BuscaGastos
+import app.itauavisos.core.Extrato
+import app.itauavisos.core.Horas
+import app.itauavisos.core.LinhaExtrato
+import app.itauavisos.core.PlanoExtrato
+import app.itauavisos.core.TextosGastos
+import java.io.File
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -25,8 +32,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowLooper
-import java.io.File
-import java.util.concurrent.TimeUnit
 
 /** Fotos da tela Gastos com gastos para organizar, e da Lista de gastos, com valores inventados, em build/fotos-gastos (o GitHub as guarda junto do PR). */
 @RunWith(RobolectricTestRunner::class)
@@ -107,6 +112,62 @@ class TelaOrganizarFotoTest {
         foto("7-tela-unica-inteira", t, inteira = true)
         foto("5-tela-unica", t)
         tocar(t, "Entrou R$ 2.900,00"); foto("6-dinheiro-que-entrou", t)
+    }
+
+    /** O bloco como fica depois de guardar um extrato: um card por lugar, com valores e nomes inventados. */
+    private fun comExtrato(): Activity {
+        val r = java.util.Random(3)
+        fun l(d: Int, tipo: String, nome: String, v: Long) = LinhaExtrato(java.time.LocalDate.parse(Horas.dia(agora)).minusDays(d.toLong()).toString(), tipo, nome, v)
+        val linhas = List(12) { l(it, "COMPRA DÉBITO", "MERCADO EXEMPLO", -(4000L + r.nextInt(9000))) } + List(9) { l(it * 2, "PIX ENVIADO", "JOAO EXEMPLO DE SOUZA", -(1000L + r.nextInt(9000))) } +
+            List(5) { l(it * 3, "PAGAMENTO DE PIX QRCODE", "FEIRA DO BAIRRO", -(1500L + r.nextInt(3000))) } + List(70) { l(20 + it, "COMPRA DÉBITO", "LOJA ${'A' + it % 26}${'A' + it / 26}", -(900L + r.nextInt(6000))) }
+        Livro.guarda(app).mudar { livro ->
+            val p = PlanoExtrato.montar(Extrato(linhas, emptyMap(), 0), livro, agora)
+            livro.importar(p.itens, p.itens.filter { it.marcado }.map { it.gasto.id }.toSet(), agora)
+        }
+        return cards()
+    }
+    private fun janela(t: Activity, nome: String) {
+        val v = ShadowAlertDialog.getLatestDialog().window!!.decorView
+        v.measure(View.MeasureSpec.makeMeasureSpec((t.resources.displayMetrics.widthPixels * .9f).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1500, View.MeasureSpec.AT_MOST))
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+        val b = Bitmap.createBitmap(v.measuredWidth, v.measuredHeight, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(b))
+        File("build/fotos-gastos").apply { mkdirs() }.resolve("$nome.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun `fotos de um card por lugar`() {
+        val t = comExtrato()
+        foto("30-cards-por-lugar", t); foto("30-cards-por-lugar", t)
+        assertTrue("os cards e as categorias cabem juntos", cabe(t))
+        val mercado = Livro.ler(app).cards(0).first { it.primeiro.quem == "MERCADO EXEMPLO" }
+        tocar(t, TextosGastos.reais(mercado.soma)); foto("31-card-marcado", t); foto("31-card-marcado", t)
+        assertTrue(cabe(t))
+        vistas(t).filterIsInstance<android.widget.Button>().first { it.text.startsWith("Ver as 12") }.performClick(); ShadowLooper.idleMainLooper()
+        janela(t, "32-ver-um-por-um")
+        ShadowAlertDialog.getLatestDialog().dismiss()
+        tocar(t, "Ignorar"); janela(t, "33-confirmar"); ShadowAlertDialog.getLatestDialog().dismiss()
+        tocar(t, "Mercado"); foto("34-depois-da-escolha", t); foto("34-depois-da-escolha", t)
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w360dp-h740dp-xhdpi")
+    fun `num celular menor o card de varios tambem cabe sem rolar`() {
+        val t = comExtrato()
+        foto("35-cards-celular-menor", t); foto("35-cards-celular-menor", t)
+        val mercado = Livro.ler(app).cards(0).first { it.primeiro.quem == "MERCADO EXEMPLO" }
+        tocar(t, TextosGastos.reais(mercado.soma)); foto("35-cards-celular-menor", t)
+        rolagem(t).let { r -> (vista(r, "Mercado")!!.parent.parent.parent as View).let { r.scrollTo(0, it.top) } }
+        assertTrue(cabe(t))
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w393dp-h873dp-xhdpi", fontScale = 2f)
+    fun `foto do card de varios com a maior letra`() {
+        val t = comExtrato()
+        val mercado = Livro.ler(app).cards(0).first { it.primeiro.quem == "MERCADO EXEMPLO" }
+        tocar(t, TextosGastos.reais(mercado.soma)); foto("36-cards-letra-maxima", t, inteira = true)
+    }
+    private fun vistas(t: Activity): List<View> {
+        fun de(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { de(v.getChildAt(it)) } else emptyList()
+        return de(t.window.decorView)
     }
 
     @Test fun `foto com a leitura parada, com o alerta logo abaixo do topo`() {

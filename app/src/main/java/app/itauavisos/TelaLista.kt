@@ -33,7 +33,7 @@ import java.time.LocalDate
 class TelaLista : TelaDeTextos() {
     /** Um extrato traz centenas de gastos: montar todos de uma vez deixaria a tela lenta. */
     private var mostrando = DE_CADA_VEZ
-    private val correcao = CorrecaoDeGasto(this, ::mudar)
+    private val correcao = CorrecaoDeGasto(this) { frase, acao -> mudar(acao = { l -> acao(l)?.let(frase) }) }
     /** A linha que abriu a janela de categoria: o leitor de tela volta para ela. */
     private var tocada = -1
     /** Voltou de apagar: o leitor de tela começa pela frase do Desfazer. */
@@ -118,6 +118,7 @@ class TelaLista : TelaDeTextos() {
             (if (g.reembolsoDe.isNotEmpty()) " de ${g.reembolsoDe}" else "") +
             when {
                 g.segue.isNotEmpty() -> " · acompanha a compra"
+                g.grupo -> " · junto com os outros do lugar"
                 g.origem == Origem.APP -> " · posta pelo app"
                 else -> ""
             }
@@ -174,7 +175,7 @@ class TelaLista : TelaDeTextos() {
         AlertDialog.Builder(this)
             .setTitle("Esquecer ${NomeDoLugar.bonito(l.nome)}?")
             .setMessage("O próximo gasto neste lugar vai perguntar a categoria. Os que já estão guardados não mudam.")
-            .setPositiveButton("Esquecer") { _, _ -> mudar("Esquecido.") { it.esquecer(l.chave); true } }
+            .setPositiveButton("Esquecer") { _, _ -> mudar { it.esquecer(l.chave); "Esquecido." } }
             .setNegativeButton("Cancelar", null)
             .show()
     }
@@ -215,17 +216,15 @@ class TelaLista : TelaDeTextos() {
         val id = ByteArray(32).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
         val meioDia = Horas.inicioDoDia(dia.toString()) + MEIO_DIA_MS
         // Se hoje ainda não é meio-dia, a hora de agora: o script não aceita um salário no futuro.
-        mudar("Salário guardado.") { it.lancarSalario(id, centavos, minOf(meioDia, TelaGastos.agora())) }
+        mudar { if (it.lancarSalario(id, centavos, minOf(meioDia, TelaGastos.agora()))) "Salário guardado." else null }
     }
 
     // ---------- miudezas ----------
 
-    private fun mudar(certo: String, acao: (LivroCategorias) -> Boolean) {
-        aviso(when (Livro.tentar(this, acao)) {
-            true -> certo
-            false -> "Este gasto mudou. Confira de novo."
-            null -> Livro.SEM_GRAVAR
-        })
+    /** A ação devolve a frase do que mudou, ou null se o gasto já não aceita a mudança. */
+    private fun mudar(acao: (LivroCategorias) -> String?) {
+        val feito = Livro.tentar(this) { listOfNotNull(acao(it)) }
+        aviso(if (feito == null) Livro.SEM_GRAVAR else feito.firstOrNull() ?: "Este gasto mudou. Confira de novo.")
         desenhar()
     }
 

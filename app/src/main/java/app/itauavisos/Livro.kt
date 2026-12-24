@@ -40,6 +40,7 @@ object Livro {
             val estreia = livro.inicioMs == 0L
             livro.comecarEm(Horas.inicioDoDia(agoraMs))
             primeiro?.let { livro.comecarEm(it) }
+            livro.reverRegras()
             val novos = livro.acompanhar(avisos, agoraMs)
             livro.limpar(agoraMs)
             // Na estreia entram os avisos que já estavam guardados: eles vão para os cards, sem encher a barra.

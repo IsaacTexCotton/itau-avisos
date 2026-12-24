@@ -20,6 +20,7 @@ import app.itauavisos.core.PlanoExtrato
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -163,20 +164,76 @@ class TelaExtratoTest {
         assertTrue(botao(t, "Escolher o PDF").isEnabled)
     }
 
-    @Test fun `quando a soma nao fecha, os dias comecam desmarcados e da para marcar`() {
+    private fun quebrado() = PdfInventado.comLinhas(app, listOf(
+        listOf("05/12/2026", "", "", "", "80,00"), listOf("05/12/2026", "COMPRA DÉBITO", "PADARIA EXEMPLO", "-10,00", ""),
+        listOf("04/12/2026", "", "", "", "100,00"), listOf("04/12/2026", "COMPRA DÉBITO", "MERCADO EXEMPLO", "-20,00", ""),
+        listOf("03/12/2026", "", "", "", "120,00"),
+    ))
+
+    /** Decisão do Isaac (23/12/2026): o dia que não bate com o saldo não entra. Antes, um botão marcava todos. */
+    @Test fun `linha de um dia que nao bate com o saldo nao entra, nem com o toque`() {
         val t = abrir()
-        val pdf = PdfInventado.comLinhas(app, listOf(
-            listOf("05/12/2026", "", "", "", "80,00"), listOf("05/12/2026", "COMPRA DÉBITO", "PADARIA EXEMPLO", "-10,00", ""),
-            listOf("04/12/2026", "", "", "", "100,00"), listOf("04/12/2026", "COMPRA DÉBITO", "MERCADO EXEMPLO", "-20,00", ""),
-            listOf("03/12/2026", "", "", "", "120,00"),
-        ))
-        tocar(t, "Escolher o PDF"); escolher(t, pdf)
+        tocar(t, "Escolher o PDF"); escolher(t, quebrado())
         foto("17-extrato-nao-fecha", t)
         val tudo = textos(t).joinToString("\n")
         assertTrue(tudo, "05/12" in tudo && "saíram R$ 10,00 que não achei" in tudo)
+        assertFalse(tudo, "Marcar também" in tudo)
         assertEquals("Guardar 1", botao(t, "Guardar").text.toString())
-        tocar(t, "Marcar também")
-        assertEquals("Guardar 2", botao(t, "Guardar").text.toString())
+        val presa = linha(t, "Padaria")
+        assertFalse(presa.isEnabled)
+        assertTrue(presa.contentDescription.contains("não entra: a conta deste dia não bate"))
+        presa.performClick()
+        tocar(t, "Guardar")
+        assertEquals(listOf("MERCADO EXEMPLO"), Livro.ler(app).todos.map { it.quem })
+    }
+
+    // ---------- relatório ----------
+
+    private fun relatorio(t: TelaExtrato): TelaRelatorio {
+        tocar(t, "Relatório da leitura")
+        val i = shadowOf(t).nextStartedActivity
+        assertEquals(TelaRelatorio::class.java.name, i.component!!.className)
+        return Robolectric.buildActivity(TelaRelatorio::class.java, i).setup().get()
+    }
+    private fun copiado() = app.getSystemService(android.content.ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text?.toString()
+
+    @Test fun `o relatorio aparece inteiro antes de copiar, sem guardar nada e sem nada do extrato`() {
+        val t = abrir()
+        tocar(t, "Escolher o PDF"); escolher(t, quebrado())
+        val r = relatorio(t)
+        foto("27-relatorio", r)
+        val naTela = textos(r).single { it.startsWith("Relatório da leitura do extrato") }
+        assertNull(copiado())
+        tocar(r, "Copiar relatório")
+        assertEquals(naTela, copiado())
+        assertTrue(naTela, "Trechos que não batem: 1" in naTela && "Lançamentos lidos: 2" in naTela)
+        for (x in listOf("PADARIA", "MERCADO", "EXEMPLO", "10,00", "20,00", "80,00", "05/12", "2026")) assertFalse("$x em $naTela", naTela.contains(x, ignoreCase = true))
+        assertEquals(0, Livro.ler(app).todos.size)
+    }
+
+    @Test fun `a leitura que falha tambem tem relatorio, e um arquivo novo nao fica com o do anterior`() {
+        val t = abrir()
+        tocar(t, "Escolher o PDF"); escolher(t, PdfInventado.comLinhas(app, listOf(listOf("um", "texto", "comprido", "sem", "lançamento"))))
+        val r = relatorio(t)
+        assertTrue(textos(r).joinToString(), textos(r).any { "não leu (VAZIO)" in it })
+        tocar(t, "Escolher o PDF"); escolher(t, "isto não é um PDF".toByteArray())
+        assertFalse(textos(t).any { it == "Relatório da leitura" })
+    }
+
+    // ---------- depois de apagar ----------
+
+    @Test fun `guardar outro extrato avisa que o desfazer acaba`() {
+        tocar(comExtrato(), "Guardar")
+        // A releitura dos avisos vence o prazo pela hora de verdade do celular.
+        Livro.apagar(app, tudo = false, lugares = false, System.currentTimeMillis())
+        val t = comExtrato()
+        tocar(t, "Guardar")
+        val d = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        assertTrue(shadowOf(d).message.toString().contains("26 gastos"))
+        assertEquals(0, Livro.ler(app).todos.size)
+        d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); ShadowLooper.idleMainLooper()
+        assertEquals(26, Livro.ler(app).todos.size)
+        assertNull(Livro.ler(app).podeDesfazer(agora))
     }
 
     @Test @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi", fontScale = 1.5f)

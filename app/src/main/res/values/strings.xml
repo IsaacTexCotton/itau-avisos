@@ -7,6 +7,8 @@
     <string name="nome_verificacoes">Verificações</string>
     <string name="nome_lista">Lista de gastos</string>
     <string name="nome_extrato">Colocar o extrato</string>
+    <string name="nome_apagar">Apagar histórico</string>
+    <string name="nome_relatorio">Relatório da leitura</string>
     <string name="widget_nome">Canhoto</string>
     <string name="widget_descricao">Mostra se a leitura dos avisos está funcionando e os 3 últimos movimentos.</string>
     <string name="widget_carregando">Canhoto: carregando…</string>

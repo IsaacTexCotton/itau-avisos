@@ -8,6 +8,21 @@ Segue o formato Keep a Changelog e versões SemVer.
 - **O GitHub publica o script sozinho** quando a mudança entra na main, no mesmo endereço, sem copiar e colar. Confere antes e depois, e volta à
   versão anterior se algo falhar. A autorização é feita uma vez (`docs/publicar-script.md`).
 
+## [0.13.0] - 2026-12-24
+
+### Adicionado (app 0.13.0, apagar o histórico e relatório do extrato)
+- **Apagar histórico**, na Lista de gastos: "Só o que veio do extrato" ou "Tudo". O app mostra quantos gastos saem e pede uma confirmação.
+  Os e-mails ficam no Gmail, e as linhas ficam na planilha, mas deixam de contar. O script não muda.
+- **Desfazer por 7 dias**, no alto da Lista de gastos. Termina antes se você guardar outro extrato, para nada contar em dobro, ou se tocar em
+  "Apagar de vez agora".
+- **Relatório da leitura**, na tela do extrato, com o botão "Copiar relatório": diz quantas linhas falharam e por qual motivo, sem nomes,
+  valores nem datas. Aparece só de abrir o PDF, sem guardar nada, e também quando a leitura falha.
+- Gastos avisa enquanto os números ainda podem contar o que foi apagado.
+
+### Alterado (app 0.13.0)
+- A linha de um dia que não bate com o saldo do extrato não entra mais, para não guardar um valor errado. O botão que marcava todas saiu.
+- Depois de apagar só o extrato, a linha importada de novo volta com a categoria que você tinha escolhido. Depois de apagar tudo, não.
+
 ## [0.12.0] - 2026-12-23
 
 ### Alterado (app 0.12.0, o app virou Canhoto)

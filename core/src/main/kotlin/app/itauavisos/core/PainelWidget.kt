@@ -31,13 +31,13 @@ data class PainelWidget(
         private val brasil: ZoneId = ZoneId.of("America/Sao_Paulo")
         private val diaHora = DateTimeFormatter.ofPattern("dd/MM HH:mm")
 
-        fun montar(r: RegistroAvisos, acessoLigado: Boolean, agoraMs: Long, escondido: Boolean): PainelWidget {
+        fun montar(r: RegistroAvisos, acessoLigado: Boolean, agoraMs: Long, escondido: Boolean, apagado: (String) -> Boolean = { false }): PainelWidget {
             val (nivel, estado) = estado(r, acessoLigado, agoraMs)
             val avisos = r.lista
             val ultimo = avisos.firstOrNull()?.let { a ->
                 "Último aviso: " + quando(a.horaItauMs) + (if (r.totalPendentes > 0) " · ${r.totalPendentes} esperando envio" else "")
             } ?: "Nenhum aviso guardado ainda"
-            val linhas = avisos.asSequence()
+            val linhas = avisos.asSequence().filterNot { apagado(it.id) }
                 .mapNotNull { a -> ResumoAviso.de(a.titulo, a.texto)?.let { linha(it, a.horaItauMs, escondido) } }
                 .take(MOVIMENTOS).toList()
             return PainelWidget(

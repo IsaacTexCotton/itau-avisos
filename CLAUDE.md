@@ -16,7 +16,10 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
   (`docs/superpowers/specs/2026-12-22-categorias-no-app-design.md`).
   Extrato em PDF (`TelaExtrato`, `LeitorPdf`; regras em `core`, `Extrato.kt` e `PlanoExtrato.kt`): lido só no celular, pela posição das letras,
   conferido pelo saldo e comparado com os avisos (`docs/superpowers/specs/2026-12-22-extrato-pdf-design.md`). Nunca pedir nem usar um extrato
-  de verdade: os testes usam `ferramentas/extrato-inventado.py`.
+  de verdade: os testes usam `ferramentas/extrato-inventado.py`. O relatório da leitura (`RelatorioExtrato.kt`, `TelaRelatorio`) só tem
+  contagens: um teste troca nomes, valores e ano e exige o mesmo texto; campo novo nele precisa passar nesse teste.
+  Apagar o histórico (`TelaApagar`, `Apagamento.kt`): a cópia do Desfazer, as ordens ao script (Ignorar) e os avisos que não voltam ficam no
+  próprio caderno, numa gravação só (`docs/superpowers/specs/2026-12-24-apagar-historico-design.md`).
   Tela Gastos (`TelaGastos`), a única dos gastos: números, cards para organizar (`BlocoOrganizar`) e gráficos
   (`docs/superpowers/specs/2026-12-23-tela-unica-gastos-design.md`). Abre com a última cópia (`GuardaGastos`, `filesDir/gastos.json`), busca o resumo no script
   (`BuscaGastos`, consulta `gastos` com a mesma chave, `docs/contrato.md`) e mostra o ritmo do mês, categorias, calendário e meses (desenho em

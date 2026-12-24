@@ -44,7 +44,7 @@ object WidgetTela {
             val gerente = AppWidgetManager.getInstance(c) ?: return
             val ids = gerente.getAppWidgetIds(ComponentName(c, WidgetAvisos::class.java))
             if (ids == null || ids.isEmpty()) return
-            val painel = PainelWidget.montar(Caderno.ler(c), VigiaLeitura.acessoLigado(c), agoraMs, escondido(c))
+            val painel = PainelWidget.montar(Caderno.ler(c), VigiaLeitura.acessoLigado(c), agoraMs, escondido(c), Livro.ler(c)::foiApagado)
             gerente.updateAppWidget(ids, vista(c, painel))
         } catch (e: Exception) {
             // Fica para o próximo redesenho.

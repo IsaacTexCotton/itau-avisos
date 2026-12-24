@@ -68,7 +68,8 @@ class TelaVerificacoes : TelaDeTextos() {
         desenharEnvio(registro)
 
         secao("Avisos lidos")
-        val itens = registro.itensFila.sortedByDescending { it.aviso.horaItauMs }
+        val livro = Livro.ler(this)
+        val itens = registro.itensFila.filterNot { livro.foiApagado(it.aviso.id) }.sortedByDescending { it.aviso.horaItauMs }
         texto(if (itens.isEmpty()) "Nenhum aviso do Itaú ainda." else "${itens.size} no celular.", cor = Cores.TINTA_CLARA)
         for (item in itens) {
             val a = item.aviso

@@ -48,4 +48,25 @@ class LeitorPdfTest {
         val cortado = inventado().let { it.copyOf(it.size / 3) }
         assertTrue(runCatching { LeitorPdf.letras(app, cortado) }.fold({ LeitorExtrato.ler(it) !is LeitorExtrato.Resultado.Lido }, { it is IOException }))
     }
+
+    /** A fonte que não diz qual letra é cada desenho: o leitor joga a letra fora calado, e o relatório precisa contar. */
+    @Test fun `conta as letras que a fonte nao traduz`() {
+        LeitorPdf.preparar(app)
+        val pdf = com.tom_roush.pdfbox.pdmodel.PDDocument().use { doc ->
+            val pagina = com.tom_roush.pdfbox.pdmodel.PDPage().also { doc.addPage(it) }
+            val fonte = com.tom_roush.pdfbox.pdmodel.font.PDType0Font.load(doc, app.resources.openRawResource(R.font.figtree_regular), false)
+            com.tom_roush.pdfbox.pdmodel.PDPageContentStream(doc, pagina).use { c ->
+                c.beginText(); c.setFont(com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA, 9f); c.newLineAtOffset(40f, 700f); c.showText("extrato"); c.endText()
+                c.beginText(); c.setFont(fonte, 9f); c.newLineAtOffset(140f, 700f)
+                @Suppress("DEPRECATION") c.appendRawCommands("<000000000000> Tj\n")       // três desenhos sem letra
+                c.endText()
+            }
+            fonte.cosObject.removeItem(com.tom_roush.pdfbox.cos.COSName.TO_UNICODE)
+            java.io.ByteArrayOutputStream().also { doc.save(it) }.toByteArray()
+        }
+        val lido = LeitorPdf.ler(app, pdf)
+        assertEquals("extrato", lido.letras.joinToString("") { it.texto })
+        assertEquals(3, lido.medidas.semTraducao)
+        assertEquals(0, LeitorPdf.ler(app, pdf()).medidas.semTraducao)
+    }
 }

@@ -1,6 +1,7 @@
 package app.itauavisos
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -21,6 +22,7 @@ import app.itauavisos.core.Horas
 import app.itauavisos.core.ItemExtrato
 import app.itauavisos.core.LeitorExtrato
 import app.itauavisos.core.PlanoExtrato
+import app.itauavisos.core.RelatorioExtrato
 import app.itauavisos.core.SituacaoItem
 import app.itauavisos.core.TextosGastos
 import java.io.IOException
@@ -35,6 +37,8 @@ import kotlin.math.abs
 class TelaExtrato : Activity() {
     private lateinit var p: Pecas
     private var plano: PlanoExtrato? = null
+    /** Só contagens. Existe também quando a leitura falha. */
+    private var relatorio: String? = null
     private val marcados = LinkedHashSet<String>()
     private lateinit var guardar: Button
 
@@ -56,6 +60,14 @@ class TelaExtrato : Activity() {
         addView(texto("Escolha o PDF do extrato da conta. O app lê aqui no celular, mostra o que achou e só guarda o que você confirmar.", 15f))
         addView(texto("O arquivo não sai do celular. Compras no crédito não vêm no extrato da conta: elas entram pelos avisos.", 15f, Cores.TINTA_CLARA))
         addView(botao("Escolher o PDF", principal = true) { pedirArquivo() })
+        porRelatorio()
+    }
+
+    /** Dá para gerar o relatório só abrindo o PDF, sem guardar nada. */
+    private fun LinearLayout.porRelatorio() {
+        val t = relatorio ?: return
+        addView(botao("Relatório da leitura") { startActivity(TelaRelatorio.abrir(this@TelaExtrato, t)) })
+        addView(texto("Só contagens, sem nomes, valores nem datas. Serve para descobrir por que uma leitura deu errado.", 13f, Cores.TINTA_CLARA))
     }
 
     private fun pedirArquivo() {
@@ -72,11 +84,20 @@ class TelaExtrato : Activity() {
         @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data
         if (requestCode != PEDIDO_ARQUIVO || resultCode != RESULT_OK || uri == null) return
+        relatorio = null
         pagina { addView(texto("Lendo o extrato…", 17f).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }) }
         fila.execute {
             val lido = ler(uri)
             runOnUiThread { if (!isDestroyed) lido.fold({ mostrarPlano(it) }, { mostrarInicio(it.message) }) }
         }
+    }
+
+    /** Um PDF esquisito nunca deixa de ser importado por causa do relatório: na pior das hipóteses, o botão não aparece. */
+    @Suppress("TooGenericExceptionCaught")
+    private fun montarRelatorio(lido: LeitorPdf.Lido): String? = try {
+        RelatorioExtrato.montar(lido.letras, lido.medidas, Envio.versaoApp(this))
+    } catch (e: Throwable) {
+        null
     }
 
     /** Fora da linha principal do Android. O erro já vem com a frase para o Isaac, e nunca com nada do arquivo. */
@@ -85,7 +106,9 @@ class TelaExtrato : Activity() {
         return try {
             val pdf = contentResolver.openInputStream(uri)?.use { lerAte(it, TAMANHO_MAXIMO) } ?: return erro(NAO_ABRIU)
             if (pdf.size > TAMANHO_MAXIMO) return erro("Este arquivo é grande demais para um extrato. Escolha um período menor.")
-            when (val r = LeitorExtrato.ler(LeitorPdf.letras(this, pdf))) {
+            val lido = LeitorPdf.ler(this, pdf)
+            relatorio = montarRelatorio(lido)
+            when (val r = LeitorExtrato.ler(lido.letras)) {
                 is LeitorExtrato.Resultado.Lido -> {
                     Livro.acompanharNaTela(this)
                     Result.success(PlanoExtrato.montar(r.extrato, Livro.ler(this), TelaGastos.agora()))
@@ -116,7 +139,7 @@ class TelaExtrato : Activity() {
         p.itens.filter { it.marcado }.forEach { marcados.add(it.gasto.id) }
         val lista = ListView(this).apply {
             divider = null
-            addHeaderView(cabecalho(p, this), null, false)
+            addHeaderView(cabecalho(p), null, false)
             adapter = Linhas(p.itens.filter { it.situacao != SituacaoItem.JA_ENTROU }, p.conferido)
         }
         guardar = botao("", principal = true) { guardarMarcados() }
@@ -133,7 +156,7 @@ class TelaExtrato : Activity() {
         contarMarcados()
     }
 
-    private fun cabecalho(p: PlanoExtrato, lista: ListView): View = LinearLayout(this).apply {
+    private fun cabecalho(p: PlanoExtrato): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(12), dp(16), dp(4))
         addView(texto(plural(p.itens.size, "lançamento", "lançamentos") + periodo(p), 17f, forte = true).apply {
@@ -144,7 +167,7 @@ class TelaExtrato : Activity() {
             abertos.isNotEmpty() -> addView(destaque(
                 "A soma não fecha com o saldo do extrato:\n" + abertos.take(TRECHOS_NA_TELA).joinToString("\n") { trecho(it) } +
                     (if (abertos.size > TRECHOS_NA_TELA) "\ne mais ${abertos.size - TRECHOS_NA_TELA}" else "") +
-                    "\nAs linhas desses dias estão desmarcadas. Confira com o PDF.",
+                    "\nAs linhas desses dias não entram, para não guardar um valor errado.",
             ))
             p.conferido.fecham.isEmpty() -> addView(texto("Não achei saldos no extrato para conferir a soma.", 15f))
             else -> {
@@ -161,12 +184,7 @@ class TelaExtrato : Activity() {
             p.futuros to ("lançamento futuro ficou de fora" to "lançamentos futuros ficaram de fora"),
         ).filter { it.first > 0 }.forEach { (n, frases) -> addView(texto("· " + plural(n, frases.first, frases.second), 15f, topo = dp(2))) }
         addView(texto("Toque numa linha para tirar ou pôr.", 15f, Cores.TINTA_CLARA))
-        val presos = p.itens.filter { it.situacao == SituacaoItem.NOVO && it.fecha == false }
-        if (presos.isNotEmpty()) addView(botao("Marcar também os dias que não fecham") {
-            presos.forEach { marcados.add(it.gasto.id) }
-            (lista.adapter as android.widget.HeaderViewListAdapter).let { (it.wrappedAdapter as BaseAdapter).notifyDataSetChanged() }
-            contarMarcados()
-        })
+        porRelatorio()
     }
 
     private fun periodo(p: PlanoExtrato): String {
@@ -210,7 +228,7 @@ class TelaExtrato : Activity() {
         }
 
         private fun tituloDoDia(dia: String) = Horas.nomeDoDia(Horas.inicioDoDia(dia), TelaGastos.agora()).replaceFirstChar { it.uppercase() } +
-            if (conferido.naoFecham.any { dia in it.de..it.ate }) " · não fecha" else ""
+            if (conferido.naoFecham.any { dia in it.de..it.ate }) " · a conta não bate" else ""
     }
 
     private inner class LinhaDoExtrato : LinearLayout(this) {
@@ -253,6 +271,10 @@ class TelaExtrato : Activity() {
             detalhe.visibility = if (explica.isEmpty()) GONE else VISIBLE
             caixa.isChecked = g.id in marcados
             contentDescription = listOf(quanto, g.resumo, explica).filter { it.isNotEmpty() }.joinToString(", ")
+            // A linha de um dia que não bate com o saldo pode ter o valor errado: não entra.
+            val entra = x.fecha != false
+            isEnabled = entra
+            caixa.isEnabled = entra
             setOnClickListener {
                 if (!marcados.add(g.id)) marcados.remove(g.id)
                 caixa.isChecked = g.id in marcados
@@ -261,7 +283,7 @@ class TelaExtrato : Activity() {
         }
     }
 
-    private fun explicar(x: ItemExtrato): String = when (x.situacao) {
+    private fun explicar(x: ItemExtrato): String = if (x.fecha == false) "não entra: a conta deste dia não bate" else when (x.situacao) {
         SituacaoItem.JA_AVISADO -> "já chegou por aviso"
         SituacaoItem.PARECE -> x.parecido?.let { "parece com " + TextosGastos.reais(it.centavos) + ", " + it.resumo + ", " + curto(Horas.dia(it.ms)) } ?: ""
         SituacaoItem.DEIXADO -> "você deixou de fora antes"
@@ -275,6 +297,16 @@ class TelaExtrato : Activity() {
     // ---------- guardar ----------
 
     private fun guardarMarcados() {
+        val d = Livro.ler(this).podeDesfazer(TelaGastos.agora()) ?: return guardarMesmo()
+        AlertDialog.Builder(this)
+            .setTitle("Guardar e perder o Desfazer?")
+            .setMessage("Você apagou ${plural(d.quantos, "gasto", "gastos")} e ainda pode desfazer. Ao guardar este extrato isso acaba, para nada contar em dobro.")
+            .setPositiveButton("Guardar") { _, _ -> guardarMesmo() }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun guardarMesmo() {
         val p = plano ?: return
         guardar.isEnabled = false
         val agora = TelaGastos.agora()

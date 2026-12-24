@@ -12,8 +12,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // A propriedade "versaoCodigoTeste" só existe no teste de atualização do emulador (monta N e N+1).
-        versionCode = (findProperty("versaoCodigoTeste") as String?)?.toInt() ?: 29
-        versionName = "0.12.0"
+        versionCode = (findProperty("versaoCodigoTeste") as String?)?.toInt() ?: 30
+        versionName = "0.13.0"
     }
 
     // Assinatura fixa do release (docs/assinatura.md). A chave nunca está no repositório: o GitHub a entrega

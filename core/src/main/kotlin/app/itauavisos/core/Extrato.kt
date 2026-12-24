@@ -36,25 +36,32 @@ object LeitorExtrato {
         "estornodecompradebito", "pagamentodepixqrcode", "compradebito", "pixenviado", "pixrecebido", "salario", "resgate",
     )
 
-    private class Palavra(val letras: List<Letra>) {
+    internal class Palavra(val letras: List<Letra>) {
         val texto = letras.joinToString("") { it.texto }
         val x get() = letras.first().x
         val fim get() = letras.last().let { it.x + it.largura }
     }
-    private class Fila(val pagina: Int, val y: Float, val tamanho: Float, val palavras: List<Palavra>) {
+    internal class Fila(val pagina: Int, val y: Float, val tamanho: Float, val palavras: List<Palavra>) {
         /** Tudo junto, sem acento, para reconhecer títulos mesmo que o espaço entre letras engane. */
         val junto = LeituraAviso.normalizar(palavras.joinToString("") { it.texto }).replace(" ", "")
     }
     /** Onde o cabeçalho põe cada coluna. O dinheiro é alinhado pelo fim. */
-    private class Colunas(val descricao: Float?, val valor: Float?, val saldo: Float?)
+    internal class Colunas(val descricao: Float?, val valor: Float?, val saldo: Float?)
     private class Dinheiro(val centavos: Long, val fim: Float)
-    private class Achada(val fila: Fila, val dia: LocalDate, val tipo: String, val descricao: String, val valor: Long?, val saldo: Long?, val futura: Boolean)
+    internal class Achada(val fila: Fila, val dia: LocalDate, val tipo: String, val descricao: String, val valor: Long?, val saldo: Long?, val futura: Boolean)
+
+    /** Cada linha do PDF no seu lugar. [soltas]: não são lançamento nem saldo, ou o app não as entendeu. */
+    internal class Analise(val filas: List<Fila>, val achadas: List<Achada>, val soltas: List<Fila>, val colunas: Colunas?, val cabecalhos: List<Fila>)
 
     fun ler(letras: List<Letra>): Resultado {
         val visiveis = letras.filter { it.texto.isNotBlank() }
-        if (visiveis.size < LETRAS_MINIMAS) return Resultado.Erro(Motivo.SEM_TEXTO)
+        return if (visiveis.size < LETRAS_MINIMAS) Resultado.Erro(Motivo.SEM_TEXTO) else juntar(analisar(visiveis))
+    }
+
+    internal fun analisar(visiveis: List<Letra>): Analise {
         val filas = montarFilas(visiveis)
         var colunas: Colunas? = null
+        val cabecalhos = ArrayList<Fila>()
         var futura = false
         val achadas = ArrayList<Achada>()
         val soltas = ArrayList<Fila>()
@@ -62,6 +69,7 @@ object LeitorExtrato {
             val valores = f.palavras.any { reValor.matches(it.texto) }
             if (!valores && "data" in f.junto && "valor" in f.junto && "lancamentos" in f.junto) {
                 colunas = colunas(f)
+                cabecalhos.add(f)
                 continue
             }
             if (!valores && reFuturos.containsMatchIn(f.junto)) { futura = true; continue }
@@ -72,6 +80,12 @@ object LeitorExtrato {
             if (a.valor == null) futura = false
             achadas.add(a)
         }
+        return Analise(filas, achadas, soltas, colunas, cabecalhos)
+    }
+
+    internal fun juntar(a: Analise): Resultado = juntar(a.filas, a.achadas, a.soltas, a.colunas)
+
+    private fun juntar(filas: List<Fila>, achadas: List<Achada>, soltas: List<Fila>, colunas: Colunas?): Resultado {
         if (colunas == null && (achadas.isEmpty() || filas.none { "extrato" in it.junto })) return Resultado.Erro(Motivo.NAO_E_EXTRATO)
 
         val linhas = ArrayList<LinhaExtrato>()
@@ -165,12 +179,12 @@ object LeitorExtrato {
         return a.tipo to listOf(antes, a.descricao, depois).filter { it.isNotEmpty() }.joinToString(" ")
     }
 
-    private fun data(t: String): LocalDate? {
+    internal fun data(t: String): LocalDate? {
         val m = reData.matchEntire(t) ?: return null
         return runCatching { LocalDate.of(m.groupValues[3].toInt(), m.groupValues[2].toInt(), m.groupValues[1].toInt()) }.getOrNull()
     }
 
-    private fun valor(t: String): Long? {
+    internal fun valor(t: String): Long? {
         val m = reValor.matchEntire(t) ?: return null
         val reais = m.groupValues[2].replace(".", "").toLongOrNull()?.takeIf { it <= REAIS_MAXIMO } ?: return null
         val centavos = reais * 100 + m.groupValues[3].toLong()
@@ -182,7 +196,7 @@ object LeitorExtrato {
 
     // ---------- letras em linhas e palavras ----------
 
-    private fun montarFilas(letras: List<Letra>): List<Fila> {
+    internal fun montarFilas(letras: List<Letra>): List<Fila> {
         val filas = ArrayList<Fila>()
         for ((pagina, daPagina) in letras.groupBy { it.pagina }.toSortedMap()) {
             var atual = ArrayList<Letra>()

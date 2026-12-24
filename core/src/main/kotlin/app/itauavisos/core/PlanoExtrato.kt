@@ -37,7 +37,7 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
         private const val LETRAS_DE_UM_NOME = 5
         private const val LETRAS_NA_CHAVE = 10
         private val reMeu = Regex("cofrinho|^(saida|entrada)?aplic(acao|aut|$)|^resgate|cdb$|^invest")
-        /** Só a do cartão: "fatura" sozinha pode ser a da luz ou a do telefone, que são gasto. */
+        /** Só a do cartão: "fatura" sozinha pode ser a da luz ou a do telefone, que são gasto. E só a do Itaú ([ehFaturaDoItau]). */
         private val reFatura = Regex("itaucard|cartao(de)?credito|(fatura|pagto|pagamento|pag).*(cartao|cart$)")
 
         fun montar(extrato: Extrato, livro: LivroCategorias, agoraMs: Long): PlanoExtrato {
@@ -113,7 +113,7 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
             val categoria = when {
                 especie != Especie.OUTRO -> ""
                 tipo.startsWith("rend") && !saiu -> Categorias.OUTRAS_ENTRADAS
-                reMeu.containsMatchIn(tipo) || (saiu && reFatura.containsMatchIn(tipo)) -> Categorias.E_MEU
+                ehPassagem(l.tipo, l.descricao, saiu) -> Categorias.E_MEU
                 else -> ""
             }
             // A mesma linha tem sempre o mesmo código; a vez separa duas compras iguais no mesmo dia. Do nome vale só o começo: noutro
@@ -129,6 +129,21 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
                 importadoMs = agoraMs,
             )
         }
+
+        private fun ehPassagem(tipo: String, descricao: String, saiu: Boolean) =
+            reMeu.containsMatchIn(junto(tipo)) || (saiu && ehFaturaDoItau(tipo, descricao))
+
+        /** A mesma pergunta para uma linha que já está no caderno, onde o tipo e a descrição ficam juntos. */
+        internal fun ehPassagem(g: Gasto) = ehPassagem(g.quem.substringBefore(": "), g.quem.substringAfter(": ", ""), g.sinal == ResumoAviso.Sinal.SAIDA)
+
+        /** O cartão de uma loja ou de outro banco é gasto: as compras dele não chegam por aviso. Uma palavra que não seja da fatura, e o app pergunta. */
+        private fun ehFaturaDoItau(tipo: String, descricao: String): Boolean =
+            reFatura.containsMatchIn(junto(tipo)) && palavras("$tipo $descricao").all { p -> p.all { it.isDigit() } || p in PALAVRAS_DA_FATURA }
+
+        private val PALAVRAS_DA_FATURA = setOf(
+            "pagamento", "pagto", "pag", "pgto", "paga", "fatura", "cartao", "cart", "credito", "cred", "de", "do", "da", "deb", "debito", "aut", "automatico", "int", "itau", "itaucard",
+            "personnalite", "uniclass", "visa", "master", "mastercard", "elo", "platinum", "gold", "black", "click",
+        )
 
         private fun junto(t: String) = LeituraAviso.normalizar(t).replace(" ", "")
 

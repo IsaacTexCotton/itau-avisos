@@ -14,6 +14,9 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
   Categorias no app (`Livro`, `Perguntas`, `BlocoOrganizar`, `CorrecaoDeGasto`, `TelaLista`; regras em `core`, `LivroCategorias.kt`): o app lembra o lugar, pergunta o que
   é novo e manda a escolha ao script (`EntregadorEscolhas`, formato_escolhas 1). Quem manda na categoria é o app; a planilha é cópia
   (`docs/superpowers/specs/2026-12-22-categorias-no-app-design.md`).
+  Um card vale por um lugar (`LivroCategorias.cards`, `escolherCard`, `TextosDosCards`): a escolha muda só os que o card mostrava, e o aviso que
+  o extrato já trazia nunca entra num grupo. Regra automática que ficar mais exigente sobe `REGRAS` e passa por `reverRegras`
+  (`docs/superpowers/specs/2026-12-24-card-por-lugar-design.md`).
   Extrato em PDF (`TelaExtrato`, `LeitorPdf`; regras em `core`, `Extrato.kt` e `PlanoExtrato.kt`): lido só no celular, pela posição das letras,
   conferido pelo saldo e comparado com os avisos (`docs/superpowers/specs/2026-12-22-extrato-pdf-design.md`). Nunca pedir nem usar um extrato
   de verdade: os testes usam `ferramentas/extrato-inventado.py`. O relatório da leitura (`RelatorioExtrato.kt`, `TelaRelatorio`) só tem

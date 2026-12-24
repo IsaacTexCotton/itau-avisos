@@ -62,7 +62,7 @@ class LivroCategoriasTest {
 
     @Test fun `escolher um card leva junto os outros do mesmo lugar que esperavam`() {
         val a = entra(compra("LOJA A")); val b = entra(compra("LOJA A")); val c = entra(compra("LOJA B"))
-        val m = livro.escolher(a.id, "Compras")!!
+        val m = livro.escolherCard(listOf(b.id, a.id), "Compras")!!
         assertEquals(1, m.juntos)
         assertEquals("Compras" to Origem.APP, b.agora().let { it.categoria to it.origem })
         assertEquals("", c.agora().categoria)
@@ -133,7 +133,7 @@ class LivroCategoriasTest {
 
     @Test fun `desfazer deixa os gastos e a memoria como estavam e avisa o script`() {
         val a = entra(compra("LOJA A")); val b = entra(compra("LOJA A"))
-        val m = livro.escolher(a.id, "Compras")!!
+        val m = livro.escolherCard(listOf(b.id, a.id), "Compras")!!
         livro.marcarEnviadas(livro.paraEnviar(50))
         livro.desfazer(m)
         assertEquals(listOf("", ""), listOf(a, b).map { it.agora().categoria })

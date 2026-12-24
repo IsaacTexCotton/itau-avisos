@@ -134,7 +134,7 @@ data class PainelGastos(
 enum class Sentido { A_MAIS, A_MENOS }
 
 /** Em que pé estão as escolhas de categoria que os números do script podem ainda não ter. */
-enum class Escolhas { NENHUMA, A_CAMINHO, PARADAS }
+enum class Escolhas { NENHUMA, A_CAMINHO, MUITAS_A_CAMINHO, PARADAS }
 
 object ConstrutorPainel {
     const val VELHO_APOS_MS = 24L * 60 * 60 * 1000
@@ -202,6 +202,7 @@ object ConstrutorPainel {
                 when (escolhas) {
                     Escolhas.NENHUMA -> null
                     Escolhas.A_CAMINHO -> "As categorias que você escolheu entram nestes números em até 5 minutos. Depois disso, toque em Atualizar."
+                    Escolhas.MUITAS_A_CAMINHO -> "São muitos gastos a caminho do script: eles entram nestes números aos poucos, em até uma hora. Depois disso, toque em Atualizar."
                     Escolhas.PARADAS -> "As categorias que você escolheu estão guardadas e entram nestes números quando o envio voltar."
                 },
             ).joinToString(" ").ifEmpty { null },

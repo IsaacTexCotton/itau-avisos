@@ -2,6 +2,7 @@ package app.itauavisos
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
 import android.os.SystemClock
@@ -16,12 +17,14 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import app.itauavisos.Pecas.Companion.MATCH
 import app.itauavisos.Pecas.Companion.WRAP
+import app.itauavisos.core.CardDeGastos
 import app.itauavisos.core.Categorias
 import app.itauavisos.core.Gasto
 import app.itauavisos.core.Horas
 import app.itauavisos.core.LivroCategorias
 import app.itauavisos.core.Mudanca
 import app.itauavisos.core.ResumoAviso
+import app.itauavisos.core.TextosDosCards
 import app.itauavisos.core.TextosGastos
 import kotlin.math.hypot
 
@@ -30,12 +33,16 @@ import kotlin.math.hypot
  * segurar o card e arrastar até a categoria, ou tocar no card e depois nela (decisão do Isaac, 22/12/2026). Tudo que o arrastar faz
  * também se faz tocando, então serve com leitor de tela e letra grande. Só aparece enquanto há o que organizar ou desfazer.
  *
+ * Cada card vale por um lugar ou pessoa, com todos os gastos que esperam (decisão dele, 24/12/2026, [LivroCategorias.cards]): a escolha
+ * muda só os que o card mostrava, e a frase diz quantos antes do toque.
+ *
  * O bloco vive dentro de uma tela que rola: por isso o arrastar começa com um toque longo, como na tela inicial do Android.
- * [aoAbrir] mostra o que já entrou numa categoria; [aoMudar] avisa que o caderno mudou ou que o card pousou.
+ * [inicioDoMes]: os lugares que mais pesam desde esse dia vêm primeiro. [aoAbrir] mostra o que já entrou numa categoria; [aoMudar] avisa que o caderno mudou ou que o card pousou.
  */
 internal class BlocoOrganizar(
     private val tela: Activity,
     private val rolagem: ScrollView,
+    private val inicioDoMes: () -> Long,
     private val aoAbrir: (String) -> Unit,
     private val aoMudar: () -> Unit,
 ) {
@@ -46,14 +53,25 @@ internal class BlocoOrganizar(
     val vista: LinearLayout = p.coluna()
     private val titulo = p.titulo("")
     private val desfazer = p.botao("Desfazer", Color.WHITE) { voltarAtras() }
+    /** No lugar do Desfazer enquanto um card de vários gastos está marcado. */
+    private val ver = p.botao("", Color.WHITE) { focado()?.let { verUmPorUm(it) } }
+    private val separar = CorrecaoDeGasto(tela, soEste = true) { _, acao -> guardarSeparado(acao) }
+    /** Só com letra grande o botão vai para baixo da frase. */
+    private val letraGrande = tela.resources.configuration.fontScale > 1.2f
     private val cards = p.coluna()
     private val dica = p.rotulo("", 13f, Cores.TINTA_CLARA)
     private val frase = p.linha()
     private val baixo = p.coluna()
 
     private var livro = LivroCategorias()
+    private var esperam: List<CardDeGastos> = emptyList()
+    /** Um gasto do card que está na mão. */
     var escolhido: String? = null
         private set
+    /** O gasto que a notificação perguntou fica num card só dele: a resposta não pode levar os antigos junto. */
+    var separado: String? = null
+        private set
+    private var mes = 0L
     /** Aviso sem sinal conhecido que o Isaac disse que é dinheiro que entrou. */
     private var entrouId: String? = null
     /** O card que espera o segundo passo do Reembolso. As opções "de quê?" valem só para ele. */
@@ -68,7 +86,7 @@ internal class BlocoOrganizar(
     private val vistasCards = LinkedHashMap<String, View>()
     private val alvos = ArrayList<Pair<View, String>>()
     private var arrastando: Arraste? = null
-    private class Arraste(val gasto: Gasto, val vista: View, val x: Float, val y: Float, val rolado: Int) {
+    private class Arraste(val card: CardDeGastos, val vista: View, val x: Float, val y: Float, val rolado: Int) {
         var andou = false
         var agoraX = x
         var agoraY = y
@@ -82,10 +100,16 @@ internal class BlocoOrganizar(
     // ---------- o que a tela pede ----------
 
     /** Marca o card de [id] (o toque em "Outra" na notificação) e esquece qualquer escolha pela metade. */
-    fun escolher(id: String?) {
+    fun escolher(id: String?) = retomar(id, id)
+
+    fun retomar(escolhido: String?, separado: String?) {
         recomecarEscolha()
-        escolhido = id
+        this.escolhido = escolhido
+        this.separado = separado
     }
+
+    /** O mês dos números mudou (o salário entrou, ou chegou a primeira cópia): a ordem dos cards e o que falta também mudam. */
+    fun acompanharMes() { if (!ocupado && escolhido == null && esperam.isNotEmpty() && inicioDoMes() != mes) desenhar(dica.text.toString()) }
 
     /** O caderno mudou por fora (a notificação, por exemplo) desde o último desenho? */
     fun desatualizado(): Boolean = !ocupado && Livro.ler(tela).paraTexto() != livro.paraTexto()
@@ -118,15 +142,14 @@ internal class BlocoOrganizar(
     // ---------- desenho ----------
 
     private fun montar() {
-        desfazer.background = p.tocavel(p.moldura(Color.WHITE, 12, Cores.EIXO))
+        listOf(desfazer, ver).forEach { it.background = p.tocavel(p.moldura(Color.WHITE, 12, Cores.EIXO)) }
         // O Desfazer fica ao lado da frase que conta o que mudou, perto do polegar. Com letra grande, embaixo dela.
-        val letraGrande = tela.resources.configuration.fontScale > 1.2f
         frase.apply {
             orientation = if (letraGrande) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = if (letraGrande) Gravity.START else Gravity.CENTER_VERTICAL
             minimumHeight = p.dp(Pecas.TOQUE_DP)
             addView(dica, if (letraGrande) LinearLayout.LayoutParams(MATCH, WRAP) else LinearLayout.LayoutParams(0, WRAP, 1f))
-            addView(desfazer, LinearLayout.LayoutParams(WRAP, WRAP).apply { if (letraGrande) topMargin = p.dp(4) else marginStart = p.dp(8) })
+            listOf(ver, desfazer).forEach { addView(it, LinearLayout.LayoutParams(WRAP, WRAP).apply { if (letraGrande) topMargin = p.dp(4) else marginStart = p.dp(8) }) }
         }
         cards.clipChildren = false
         baixo.clipChildren = false
@@ -150,12 +173,14 @@ internal class BlocoOrganizar(
     fun desenhar(mensagem: String? = null) {
         if (ocupado) return
         livro = Livro.ler(tela)
-        val esperam = livro.pendentes
-        if (esperam.none { it.id == escolhido }) escolhido = null
+        mes = inicioDoMes()
+        val naMao = focado()?.ids.orEmpty()
+        esperam = livro.cards(mes, separado)
+        // Um gasto do card pode ter sido respondido na barra: o card continua na mão com os outros.
+        if (esperam.none { escolhido in it.ids }) escolhido = if (escolhido == null) null else naMao.firstOrNull { id -> esperam.any { id in it.ids } }
         vista.visibility = if (esperam.isEmpty() && feitas.isEmpty() && mensagem == null) View.GONE else View.VISIBLE
         contar(esperam.size)
-        desfazer.isEnabled = feitas.isNotEmpty()
-        desfazer.visibility = if (feitas.isEmpty()) View.GONE else View.VISIBLE
+        mostrarBotao()
         val temCards = esperam.isNotEmpty()
         cards.visibility = if (temCards) View.VISIBLE else View.GONE
         baixo.visibility = cards.visibility
@@ -170,15 +195,16 @@ internal class BlocoOrganizar(
         cards.removeAllViews()
         vistasCards.clear()
         // O escolhido (que pode ter vindo da notificação) fica sempre entre os que aparecem.
-        val naTela = (esperam.filter { it.id == escolhido } + esperam.filter { it.id != escolhido }).take(CARDS_NA_TELA).sortedByDescending { it.ms }
-        naTela.chunked(2).forEach { par ->
+        val naTela = (esperam.filter { escolhido in it.ids } + esperam.filter { escolhido !in it.ids }).take(CARDS_NA_TELA).sortedBy { esperam.indexOf(it) }
+        val porLinha = if (tela.resources.configuration.fontScale > 1.5f) 1 else 2
+        naTela.chunked(porLinha).forEach { par ->
             val l = p.linha().apply { clipChildren = false }
             par.forEachIndexed { i, g -> l.addView(card(g), LinearLayout.LayoutParams(0, MATCH, 1f).apply { if (i > 0) marginStart = p.dp(8) }) }
-            if (par.size == 1) l.addView(View(tela), LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginStart = p.dp(8) })
+            if (par.size < porLinha) l.addView(View(tela), LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginStart = p.dp(8) })
             cards.addView(l, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = p.dp(8) })
         }
-        if (esperam.size > naTela.size) cards.addView(p.rotulo("E mais ${esperam.size - naTela.size} depois destes.", 13f, Cores.TINTA_CLARA))
-        if (temCards) desenharBaixo(gradePara(focado() ?: naTela.first().takeIf { naTela.all { g -> g.pedeEntrada } })) else alturaDasOpcoes = 0
+        if (esperam.size > naTela.size) cards.addView(p.rotulo(TextosDosCards.faltam(esperam, naTela.size, mes), 13f, Cores.TINTA_CLARA))
+        if (temCards) desenharBaixo(gradePara(focado()?.primeiro ?: naTela.first().primeiro.takeIf { naTela.all { c -> c.primeiro.pedeEntrada } })) else alturaDasOpcoes = 0
         dizer(mensagem ?: dicaPadrao())
         visitaNova = false
     }
@@ -191,31 +217,48 @@ internal class BlocoOrganizar(
         titulo.text = if (esperam == 0) "Tudo organizado" else "$esperam para organizar"
     }
 
-    private fun card(g: Gasto): View {
+    /** O Desfazer e o "Ver os 12" usam o mesmo lugar: a altura da linha não muda, e nunca há três botões juntos. */
+    private fun mostrarBotao() {
+        val varios = focado()?.takeIf { it.quantos > 1 }
+        varios?.let { ver.text = TextosDosCards.ver(it) }
+        // Com letra grande o botão ganha uma linha: o lugar dela já fica guardado, para as categorias não descerem com o toque.
+        val guardaLugar = letraGrande && feitas.isEmpty() && esperam.any { it.quantos > 1 }
+        ver.visibility = if (varios != null) View.VISIBLE else if (guardaLugar) View.INVISIBLE else View.GONE
+        desfazer.isEnabled = feitas.isNotEmpty()
+        desfazer.visibility = if (feitas.isEmpty() || varios != null) View.GONE else View.VISIBLE
+    }
+
+    private fun card(c: CardDeGastos): View {
+        val g = c.primeiro
         // O extrato só traz o dia, sem a hora.
         val quando = if (g.importadoMs > 0) Horas.nomeDoDia(g.ms, TelaGastos.agora()) else Horas.quando(g.ms, TelaGastos.agora())
         // Se o Pix foi ou veio, o "+" do valor já diz; assim a linha cabe no card.
         val noCard = when { g.tipo.isEmpty() -> ""; g.tipo.startsWith("Pix") -> "Pix · "; else -> g.tipo.replaceFirstChar { it.uppercase() } + " · " }
+        val embaixo = if (c.quantos == 1) noCard + quando else noCard + "${c.quantos} vezes"
+        val falado = (if (g.pedeEntrada) "Entrou " else "") + TextosGastos.reais(c.soma) +
+            if (c.quantos == 1) ", " + listOf(g.nome, g.tipo, quando).filter { it.isNotEmpty() }.joinToString(", ") else " em ${TextosDosCards.quantos(c)}, ${g.nome}"
         val v = p.coluna().apply {
             minimumHeight = p.dp(96)
             setPadding(p.dp(12), p.dp(8), p.dp(12), p.dp(8))
             elevation = p.dp(1).toFloat()
             isFocusable = true
-            addView(p.rotulo((if (g.pedeEntrada) "+ " else "") + TextosGastos.reais(g.centavos), 20f, forte = true).apply { maxLines = 1; p.encolher(this, 8, 20) },
+            addView(p.rotulo((if (g.pedeEntrada) "+ " else "") + TextosGastos.reais(c.soma), 20f, forte = true).apply { maxLines = 1; p.encolher(this, 8, 20) },
                 LinearLayout.LayoutParams(MATCH, p.sp(28f)))
             addView(p.rotulo(g.nome, 15f).apply { if (resources.configuration.fontScale <= 1.2f) maxLines = 3; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(MATCH, WRAP, 1f))
-            addView(p.rotulo(noCard + quando, 13f, Cores.TINTA_CLARA))
+            addView(p.rotulo(embaixo, 13f, if (c.quantos == 1) Cores.TINTA_CLARA else Cores.TINTA, forte = c.quantos > 1))
             for (i in 0 until childCount) getChildAt(i).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            contentDescription = (if (g.pedeEntrada) "Entrou " else "") + TextosGastos.reais(g.centavos) + ", " + listOf(g.nome, g.tipo, quando).filter { it.isNotEmpty() }.joinToString(", ")
+            contentDescription = falado
             accessibilityDelegate = comoBotao
-            setOnClickListener { tocarCard(g) }
+            setOnClickListener { tocarCard(c) }
         }
         p.comFoco(v)
-        ligarArraste(v, g)
+        ligarArraste(v, c)
         vistasCards[g.id] = v
-        pintarCard(v, g.id == escolhido)
+        pintarCard(v, escolhido in c.ids)
         return v
     }
+
+    private fun pintarCards() = vistasCards.forEach { (id, v) -> pintarCard(v, esperam.firstOrNull { it.primeiro.id == id }?.let { escolhido in it.ids } == true) }
 
     private fun pintarCard(v: View, marcado: Boolean) {
         v.isSelected = marcado
@@ -229,21 +272,21 @@ internal class BlocoOrganizar(
         baixo.minimumHeight = alturaDasOpcoes
         baixo.removeAllViews()
         alvos.clear()
-        val g = focado()
+        val g = focado()?.primeiro
         when (nova) {
             Grade.SAIDA -> {
                 emLinhas(Categorias.SAIDA.map { alvo(it) })
-                val semSinal = (g?.let { listOf(it) } ?: livro.pendentes.take(CARDS_NA_TELA)).any { it.sinal == ResumoAviso.Sinal.NENHUM }
+                val semSinal = (g?.let { listOf(it) } ?: esperam.take(CARDS_NA_TELA).map { it.primeiro }).any { it.sinal == ResumoAviso.Sinal.NENHUM }
                 emLinhas(listOfNotNull(
-                    alvo(Categorias.E_MEU, "entre contas minhas"), alvo(Categorias.IGNORAR, "não conta"),
-                    if (semSinal) alvo(ENTROU, "salário e outros") else null,
+                    alvo(Categorias.E_MEU, "minhas contas"), alvo(Categorias.IGNORAR, "não conta"),
+                    if (semSinal) alvo(ENTROU, "salário e outros") else null, depoisSeServe(),
                 ))
             }
             Grade.ENTRADA -> {
                 emLinhas(listOf(alvo(Categorias.SALARIO, "abre o mês"), alvo(Categorias.OUTRAS_ENTRADAS, "vale, venda, 13º"), alvo(Categorias.REEMBOLSO, "desconta de um gasto")))
                 emLinhas(listOfNotNull(
-                    alvo(Categorias.E_MEU, "entre contas minhas"), alvo(Categorias.IGNORAR, "não conta"),
-                    if (g != null && !g.pedeEntrada) alvo(FOI_GASTO, "voltar") else null,
+                    alvo(Categorias.E_MEU, "minhas contas"), alvo(Categorias.IGNORAR, "não conta"),
+                    if (g != null && !g.pedeEntrada) alvo(FOI_GASTO, "voltar") else null, depoisSeServe(),
                 ))
             }
             Grade.REEMBOLSO -> {
@@ -252,6 +295,9 @@ internal class BlocoOrganizar(
             }
         }
     }
+
+    /** Com um card só, não há fila. */
+    private fun depoisSeServe(): View? = if (esperam.size > 1) alvo(DEPOIS, "fim da fila") else null
 
     /** Três por linha; com letra muito grande, duas, para o nome caber inteiro. */
     private fun emLinhas(itens: List<View>) = itens.chunked(if (tela.resources.configuration.fontScale > 1.5f) 2 else 3).forEach { tres ->
@@ -290,60 +336,117 @@ internal class BlocoOrganizar(
 
     // ---------- tocar ----------
 
-    private fun tocarCard(g: Gasto) {
+    private fun tocarCard(c: CardDeGastos) {
         if (ocupado) return
-        escolhido = if (escolhido == g.id) null else g.id
+        escolhido = if (escolhido in c.ids) null else c.primeiro.id
         reembolsoId = null
-        vistasCards.forEach { (id, v) -> pintarCard(v, id == escolhido) }
-        desenharBaixo(gradePara(focado()))
+        pintarCards()
+        mostrarBotao()
+        desenharBaixo(gradePara(focado()?.primeiro))
         dizer(dicaPadrao())
         if (escolhido != null) mostrarCategorias()
     }
 
     private fun tocarAlvo(nome: String) {
         if (ocupado) return
-        val g = focado()
+        val c = focado()
         when {
             nome == CANCELAR -> { reembolsoId = null; desenhar() }
-            g != null -> soltarEm(g, nome)
-            nome == ENTROU || nome == FOI_GASTO -> dizer("Toque primeiro no card.")
+            c != null -> soltarEm(c, nome)
+            nome == ENTROU || nome == FOI_GASTO || nome == DEPOIS -> dizer("Toque primeiro no card.")
             else -> aoAbrir(nome)
         }
     }
 
-    private fun soltarEm(g: Gasto, nome: String) {
+    private fun soltarEm(c: CardDeGastos, nome: String) {
+        val g = c.primeiro
         when {
-            reembolsoId == g.id -> guardarEscolha(g, Categorias.REEMBOLSO, nome)
-            nome == Categorias.REEMBOLSO -> { reembolsoId = g.id; pedirDetalhe(g, Grade.REEMBOLSO, "Reembolso de quê? Escolha a categoria que ele desconta.") }
-            nome == ENTROU -> { entrouId = g.id; pedirDetalhe(g, Grade.ENTRADA, "O que é este dinheiro?") }
-            nome == FOI_GASTO -> { entrouId = null; pedirDetalhe(g, Grade.SAIDA, "Agora toque na categoria.") }
-            else -> guardarEscolha(g, nome, "")
+            nome == DEPOIS -> deixarParaDepois(c)
+            reembolsoId == g.id -> guardarEscolha(c, Categorias.REEMBOLSO, nome)
+            // A mesma empresa paga o salário e o 13º, e cada reembolso desconta de um gasto: num grupo, ele diz qual.
+            c.quantos > 1 && (nome == Categorias.SALARIO || nome == Categorias.REEMBOLSO) -> { marcar(c); verUmPorUm(c, nome) }
+            nome == Categorias.REEMBOLSO -> { reembolsoId = g.id; pedirDetalhe(c, Grade.REEMBOLSO, "Reembolso de quê? Escolha a categoria que ele desconta.") }
+            nome == ENTROU -> { entrouId = g.id; pedirDetalhe(c, Grade.ENTRADA, "O que é este dinheiro?") }
+            nome == FOI_GASTO -> { entrouId = null; pedirDetalhe(c, Grade.SAIDA, "Agora toque na categoria.") }
+            c.quantos > 1 && nome in Categorias.SISTEMA -> { marcar(c); confirmarQueSai(c, nome) }
+            else -> guardarEscolha(c, nome, "")
         }
     }
 
+    private fun marcar(c: CardDeGastos) {
+        escolhido = c.primeiro.id
+        pintarCards()
+        mostrarBotao()
+        desenharBaixo(gradePara(c.primeiro))
+        dizer(dicaPadrao())
+    }
+
     /** A escolha tem um segundo passo: o card continua marcado e só as opções de baixo mudam. */
-    private fun pedirDetalhe(g: Gasto, nova: Grade, frase: String) {
-        escolhido = g.id
-        vistasCards.forEach { (id, v) -> pintarCard(v, id == g.id) }
+    private fun pedirDetalhe(c: CardDeGastos, nova: Grade, frase: String) {
+        escolhido = c.primeiro.id
+        pintarCards()
+        mostrarBotao()
         desenharBaixo(nova)
         dizer(frase)
     }
 
-    private fun guardarEscolha(g: Gasto, categoria: String, reembolsoDe: String) {
-        val conhecia = livro.lugares.any { it.chave == LivroCategorias.chaveDe(g) }
-        // Quando o aviso não diz se entrou ou saiu, as opções em que ele tocou dizem.
-        val disse = if (g.id == entrouId) ResumoAviso.Sinal.ENTRADA else ResumoAviso.Sinal.SAIDA
-        val guardou = guardar({ it.escolher(g.id, categoria, reembolsoDe, disse) }) { m ->
-            val aprendeu = !conhecia && Livro.ler(tela).lugares.any { it.chave == LivroCategorias.chaveDe(g) }
-            buildString {
-                append(TextosGastos.reais(g.centavos)).append(" foi para ").append(Categorias.rotulo(categoria))
-                if (reembolsoDe.isNotEmpty()) append(" de ").append(reembolsoDe)
-                append('.')
-                when (m.juntos) { 0 -> Unit; 1 -> append(" Mais 1 do mesmo lugar foi junto."); else -> append(" Mais ${m.juntos} do mesmo lugar foram junto.") }
-                if (aprendeu) append(" Da próxima vez, este lugar entra sozinho.")
+    private fun confirmarQueSai(c: CardDeGastos, nome: String) {
+        val (titulo, explica) = TextosDosCards.confirmar(c, nome)
+        AlertDialog.Builder(tela).setTitle(titulo).setMessage(explica)
+            .setPositiveButton(if (nome == Categorias.E_MEU) "Marcar como É meu" else "Ignorar") { _, _ -> guardarEscolha(c, nome, "") }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    /**
+     * Os gastos do card, um por linha. O que ele separa aqui não leva os outros nem ensina o lugar. [entrada]: Salário ou Reembolso, que
+     * ele já escolheu e falta dizer de qual.
+     */
+    private fun verUmPorUm(c: CardDeGastos, entrada: String? = null) {
+        val cabeca = p.coluna().apply {
+            setPadding(p.dp(24), p.dp(20), p.dp(24), p.dp(8))
+            addView(p.titulo(if (entrada == null) c.primeiro.nome else if (entrada == Categorias.SALARIO) "Qual destes é o salário?" else "Qual destes é o reembolso?"))
+            addView(p.rotulo(if (entrada == null) "Toque só nos que são diferentes. Os outros continuam juntos." else "Os outros continuam juntos no card.", 15f, Cores.TINTA_CLARA),
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = p.dp(4) })
+        }
+        AlertDialog.Builder(tela)
+            .setCustomTitle(cabeca)
+            .setItems(c.gastos.map { TextosGastos.reais(it.centavos) + " · " + Horas.nomeDoDia(it.ms, TelaGastos.agora()) }.toTypedArray()) { _, i ->
+                val g = c.gastos[i]
+                when (entrada) {
+                    null -> separar.abrir(g)
+                    Categorias.REEMBOLSO -> separar.escolherReembolso(g)
+                    else -> guardarSeparado { it.escolher(g.id, entrada) }
+                }
             }
+            .setNegativeButton("Fechar", null)
+            .show()
+    }
+
+    private fun deixarParaDepois(c: CardDeGastos) {
+        val feito = Livro.tentar(tela) { it.deixarParaDepois(c.ids) }
+        recomecarEscolha()
+        desenhar(if (feito == null) Livro.SEM_GRAVAR else "Foi para o fim da fila. Continua sem categoria.")
+        // O Desfazer aqui voltaria a escolha anterior, e não esta. Ele reaparece na próxima.
+        desfazer.visibility = View.GONE
+        aoMudar()
+        focarPrimeiroCard()
+    }
+
+    private fun guardarEscolha(c: CardDeGastos, categoria: String, reembolsoDe: String) {
+        val chave = LivroCategorias.chaveDe(c.primeiro)
+        val conhecia = livro.lugares.any { it.chave == chave }
+        // Quando o aviso não diz se entrou ou saiu, as opções em que ele tocou dizem.
+        val disse = if (c.primeiro.id == entrouId) ResumoAviso.Sinal.ENTRADA else ResumoAviso.Sinal.SAIDA
+        val guardou = guardar({ it.escolherCard(c.ids, categoria, reembolsoDe, disse) }) {
+            TextosDosCards.depois(c, categoria, reembolsoDe, aprendeu = !conhecia && Livro.ler(tela).lugares.any { it.chave == chave })
         }
         if (guardou) focarPrimeiroCard()
+    }
+
+    /** Um gasto saiu do card. A frase diz para onde ele foi, com o Desfazer do lado; os outros continuam juntos no card. */
+    private fun guardarSeparado(acao: (LivroCategorias) -> Mudanca?) {
+        guardar(acao) { m -> m.gastoQueFoi.let { TextosDosCards.depois(CardDeGastos.de(it), it.categoria, it.reembolsoDe, aprendeu = false) } + " Os outros continuam juntos." }
     }
 
     /** Muda o caderno, guarda o passo para o Desfazer e redesenha. A ação devolve null quando o gasto já não aceita a mudança. */
@@ -392,7 +495,7 @@ internal class BlocoOrganizar(
      * vale: segurar e arrastar é um gesto do próprio leitor.
      */
     @SuppressLint("ClickableViewAccessibility")
-    private fun ligarArraste(v: View, g: Gasto) {
+    private fun ligarArraste(v: View, c: CardDeGastos) {
         // Onde está o dedo deste card, para ele sair de baixo dele quando o toque longo termina.
         var dedoX = 0f
         var dedoY = 0f
@@ -401,7 +504,7 @@ internal class BlocoOrganizar(
             if (ocupado) return@setOnLongClickListener true
             // Um toque longo de teclado ou de acessibilidade não tem dedo para soltar o card depois.
             if (!dedoNaTela || leitorDeTela()) return@setOnLongClickListener false
-            levantar(Arraste(g, v, dedoX, dedoY, rolagem.scrollY))
+            levantar(Arraste(c, v, dedoX, dedoY, rolagem.scrollY))
             true
         }
         v.isLongClickable = !leitorDeTela()
@@ -429,11 +532,12 @@ internal class BlocoOrganizar(
         arrastando = a
         // Daqui até soltar, o dedo leva o card e a tela não rola com ele.
         rolagem.requestDisallowInterceptTouchEvent(true)
-        if (reembolsoId != a.gasto.id) reembolsoId = null
-        escolhido = a.gasto.id
+        if (reembolsoId != a.card.primeiro.id) reembolsoId = null
+        escolhido = a.card.primeiro.id
+        mostrarBotao()
         vistasCards.forEach { (_, v) -> pintarCard(v, false) }
-        desenharBaixo(gradePara(a.gasto))
-        dizer(fraseSolte(a.gasto))
+        desenharBaixo(gradePara(a.card.primeiro))
+        dizer(fraseSolte(a.card))
         // A frase no título não muda a altura da tela com o card no ar.
         titulo.maxHeight = titulo.height
         titulo.minHeight = titulo.height
@@ -470,7 +574,7 @@ internal class BlocoOrganizar(
         if (!a.andou) return
         val sob = alvoEm(a.agoraX, a.agoraY)
         alvos.forEach { (v, nome) -> pintarAlvo(v, nome, v === sob?.first) }
-        val frase = sob?.let { "Solte para pôr em ${Categorias.rotulo(it.second)}." } ?: fraseSolte(a.gasto)
+        val frase = sob?.let { (_, nome) -> when { nome == DEPOIS -> "Solte para deixar para depois."; a.card.quantos > 1 -> "Solte para pôr ${TextosDosCards.quantos(a.card)} em ${Categorias.rotulo(nome)}."; else -> "Solte para pôr em ${Categorias.rotulo(nome)}." } } ?: fraseSolte(a.card)
         dizer(frase)
         // O card na mão tapa a frase de baixo: a mesma vai no título, acima dos cards. Se não cabe numa linha (letra grande), só a categoria.
         val emCima = if (titulo.paint.measureText(frase) <= titulo.width) frase else sob?.let { Categorias.rotulo(it.second) }.orEmpty()
@@ -509,7 +613,7 @@ internal class BlocoOrganizar(
         }
     }
 
-    private fun fraseSolte(g: Gasto) = if (g.pedeEntrada) "Solte em cima do que é este dinheiro." else "Solte em cima da categoria."
+    private fun fraseSolte(c: CardDeGastos) = if (c.primeiro.pedeEntrada) "Solte em cima do que é este dinheiro." else "Solte em cima da categoria."
 
     private fun soltar(a: Arraste, nome: String?) {
         baixar(a)
@@ -517,7 +621,7 @@ internal class BlocoOrganizar(
             recomecarEscolha()
             desenhar("Voltou para o lugar. Solte em cima de uma categoria.")
         } else {
-            soltarEm(a.gasto, nome)
+            soltarEm(a.card, nome)
         }
         aoMudar()
     }
@@ -525,7 +629,7 @@ internal class BlocoOrganizar(
     /** Segurou e soltou sem sair do lugar: vale como um toque que marca o card. */
     private fun pousar(a: Arraste) {
         baixar(a)
-        vistasCards.forEach { (id, v) -> pintarCard(v, id == escolhido) }
+        pintarCards()
         dizer(dicaPadrao())
         mostrarCategorias()
         aoMudar()
@@ -533,7 +637,7 @@ internal class BlocoOrganizar(
 
     private fun baixar(a: Arraste) {
         arrastando = null
-        contar(livro.pendentes.size)
+        contar(esperam.size)
         rolagem.removeCallbacks(rolarNaBorda)
         ultimoQuadro = 0
         vista.translationZ = 0f
@@ -553,7 +657,7 @@ internal class BlocoOrganizar(
 
     // ---------- miudezas ----------
 
-    private fun focado(): Gasto? = escolhido?.let { livro.gasto(it) }
+    private fun focado(): CardDeGastos? = escolhido?.let { id -> esperam.firstOrNull { id in it.ids } }
 
     private fun gradePara(g: Gasto?): Grade = when {
         g != null && g.id == reembolsoId -> Grade.REEMBOLSO
@@ -562,9 +666,8 @@ internal class BlocoOrganizar(
     }
 
     private fun dicaPadrao(): String = when {
-        livro.pendentes.isEmpty() -> "Não sobrou nada sem categoria."
-        focado()?.pedeEntrada == true -> "Agora toque no que é este dinheiro."
-        focado() != null -> "Agora toque na categoria."
+        esperam.isEmpty() -> "Não sobrou nada sem categoria."
+        focado() != null -> focado()!!.let { TextosDosCards.antes(it, livro.aprendeNo(it)) }
         leitorDeTela() -> "Toque num card e depois na categoria."
         grade == Grade.ENTRADA -> "Segure um card e arraste até o que ele é, ou toque nele e depois na opção."
         else -> "Segure um card e arraste até a categoria, ou toque nele e depois nela."
@@ -598,6 +701,7 @@ internal class BlocoOrganizar(
         const val ENTROU = "Entrou dinheiro"
         const val FOI_GASTO = "Foi gasto"
         const val CANCELAR = "Cancelar"
+        const val DEPOIS = "Depois"
         private val comoBotao = Pecas.comoBotao()
     }
 }

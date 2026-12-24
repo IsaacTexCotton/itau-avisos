@@ -44,8 +44,8 @@ caído) entra como Ignorar, porque o extrato já trouxe aquele gasto. Duas compr
 ## O que cada linha vira
 
 - Compra no débito e Pix: iguais aos do aviso. Lugar conhecido entra sozinho; Pix pergunta.
-- Estorno acompanha a compra de mesmo valor e mesmo lugar, até 90 dias antes.
-- Cofrinho, aplicação, resgate e pagamento da fatura do cartão: "É meu", posto pelo app. Não é gasto (decisões de 15/12) e não vai ao script.
+- Estorno acompanha a compra de mesmo valor e mesmo nome, até 90 dias antes, se for a única (0.15.0); senão pergunta.
+- Cofrinho, aplicação, resgate e pagamento da fatura do cartão do Itaú (só ela, desde a 0.15.0): "É meu", posto pelo app. Não é gasto (decisões de 15/12) e não vai ao script.
 - Salário: card, porque a mesma empresa paga vale e 13º.
 - Compra no crédito não vem no extrato da conta.
 

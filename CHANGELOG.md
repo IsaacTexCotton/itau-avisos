@@ -8,6 +8,32 @@ Segue o formato Keep a Changelog e versões SemVer.
 - **O GitHub publica o script sozinho** quando a mudança entra na main, no mesmo endereço, sem copiar e colar. Confere antes e depois, e volta à
   versão anterior se algo falhar. A autorização é feita uma vez (`docs/publicar-script.md`).
 
+## [0.15.0] - 2026-12-24
+
+### Adicionado (app 0.15.0, um card por lugar)
+- **Um card por lugar ou pessoa.** Os gastos do mesmo lugar que esperam categoria viram um card só, com a soma e quantas vezes. Uma escolha
+  vale para todos os que o card mostra, também nos Pix. O próximo Pix da mesma pessoa continua perguntando.
+- **Primeiro o que mais pesa no mês.** Os gastos antigos vêm depois e podem esperar.
+- **Quantos vão mudar, antes do toque**, e o botão "Ver os 12" para separar só os que são diferentes.
+- **Depois:** manda para o fim da fila um nome que você não reconhece.
+- É meu e Ignorar, num card de vários, pedem confirmação, porque tiram do total. Salário e Reembolso perguntam qual deles.
+- Ao guardar um extrato, o app diz em quantos cards ele coube e quantos já entraram na categoria do lugar.
+
+### Alterado (app 0.15.0)
+- Responder na notificação vale só para aquele gasto, também em "Outra", que abre o app. Os antigos do mesmo lugar esperam no app.
+- O lembrete da noite conta só o que chegou por aviso, sem cobrar o extrato inteiro.
+- "Este e os próximos" diz, antes e depois, quantos outros gastos mudam junto.
+- Na Lista, tocar no aviso que o extrato já trazia explica por que ele não conta, com a opção "São dois gastos".
+
+### Corrigido (app 0.15.0)
+- **Gasto contado em dobro:** o aviso que o extrato já trazia voltava a contar ao corrigir o lugar com "este e os próximos".
+- **Pagamento de cartão de loja ou de outro banco** saía do total sem perguntar. Agora só a fatura do Itaú vira "É meu" sozinha.
+- **Cartão de débito sem o nome da loja** também era tratado como fatura. Agora pergunta.
+- **Estorno do extrato** podia seguir uma compra de nome só parecido. Agora o nome tem de ser o mesmo, e a compra, uma só.
+- O que a versão anterior tinha posto errado nesses dois casos volta para os cards uma vez, ao abrir o app.
+- **Estorno que chega por aviso:** volta para os cards junto com a compra ao desfazer, e desconta também da compra que o extrato já tinha trazido.
+- Desfazer leva junto o que entrou por aquela escolha enquanto isso.
+
 ## [0.14.0] - 2026-12-24
 
 ### Corrigido (app 0.14.0, conferência do extrato)

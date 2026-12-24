@@ -11,6 +11,7 @@ import android.net.Uri
 import app.itauavisos.core.Categorias
 import app.itauavisos.core.Gasto
 import app.itauavisos.core.LivroCategorias
+import app.itauavisos.core.TextosDosCards
 import app.itauavisos.core.TextosGastos
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -69,7 +70,8 @@ object Perguntas {
 
     /** O lembrete da noite. O vigia chama a cada 15 minutos; a regra do caderno deixa passar uma vez por dia. */
     fun lembrarSeForHora(ctx: Context, agoraMs: Long = System.currentTimeMillis()): Boolean {
-        val sobraram = Livro.guarda(ctx).mudar { it.lembrar(agoraMs) }
+        // Abre no gasto mais novo: num extrato grande, o card dele poderia estar lá no fim.
+        val (sobraram, maisNovo) = Livro.guarda(ctx).mudar { l -> l.lembrar(agoraMs) to l.pendentes.firstOrNull { it.importadoMs == 0L }?.id }
         if (sobraram == 0) return false
         criarCanal(ctx)
         // O lembrete junta todas as perguntas numa só.
@@ -79,7 +81,7 @@ object Perguntas {
             .setSmallIcon(R.drawable.ic_canhoto_notificacao)
             .setContentTitle(titulo)
             .setContentText("Toque para organizar.")
-            .setContentIntent(abrirCards(ctx, null))
+            .setContentIntent(abrirCards(ctx, maisNovo))
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)
             // Só a quantidade, sem valor nem nome: pode aparecer com o celular bloqueado.
@@ -88,11 +90,12 @@ object Perguntas {
         return true
     }
 
-    /** Tira da barra as perguntas que já foram respondidas, em qualquer lugar do app. */
+    /** Tira da barra as perguntas que já foram respondidas, em qualquer lugar do app. O lembrete só fala dos avisos, não do extrato. */
     fun arrumar(ctx: Context) {
-        val esperam = Livro.ler(ctx).pendentes.map { it.id }.toSet()
+        val livro = Livro.ler(ctx)
+        val esperam = livro.pendentes.map { it.id }.toSet()
         perguntasNaBarra(ctx).filter { it !in esperam }.forEach { gerente(ctx).cancel(it, ID_PERGUNTA) }
-        if (esperam.isEmpty()) gerente(ctx).cancel(ID_LEMBRETE)
+        if (livro.esperandoDeAviso == 0) gerente(ctx).cancel(ID_LEMBRETE)
     }
 
     /** O toque num palpite da notificação. */
@@ -103,8 +106,14 @@ object Perguntas {
             return
         }
         arrumar(ctx)
-        val texto = "Foi para ${Categorias.rotulo(categoria)}. Para trocar, toque aqui."
-        val lista = PendingIntent.getActivity(
+        // A resposta vale para este gasto. Os antigos do mesmo lugar continuam no card deles.
+        val antigos = Livro.ler(ctx).esperamComo(gasto)
+        val texto = "Foi para ${Categorias.rotulo(categoria)}. " + when (antigos) {
+            0 -> "Para trocar, toque aqui."
+            1 -> "Há mais 1 ${TextosDosCards.daqui(gasto)} esperando no app."
+            else -> "Há mais $antigos ${TextosDosCards.daqui(gasto)} esperando no app."
+        }
+        val lista = if (antigos > 0) abrirCards(ctx, null) else PendingIntent.getActivity(
             ctx, 5, Intent(ctx, TelaLista::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         gerente(ctx).notify(id, ID_PERGUNTA, Notification.Builder(ctx, CANAL)

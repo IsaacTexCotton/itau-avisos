@@ -178,3 +178,15 @@ O script não muda.
 | Conferir | Leia o alto da tela do extrato | Quase todos os dias conferidos; compare 3 linhas com o app do Itaú |
 | Já guardadas | Se o extrato de 23/12 ainda está no app | "já tinham entrado por um extrato", sem repetir |
 | Liberar | Num dia que não bate, toque em "Liberar" | A janela mostra a diferença; só as linhas daquele dia entram |
+
+## 11. Um card por lugar (app 0.15.0)
+
+| Caso | O que fazer | Esperado |
+|---|---|---|
+| Abrir | Instale por cima e abra Gastos | Os cards mostram a soma e "12 vezes"; o que mais pesa no mês vem primeiro |
+| Antes do toque | Toque num card de vários | A frase diz quantos mudam e a soma, e aparece "Ver os..." |
+| Escolher | Toque na categoria, ou arraste o card | Todos vão juntos; "Desfazer" devolve todos |
+| Separar | "Ver os..." → toque num diferente → escolha a categoria | Só ele sai; o card fica com um a menos |
+| Depois | Num nome que você não reconhece, toque em "Depois" | O card vai para o fim e outro toma o lugar |
+| Já importado | Procure um pagamento de cartão de loja, se houver | Voltou para os cards |
+| Notificação | Responda um gasto novo de um lugar com gastos antigos | Só ele muda, e a frase diz quantos esperam |

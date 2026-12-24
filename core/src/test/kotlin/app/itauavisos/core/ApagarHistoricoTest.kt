@@ -325,11 +325,12 @@ class ApagarHistoricoTest {
         importar(linha("2026-12-22", "COMPRA DÉBITO", "LOJA A", -5000))
         val c = compra("LOJA A", "50,00")
         val e = chega("Compra estornada", "A compra de R$ 50,00 no cartão final #a1b2, em LOJA A, foi estornada.", agora - 1000)
-        assertEquals(listOf(Categorias.IGNORAR, Categorias.IGNORAR, c.id), listOf(c.categoria, e.categoria, e.segue))
+        // O estorno desconta da linha do extrato, que é a que conta. Até a 0.14.0 ele ia para Ignorar, e o total ficava maior.
+        assertEquals(listOf(Categorias.IGNORAR, "Mercado", c.id), listOf(c.categoria, e.categoria, e.segue))
         livro.apagar(tudo = false, agoraMs = agora); reabrir()
         assertEquals("Mercado" to "Mercado", livro.gasto(c.id)!!.categoria to livro.gasto(e.id)!!.categoria)
         livro.desfazerApagar(agora); reabrir()
-        assertEquals(Categorias.IGNORAR to Categorias.IGNORAR, livro.gasto(c.id)!!.categoria to livro.gasto(e.id)!!.categoria)
+        assertEquals(Categorias.IGNORAR to "Mercado", livro.gasto(c.id)!!.categoria to livro.gasto(e.id)!!.categoria)
     }
 
     @Test fun `a passagem devolvida aos cards, apagada e importada de novo, tambem corrige o script`() {

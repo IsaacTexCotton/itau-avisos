@@ -350,6 +350,23 @@ class ApagarHistoricoTest {
         assertEquals("", livro.gasto(a.id)!!.categoria)
     }
 
+    /** Prometido no PR 32. */
+    @Test fun `o aviso ignorado volta a contar mesmo depois que ele e a linha sairam da lista`() {
+        importar(linha("2026-12-22", "PIX ENVIADO", "MARINA EXEMPLO", -2000))
+        val a = pix("Marina Exemplo"); enviarTudo()
+        val depois = agora + 70 * dia
+        livro.limpar(depois); livro.limpar(depois + 1); reabrir()
+        assertEquals(emptyList(), livro.todos)
+        // Um extrato antigo de novo: a linha já entrou, e o aviso repetido não serve de par para outra.
+        val outro = PlanoExtrato.montar(Extrato(List(2) { linha("2026-12-22", "PIX ENVIADO", "MARINA EXEMPLO", -2000) }, emptyMap(), 0), livro, depois)
+        assertEquals(listOf(SituacaoItem.JA_ENTROU, SituacaoItem.NOVO), outro.itens.map { it.situacao })
+        assertEquals(1, livro.apagar(tudo = false, agoraMs = depois)!!.quantos); reabrir()
+        assertEquals(setOf(a.id to ""), livro.paraEnviar(50).filter { it.id == a.id }.map { it.id to it.categoria }.toSet())
+        enviarTudo()
+        livro.desfazerApagar(depois + dia); reabrir()
+        assertEquals(Categorias.IGNORAR, livro.paraEnviar(50).single { it.id == a.id }.categoria)
+    }
+
     @Test fun `depois do desfazer, a tela nao diz mais que os totais contam o que foi apagado`() {
         compra("LOJA A")
         livro.apagar(tudo = true, avisos = avisos, agoraMs = agora); enviarTudo()

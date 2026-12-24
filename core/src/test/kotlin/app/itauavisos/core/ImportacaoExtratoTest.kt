@@ -303,6 +303,89 @@ class ImportacaoExtratoTest {
         assertEquals(listOf(-500L), p.conferido.naoFecham.map { it.diferenca })
     }
 
+    @Test fun `quando a conta fecha sem o cofrinho, a linha do cofrinho nao foi conferida`() {
+        val p = plano(
+            compra("2026-12-06", "BAR EXEMPLO", 300), compra("2026-12-05", "PADARIA EXEMPLO", 1000), l("2026-12-05", "RESGATE", "COFRINHOS", 5000), compra("2026-12-04", "MERCADO EXEMPLO", 2000),
+            saldos = mapOf("2026-12-06" to 6700L, "2026-12-05" to 7000L, "2026-12-04" to 8000L, "2026-12-03" to 10000L),
+        )
+        assertEquals(listOf(true, true, null, true), p.itens.map { it.fecha })
+    }
+
+    @Test fun `num dia aberto, a linha do cofrinho tambem espera ele liberar`() {
+        val p = plano(
+            compra("2026-12-07", "BAR EXEMPLO", 100), l("2026-12-07", "RESGATE", "COFRINHOS", 700), compra("2026-12-06", "LOJA EXEMPLO", 300),
+            compra("2026-12-05", "PADARIA EXEMPLO", 1000), l("2026-12-05", "RESGATE", "COFRINHOS", 5000), compra("2026-12-04", "MERCADO EXEMPLO", 2000),
+            saldos = mapOf("2026-12-07" to 6000L, "2026-12-06" to 6700L, "2026-12-05" to 7000L, "2026-12-04" to 8000L, "2026-12-03" to 10000L),
+        )
+        assertEquals(listOf(false, false, true, true, null, true), p.itens.map { it.fecha })
+    }
+
+    @Test fun `um dia que nao bate entra se ele liberar, e so esse dia`() {
+        val p = plano(
+            compra("2026-12-07", "BAR EXEMPLO", 700), compra("2026-12-05", "PADARIA EXEMPLO", 1000), compra("2026-12-04", "MERCADO EXEMPLO", 2000),
+            saldos = mapOf("2026-12-07" to 5000L, "2026-12-05" to 6500L, "2026-12-04" to 9999L, "2026-12-03" to 10000L),
+        )
+        assertEquals(listOf(false, false, false), p.itens.map { it.fecha })
+        val todos = p.itens.map { it.gasto.id }.toSet()
+        assertEquals(0, livro.importar(p.itens, todos, agora))
+        assertEquals(1, livro.importar(p.itens, todos, agora, liberados = setOf("2026-12-05")))
+        assertEquals(listOf("PADARIA EXEMPLO"), livro.todos.map { it.quem })
+        assertEquals(listOf(null, true, null), p.itens.map { livro.marcaDoExtrato(it.gasto.id) }, "os outros dias continuam novos")
+    }
+
+    // ---------- a mesma linha, lida com outro nome ----------
+
+    @Test fun `linha que ja entrou com o tipo e o nome juntos nao entra de novo quando a leitura os separa`() {
+        // Sem as colunas, o app de antes guardava "DEBITO AUTOMATICO LUZ" tudo no tipo, e o código da linha era outro.
+        plano(l("2026-12-05", "DEBITO AUTOMATICO LUZ", "", -9000), compra("2026-12-05", "PADARIA EXEMPLO", 1000)).guardarMarcados()
+        livro.escolher(livro.todos.first { "LUZ" in it.quem }.id, "Casa")
+        val certo = arrayOf(l("2026-12-05", "DEBITO AUTOMATICO", "LUZ", -9000), l("2026-12-05", "DEBITO AUTOMATICO", "AGUA", -9000), compra("2026-12-05", "PADARIA EXEMPLO", 1000))
+        val p = plano(*certo)
+        assertEquals(listOf(SituacaoItem.JA_ENTROU, SituacaoItem.NOVO, SituacaoItem.JA_ENTROU), p.situacoes())
+        assertEquals(1, p.guardarMarcados())
+        assertEquals(3, livro.todos.size)
+        assertEquals("Casa", livro.todos.first { "LUZ" in it.quem }.categoria)
+        assertEquals(setOf(SituacaoItem.JA_ENTROU), plano(*certo).situacoes().toSet())
+    }
+
+    @Test fun `se o nome nao decide qual das duas ja entrou, nenhuma entra sozinha`() {
+        val bia = l("2026-12-05", "PIX TRANSF BIA", "", -5000); val ana = l("2026-12-05", "PIX TRANSF ANA", "", -5000)
+        val antes = plano(bia, ana)
+        livro.importar(antes.itens, setOf(antes.itens[0].gasto.id), agora)
+        val p = plano(l("2026-12-05", "PIX TRANSF", "BIA", -5000), l("2026-12-05", "PIX TRANSF", "ANA", -5000))
+        assertEquals(listOf(SituacaoItem.PARECE, SituacaoItem.PARECE), p.situacoes())
+        assertTrue(p.itens.none { it.marcado })
+        assertEquals(5000L, p.itens[0].parecido!!.centavos)
+    }
+
+    @Test fun `na terceira vez, uma linha nova de mesmo dia e valor nao some`() {
+        plano(l("2026-12-05", "PIX TRANSF BIA", "", -500)).guardarMarcados()
+        val bia = l("2026-12-05", "PIX TRANSF", "BIA", -500)
+        assertEquals(listOf(SituacaoItem.JA_ENTROU), plano(bia).also { it.guardarMarcados() }.situacoes())
+        assertEquals(SituacaoItem.PARECE, plano(bia, l("2026-12-05", "PIX TRANSF", "CAIO", -500)).situacoes()[1])
+    }
+
+    @Test fun `a linha em duvida continua dona do aviso dela, para o aviso nao esconder outra`() {
+        avisoPix("Ana Exemplo", "5,00", "2026-12-05T10:00:00-03:00")
+        plano(l("2026-12-05", "DEBITO AUTOMATICO", "ANA EXEMPLO", -500), l("2026-12-05", "PIX ENVIADO", "ANA EXEMPLO", -500)).guardarMarcados()
+        val p = plano(l("2026-12-05", "DEBITO", "AUTOMATICO ANA", -500), l("2026-12-05", "PIX ENVIADO ANA", "EXEMPLO", -500), l("2026-12-07", "PIX ENVIADO", "ANA EXEMPLO", -500))
+        assertEquals(SituacaoItem.NOVO, p.itens[2].situacao, "${p.situacoes()}")
+    }
+
+    @Test fun `isso vale tambem depois que a lista esqueceu a linha`() {
+        plano(l("2026-12-05", "DEBITO AUTOMATICO LUZ", "", -9000)).guardarMarcados()
+        while (livro.paraEnviar(50).isNotEmpty()) livro.marcarEnviadas(livro.paraEnviar(50))
+        livro.limpar(agora + 70 * dia)
+        assertEquals(0, livro.todos.size)
+        assertEquals(listOf(SituacaoItem.JA_ENTROU), plano(l("2026-12-05", "DEBITO AUTOMATICO", "LUZ", -9000)).situacoes())
+    }
+
+    @Test fun `depois de apagar o extrato, a linha volta a ser nova`() {
+        plano(l("2026-12-05", "DEBITO AUTOMATICO LUZ", "", -9000)).guardarMarcados()
+        livro.apagar(tudo = false, agoraMs = agora)
+        assertEquals(listOf(SituacaoItem.NOVO), plano(l("2026-12-05", "DEBITO AUTOMATICO", "LUZ", -9000)).situacoes())
+    }
+
     // ---------- envio ----------
 
     @Test fun `vai ao script com data, valor e tipo, sem o nome`() {

@@ -18,6 +18,7 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
   conferido pelo saldo e comparado com os avisos (`docs/superpowers/specs/2026-12-22-extrato-pdf-design.md`). Nunca pedir nem usar um extrato
   de verdade: os testes usam `ferramentas/extrato-inventado.py`. O relatório da leitura (`RelatorioExtrato.kt`, `TelaRelatorio`) só tem
   contagens: um teste troca nomes, valores e ano e exige o mesmo texto; campo novo nele precisa passar nesse teste.
+  A conferência com o saldo junta dias vizinhos: o saldo de um dia pode não trazer o que foi feito à noite (`ConferenciaExtrato`).
   Apagar o histórico (`TelaApagar`, `Apagamento.kt`): a cópia do Desfazer, as ordens ao script (Ignorar) e os avisos que não voltam ficam no
   próprio caderno, numa gravação só (`docs/superpowers/specs/2026-12-24-apagar-historico-design.md`).
   Tela Gastos (`TelaGastos`), a única dos gastos: números, cards para organizar (`BlocoOrganizar`) e gráficos

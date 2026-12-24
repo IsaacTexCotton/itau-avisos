@@ -50,4 +50,4 @@ Apagar só o extrato deixa o resumo idêntico ao de antes de importar; "Tudo" ze
 - Cabem cerca de 150 ordens por vez na fila do script, e o app espera cada vez mais entre as tentativas: centenas de gastos levam de 15 minutos a
   uma hora para sair dos números.
 - O Desfazer manda a categoria que está no app. A que foi posta só na planilha, ou pela lista "Meus nomes" de lá, não volta sozinha.
-- Passados 60 dias da importação, o aviso repetido não volta a contar se o extrato for apagado.
+- Só até a 0.13.0: passados 60 dias da importação, o aviso repetido não voltava a contar se o extrato fosse apagado. Desde a 0.14.0 volta.

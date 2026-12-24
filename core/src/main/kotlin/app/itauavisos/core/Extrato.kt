@@ -9,8 +9,8 @@ data class Letra(val texto: String, val pagina: Int, val x: Float, val y: Float,
 /** Um lançamento do extrato. [dia] é "AAAA-MM-DD"; [centavos] é negativo quando o dinheiro saiu. */
 data class LinhaExtrato(val dia: String, val tipo: String, val descricao: String, val centavos: Long)
 
-/** [futuros]: quantos lançamentos futuros foram deixados de fora. */
-data class Extrato(val linhas: List<LinhaExtrato>, val saldos: Map<String, Long>, val futuros: Int)
+/** [futuros]: quantos lançamentos futuros foram deixados de fora. [naoLidas]: linhas com valor que o app não entendeu, ou sem data. */
+data class Extrato(val linhas: List<LinhaExtrato>, val saldos: Map<String, Long>, val futuros: Int, val naoLidas: Int = 0)
 
 /**
  * Lê o extrato da conta do Itaú em PDF (docs/superpowers/specs/2026-12-22-extrato-pdf-design.md). O texto do PDF sai letra a letra e
@@ -45,8 +45,10 @@ object LeitorExtrato {
         /** Tudo junto, sem acento, para reconhecer títulos mesmo que o espaço entre letras engane. */
         val junto = LeituraAviso.normalizar(palavras.joinToString("") { it.texto }).replace(" ", "")
     }
-    /** Onde o cabeçalho põe cada coluna. O dinheiro é alinhado pelo fim. */
-    internal class Colunas(val descricao: Float?, val valor: Float?, val saldo: Float?)
+    /** Onde fica cada coluna. O dinheiro é alinhado pelo fim. */
+    internal class Colunas(val descricao: Float?, val valor: Float?, val saldo: Float?, val porOnde: Onde = Onde.NADA)
+    /** Como as colunas do dinheiro foram achadas. */
+    internal enum class Onde(val nome: String) { NADA("nada"), TITULO("título"), VALORES("posição dos valores"), LETRAS("letras do título") }
     private class Dinheiro(val centavos: Long, val fim: Float)
     internal class Achada(val fila: Fila, val dia: LocalDate, val tipo: String, val descricao: String, val valor: Long?, val saldo: Long?, val futura: Boolean)
 
@@ -60,6 +62,7 @@ object LeitorExtrato {
 
     internal fun analisar(visiveis: List<Letra>): Analise {
         val filas = montarFilas(visiveis)
+        val doCorpo by lazy { colunasDoCorpo(filas) }
         var colunas: Colunas? = null
         val cabecalhos = ArrayList<Fila>()
         var futura = false
@@ -68,7 +71,10 @@ object LeitorExtrato {
         for (f in filas) {
             val valores = f.palavras.any { reValor.matches(it.texto) }
             if (!valores && "data" in f.junto && "valor" in f.junto && "lancamentos" in f.junto) {
-                colunas = colunas(f)
+                colunas = pelasPalavras(f) ?: Procura(f).let { titulo ->
+                    val descricao = titulo.comeco("descri")?.takeIf { comecaMesmoAi(it, filas) }
+                    doCorpo?.let { Colunas(descricao, it.first, it.second, Onde.VALORES) } ?: pelasLetras(titulo, descricao, filas)
+                }
                 cabecalhos.add(f)
                 continue
             }
@@ -83,9 +89,9 @@ object LeitorExtrato {
         return Analise(filas, achadas, soltas, colunas, cabecalhos)
     }
 
-    internal fun juntar(a: Analise): Resultado = juntar(a.filas, a.achadas, a.soltas, a.colunas)
+    internal fun juntar(a: Analise): Resultado = juntar(a.filas, a.achadas, a.soltas, a.colunas, a.soltas.count { naoLida(it, a) })
 
-    private fun juntar(filas: List<Fila>, achadas: List<Achada>, soltas: List<Fila>, colunas: Colunas?): Resultado {
+    private fun juntar(filas: List<Fila>, achadas: List<Achada>, soltas: List<Fila>, colunas: Colunas?, naoLidas: Int): Resultado {
         if (colunas == null && (achadas.isEmpty() || filas.none { "extrato" in it.junto })) return Resultado.Erro(Motivo.NAO_E_EXTRATO)
 
         val linhas = ArrayList<LinhaExtrato>()
@@ -97,7 +103,7 @@ object LeitorExtrato {
             linhas.add(LinhaExtrato(a.dia.toString(), esconder(tipo), esconder(descricao), a.valor))
         }
         if (linhas.isEmpty()) return Resultado.Erro(Motivo.VAZIO)
-        return Resultado.Lido(Extrato(linhas, saldos, achadas.count { it.futura && it.valor != null }))
+        return Resultado.Lido(Extrato(linhas, saldos, achadas.count { it.futura && it.valor != null }, naoLidas))
     }
 
     /** Data no começo e dinheiro no fim. Null se a linha é outra coisa. */
@@ -117,10 +123,10 @@ object LeitorExtrato {
         }
         if (dinheiro.isEmpty()) return null
         val junto = LeituraAviso.normalizar(resto.joinToString("") { it.texto })
-        val soSaldo = dinheiro.size == 1 && colunas?.valor != null && colunas.saldo != null &&
+        val soSaldo = !futura && dinheiro.size == 1 && colunas?.valor != null && colunas.saldo != null &&
             abs(dinheiro.first().fim - colunas.saldo) < abs(dinheiro.first().fim - colunas.valor)
         return when {
-            resto.isEmpty() || soSaldo || junto.startsWith("saldo") ->
+            resto.isEmpty() || soSaldo || junto.startsWith("saldo") || junto.startsWith("sdo") ->
                 Achada(f, if ("anterior" in junto) dia.minusDays(1) else dia, "", "", null, dinheiro.last().centavos, futura)
             else -> {
                 val (tipo, descricao) = separar(resto, colunas?.descricao)
@@ -129,16 +135,91 @@ object LeitorExtrato {
         }
     }
 
-    private fun colunas(f: Fila): Colunas {
+    /** O título inteiro numa linha, com as palavras separadas: diz tudo. */
+    private fun pelasPalavras(f: Fila): Colunas? {
         fun onde(nome: String) = f.palavras.indexOfFirst { LeituraAviso.normalizar(it.texto).startsWith(nome) }
         val valor = onde("valor")
         val saldo = onde("saldo")
-        return Colunas(
-            descricao = f.palavras.getOrNull(onde("descri"))?.x,
-            // "Valor (R$)" são duas palavras: a coluna termina antes de Saldo.
-            valor = if (valor in 0 until saldo) f.palavras[saldo - 1].fim else null,
-            saldo = if (valor in 0 until saldo) f.palavras.last().fim else null,
-        )
+        // "Valor (R$)" são duas palavras: a coluna termina antes de Saldo.
+        return if (valor in 0 until saldo) Colunas(f.palavras.getOrNull(onde("descri"))?.x, f.palavras[saldo - 1].fim, f.palavras.last().fim, Onde.TITULO) else null
+    }
+
+    /**
+     * O título pode vir com as palavras partidas ou coladas, ou com "Saldo" noutra linha (no extrato do Isaac o app achou o título nas 21
+     * páginas e as colunas em nenhuma). Aí valem os próprios números; sem eles, as letras do título.
+     */
+    private fun pelasLetras(titulo: Procura, descricao: Float?, filas: List<Fila>): Colunas {
+        val nada = Colunas(descricao, null, null)
+        val comeco = titulo.comeco("valor") ?: return nada
+        val valor = titulo.comeco("saldo")?.takeIf { it > comeco }?.let { titulo.fimAntesDe(it) } ?: return nada
+        // Sem números perto delas, essas colunas jogariam fora todos os lançamentos.
+        val fins = comDinheiro(filas).map { fimDoValor(it) }
+        val perto = fins.count { abs(it - valor) < abs(it - titulo.fim) && abs(it - valor) <= (titulo.fim - valor) / 2 }
+        return if (perto * 2 > fins.size) Colunas(descricao, valor, titulo.fim, Onde.LETRAS) else nada
+    }
+
+    /** Com valor e saldo na mesma linha, o valor é o primeiro dos dois. */
+    private fun fimDoValor(f: Fila): Float {
+        val antes = f.palavras.dropLast(1).lastOrNull { !reMenos.matches(it.texto) }
+        return (antes?.takeIf { valor(it.texto) != null } ?: f.palavras.last()).fim
+    }
+
+    private fun comDinheiro(filas: List<Fila>) = filas.filter { f -> f.palavras.size >= 2 && data(f.palavras.first().texto) != null && valor(f.palavras.last().texto) != null }
+
+    /** Num título colado, a posição de "Descrição" pode não ser a das descrições. */
+    private fun comecaMesmoAi(x: Float, filas: List<Fila>): Boolean {
+        val lancamentos = filas.filter { f -> f.palavras.size > 2 && data(f.palavras.first().texto) != null }
+        return lancamentos.count { f -> f.palavras.any { abs(it.x - x) <= FOLGA_COLUNA } } * 2 > lancamentos.size
+    }
+
+    /** Acha uma palavra nas letras de uma linha, sem ligar para os espaços. */
+    private class Procura(f: Fila) {
+        private val letras = f.palavras.flatMap { it.letras }
+        private val donas = ArrayList<Letra>()
+        private val texto = buildString { letras.forEach { l -> LeituraAviso.normalizar(l.texto).filter { it != ' ' }.forEach { append(it); donas.add(l) } } }
+        val fim get() = letras.last().let { it.x + it.largura }
+        fun comeco(nome: String): Float? = texto.indexOf(nome).takeIf { it >= 0 }?.let { donas[it].x }
+        fun fimAntesDe(x: Float): Float = letras.last { it.x < x }.let { it.x + it.largura }
+    }
+
+    /**
+     * Onde os valores e os saldos terminam, pelas próprias linhas: a que só tem data e dinheiro, ou que diz "saldo", é um saldo, e as outras com data são quase
+     * todas lançamentos. Null se elas não estão alinhadas ou se o extrato não tem saldo.
+     */
+    private fun colunasDoCorpo(filas: List<Fila>): Pair<Float, Float>? {
+        val (soSaldo, outras) = comDinheiro(filas).partition { f ->
+            val meio = f.palavras.subList(1, f.palavras.size - 1).joinToString("") { it.texto }
+            meio.isEmpty() || reMenos.matches(meio) || LeituraAviso.normalizar(meio).let { it.startsWith("saldo") || it.startsWith("sdo") }
+        }
+        val saldo = alinhados(soSaldo.map { it.palavras.last().fim }) ?: return null
+        val valor = alinhados(outras.map { fimDoValor(it) }) ?: return null
+        return (valor to saldo).takeIf { saldo - valor > ALINHADO }
+    }
+
+    /** O fim em que a maioria está. */
+    private fun alinhados(fins: List<Float>): Float? {
+        val meio = fins.sorted().getOrNull(fins.size / 2) ?: return null
+        return meio.takeIf { m -> fins.count { abs(it - m) <= ALINHADO } * 2 > fins.size }
+    }
+
+    // ---------- linhas que ficaram de fora ----------
+
+    internal val reDataNoComeco = Regex("""^\d{2}/?\d{2}/?\d{4}""")
+    internal val reDinheiroNoFim = Regex("""\d,\d{2}\D?$""")
+
+    /** Tem valor, está no lugar de um lançamento e o app não a leu. */
+    private fun naoLida(f: Fila, a: Analise): Boolean {
+        val junto = f.palavras.joinToString("") { it.texto }
+        return reDinheiroNoFim.containsMatchIn(junto) && a.colunas?.valor != null && (reDataNoComeco.containsMatchIn(junto) || noLugarDeLancamento(f, a))
+    }
+
+    /** Embaixo do título, com o dinheiro na coluna do valor: um quadro de resumo não é lançamento. Sem as colunas não há como saber. */
+    internal fun noLugarDeLancamento(f: Fila, a: Analise): Boolean {
+        val topo = a.cabecalhos.firstOrNull() ?: return true
+        val valor = a.colunas?.valor ?: return true
+        val saldo = a.colunas.saldo ?: return true
+        val embaixo = f.pagina > topo.pagina || (f.pagina == topo.pagina && f.y > topo.y)
+        return embaixo && abs(f.palavras.last().fim - valor) < (saldo - valor) / 2
     }
 
     private fun separar(palavras: List<Palavra>, coluna: Float?): Pair<String, String> {
@@ -235,38 +316,87 @@ object LeitorExtrato {
     private const val FOLGA_COLUNA = 1f
     private const val MENOS_PERTO = 1f
     private const val EMPATE = 0.5f
+    /** Pontos de diferença entre dois números da mesma coluna. */
+    private const val ALINHADO = 4f
     private const val REAIS_MAXIMO = 1_000_000_000L
 }
 
 /**
- * A soma das linhas contra o saldo do extrato: entre dois dias com saldo, a diferença tem que ser o que entrou menos o que saiu. O
- * extrato não diz se o saldo do dia é o do fim ou o do começo do dia: vale a leitura que fecha mais vezes (na dúvida, o do fim).
+ * A soma das linhas contra o saldo do extrato: entre dois dias com saldo, a diferença tem que ser o que entrou menos o que saiu.
+ *
+ * O saldo mostrado num dia nem sempre traz tudo o que foi feito nele: o que cai à noite entra no saldo do dia seguinte (relatório do
+ * Isaac, 24/12/2026: 41 de 58 trechos não batiam, com as linhas certas). Por isso, quando dois dias vizinhos não batem sozinhos, eles são
+ * conferidos juntos: a conta é a mesma, num trecho maior. Um valor lido errado ou que falta não some assim, porque o erro continua nos
+ * dias seguintes, a não ser que outro erro, em poucos dias, o anule. Nas pontas do extrato não há vizinho, e o dia pode ficar aberto.
+ *
+ * O extrato também não diz se o saldo é o do fim ou o do começo do dia, nem se o cofrinho mexe nele: vale a leitura que fecha mais vezes.
  */
 object ConferenciaExtrato {
     /** Dias [de] a [ate] que não fecham. [diferenca]: quanto o saldo mudou além do que as linhas explicam. */
-    data class Trecho(val de: String, val ate: String, val diferenca: Long)
-    data class Conferido(val fecham: Set<String>, val naoFecham: List<Trecho>, val semSaldo: Set<String>)
+    data class Trecho(val de: String, val ate: String, val diferenca: Long) {
+        /** No começo ou no fim do extrato: parte do dia pode estar fora dele, e não há vizinho para conferir junto. */
+        var ponta = false
+            internal set
+    }
 
-    fun conferir(e: Extrato): Conferido {
-        val porDia = e.linhas.groupBy { it.dia }.mapValues { (_, l) -> l.sumOf { it.centavos } }
-        val doFim = conferir(porDia, e.saldos, 0)
-        val doComeco = conferir(porDia, e.saldos, 1)
-        return if (doComeco.naoFecham.size < doFim.naoFecham.size) doComeco else doFim
+    /** [juntados]: quantos dias com saldo só fecharam com um vizinho. [semCofrinho]: fechou deixando de fora cofrinho e aplicação. */
+    data class Conferido(val fecham: Set<String>, val naoFecham: List<Trecho>, val semSaldo: Set<String>, val juntados: Int = 0, val semCofrinho: Boolean = false)
+
+    fun conferir(e: Extrato): Conferido = conferir(e, SALDOS_JUNTOS)
+
+    /** Cada dia sozinho, para o relatório. */
+    internal fun conferirDiaADia(e: Extrato): Conferido = conferir(e, 1)
+
+    private fun conferir(e: Extrato, juntos: Int): Conferido {
+        val semCofrinho = e.linhas.filterNot { PlanoExtrato.ehAplicacao(it) }
+        val leituras = listOf(e.linhas to false) + if (semCofrinho.size < e.linhas.size) listOf(semCofrinho to true) else emptyList()
+        // Na dúvida, todas as linhas e o saldo do fim do dia: minBy fica com a primeira.
+        return leituras.flatMap { (linhas, sem) -> listOf(0L, 1L).map { conferir(e.linhas, linhas, e.saldos, it, juntos).copy(semCofrinho = sem) } }.minBy { it.naoFecham.size }
     }
 
     /** [recuo] 0: o trecho vai do dia seguinte ao saldo de antes até o dia do saldo. 1: do dia do saldo de antes até a véspera. */
-    private fun conferir(porDia: Map<String, Long>, saldos: Map<String, Long>, recuo: Long): Conferido {
+    private fun conferir(todas: List<LinhaExtrato>, contam: List<LinhaExtrato>, saldos: Map<String, Long>, recuo: Long, juntos: Int): Conferido {
+        val dias = todas.map { it.dia }.toSet()
+        val datas = saldos.keys.sorted()
+        val limites = datas.map { LocalDate.parse(it).minusDays(recuo).toString() }
+        // O que o saldo tem além das linhas até ali. Dois dias com o mesmo número: entre eles, tudo está explicado.
+        val sobra = datas.indices.map { i -> saldos.getValue(datas[i]) - contam.filter { it.dia <= limites[i] }.sumOf { it.centavos } }
+        val abertos = abertos(sobra, juntos)
+        // Muitos abertos seguidos já não são a ponta: é o extrato que não bate.
+        fun ponta(l: List<Boolean>) = l.takeWhile { it }.size.let { if (it > DIAS_DA_PONTA) 1 else it }
+        val comeco = ponta(abertos.asList())
+        val fim = ponta(abertos.reversed())
+
         val fecham = LinkedHashSet<String>()
         val naoFecham = ArrayList<Trecho>()
-        val vistos = HashSet<String>()
-        saldos.keys.sorted().zipWithNext { antes, depois ->
-            val de = LocalDate.parse(antes).plusDays(1 - recuo).toString()
-            val ate = LocalDate.parse(depois).minusDays(recuo).toString()
-            val dias = porDia.keys.filter { it in de..ate }
-            vistos.addAll(dias)
-            val diferenca = saldos.getValue(depois) - saldos.getValue(antes) - dias.sumOf { porDia.getValue(it) }
-            if (diferenca == 0L) fecham.addAll(dias) else naoFecham.add(Trecho(de, ate, diferenca))
+        for (i in 0 until datas.lastIndex) {
+            val de = LocalDate.parse(limites[i]).plusDays(1).toString()
+            if (abertos[i]) naoFecham.add(Trecho(de, limites[i + 1], sobra[i + 1] - sobra[i]).apply { ponta = i < comeco || i >= abertos.size - fim })
+            else fecham.addAll(dias.filter { it in de..limites[i + 1] })
         }
-        return Conferido(fecham, naoFecham, porDia.keys - vistos)
+        val vistos = if (datas.isEmpty()) emptySet() else dias.filter { it > limites.first() && it <= limites.last() }.toSet()
+        val juntados = (0 until datas.lastIndex).count { !abertos[it] && sobra[it] != sobra[it + 1] }
+        return Conferido(fecham, naoFecham, dias - vistos, juntados)
     }
+
+    /**
+     * Quais trechos entre dois saldos seguidos ficam sem explicação. Procura o jeito de juntar vizinhos com menos trechos abertos; se há mais de
+     * um, com o erro em dias diferentes, todos os dias possíveis ficam abertos. Entre os que fecham, valem os que juntam menos dias.
+     */
+    private fun abertos(sobra: List<Long>, juntos: Int): BooleanArray {
+        val n = sobra.size
+        if (n < 2) return BooleanArray(0)
+        fun passo(i: Int, j: Int): Long? = if (sobra[i] == sobra[j]) (j - i - 1).toLong() else if (j == i + 1) UM_ABERTO else null
+        val ateAqui = LongArray(n) { Long.MAX_VALUE / 4 }.also { it[0] = 0 }
+        for (j in 1 until n) for (i in maxOf(0, j - juntos) until j) passo(i, j)?.let { ateAqui[j] = minOf(ateAqui[j], ateAqui[i] + it) }
+        val daqui = LongArray(n) { Long.MAX_VALUE / 4 }.also { it[n - 1] = 0 }
+        for (i in n - 2 downTo 0) for (j in i + 1..minOf(i + juntos, n - 1)) passo(i, j)?.let { daqui[i] = minOf(daqui[i], daqui[j] + it) }
+        val menos = daqui[0] / UM_ABERTO
+        return BooleanArray(n - 1) { i -> sobra[i] != sobra[i + 1] && (ateAqui[i] + UM_ABERTO + daqui[i + 1]) / UM_ABERTO == menos }
+    }
+
+    /** Mais que isto junto já não ajuda a achar onde está um erro. */
+    private const val SALDOS_JUNTOS = 10
+    private const val DIAS_DA_PONTA = 3
+    private const val UM_ABERTO = 1_000_000L
 }

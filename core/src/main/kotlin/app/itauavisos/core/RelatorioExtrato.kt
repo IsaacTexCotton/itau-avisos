@@ -11,8 +11,8 @@ data class MedidasPdf(val semTraducao: Int = 0, val deLado: Int = 0)
  * pega valores grandes, quantos trechos não batem dá uma ideia de quantos eles são.
  */
 object RelatorioExtrato {
-    private val reDataNoComeco = Regex("""^\d{2}/?\d{2}/?\d{4}""")
-    private val reDinheiroNoFim = Regex("""\d,\d{2}\D?$""")
+    private val reDataNoComeco = LeitorExtrato.reDataNoComeco
+    private val reDinheiroNoFim = LeitorExtrato.reDinheiroNoFim
     /** Um dinheiro inteiro, com alguma coisa antes ou depois que não é letra nem número: um sinal que o leitor não conhece. */
     private val reComSinal = Regex("""^([^\p{L}\d.,$]?)(?:R\$)?\d{1,3}(?:\.\d{3})*,\d{2}([^\p{L}\d.,]?)$""")
     private val rePedaco = Regex("""^[-−–\d.,]+$""")
@@ -35,8 +35,10 @@ object RelatorioExtrato {
         val lido = LeitorExtrato.ler(letras)
         val c = contar(a)
         val extrato = (lido as? LeitorExtrato.Resultado.Lido)?.extrato
-        val naoBatem = extrato?.let { ConferenciaExtrato.conferir(it).naoFecham }.orEmpty()
-        val malLidos = naoBatem.zipWithNext().count { (x, y) -> x.diferenca + y.diferenca == 0L }
+        val conferido = extrato?.let { ConferenciaExtrato.conferir(it) }
+        val naoBatem = conferido?.naoFecham.orEmpty()
+        val diaADia = extrato?.let { ConferenciaExtrato.conferirDiaADia(it).naoFecham }.orEmpty()
+        val malLidos = diaADia.zipWithNext().count { (x, y) -> x.diferenca + y.diferenca == 0L }
         val diasDeSaldo = extrato?.saldos?.keys.orEmpty() + c.saldosSemSinal
         val semSaldo = extrato?.linhas.orEmpty().map { it.dia }.distinct().count { diasDeSaldo.isEmpty() || it <= diasDeSaldo.min() || it > diasDeSaldo.max() }
         val coluna = (LeitorExtrato.ler(porColuna(a)) as? LeitorExtrato.Resultado.Lido)?.extrato
@@ -50,7 +52,8 @@ object RelatorioExtrato {
             "",
             "Resultado: " + if (lido is LeitorExtrato.Resultado.Erro) "não leu (${lido.motivo})" else "leu",
             "Páginas: ${visiveis.map { it.pagina }.distinct().size}, com cabeçalho de colunas: ${a.cabecalhos.map { it.pagina }.distinct().size}",
-            "Colunas de valor e saldo achadas: " + if (a.colunas?.saldo != null) "sim" else "não",
+            "Colunas de valor e saldo achadas: " + simOuNao(a.colunas?.saldo != null),
+            "- Achadas por: ${(a.colunas?.porOnde ?: LeitorExtrato.Onde.NADA).nome}",
             "Lançamentos lidos: ${a.achadas.count { it.valor != null && !it.futura }}",
             "Lançamentos futuros: ${a.achadas.count { it.valor != null && it.futura }}",
             "Linhas de saldo: ${a.achadas.count { it.valor == null } + c.saldosSemSinal.size}",
@@ -76,7 +79,11 @@ object RelatorioExtrato {
             "Conferência com o saldo",
             "Trechos conferidos: ${(diasDeSaldo.size - 1).coerceAtLeast(0)}",
             "Trechos que não batem: ${trechos(naoBatem.size)}",
+            "- no começo ou no fim do extrato: ${trechos(naoBatem.count { it.ponta })}",
+            "- dias que só batem com um vizinho: ${trechos(conferido?.juntados ?: 0)}",
+            "- sem juntar os dias vizinhos: ${trechos(diaADia.size)}",
             "- saldos talvez mal lidos: ${trechos(malLidos)}",
+            "Cofrinho e aplicação fora da conta: ${simOuNao(conferido?.semCofrinho == true)}",
             "Dias sem saldo para comparar: $semSaldo",
             "Dias com saldos diferentes: ${diasComDoisSaldos(a)}",
             "",
@@ -137,7 +144,7 @@ object RelatorioExtrato {
         val comData = reDataNoComeco.containsMatchIn(junto)
         val comDinheiro = reDinheiroNoFim.containsMatchIn(junto)
         when {
-            !comData -> if (comDinheiro && noLugarDeLancamento(f, a)) c.semData++
+            !comData -> if (comDinheiro && LeitorExtrato.noLugarDeLancamento(f, a)) c.semData++
             LeitorExtrato.data(f.palavras.first().texto) == null -> if (comDinheiro) c.dataQuebrada++
             reComSinal.matches(f.palavras.last().texto) ->
                 if (ehSaldo(f, a.colunas)) c.saldosSemSinal.add(LeitorExtrato.data(f.palavras.first().texto).toString()) else c.sinalDiferente++
@@ -166,15 +173,6 @@ object RelatorioExtrato {
         val saldo = colunas?.saldo
         if (valor == null || saldo == null) return f.palavras.size <= 2 || "saldo" in f.junto
         return f.palavras.last().fim.let { abs(it - saldo) < abs(it - valor) }
-    }
-
-    /** Embaixo do cabeçalho, com o dinheiro na coluna do valor: um quadro de resumo não é lançamento. Sem cabeçalho não há como saber. */
-    private fun noLugarDeLancamento(f: LeitorExtrato.Fila, a: LeitorExtrato.Analise): Boolean {
-        val topo = a.cabecalhos.firstOrNull() ?: return true
-        val valor = a.colunas?.valor ?: return true
-        val saldo = a.colunas.saldo ?: return true
-        val embaixo = f.pagina > topo.pagina || (f.pagina == topo.pagina && f.y > topo.y)
-        return embaixo && abs(f.palavras.last().fim - valor) < (saldo - valor) / 2
     }
 
     private fun simOuNao(sim: Boolean) = if (sim) "sim" else "não"

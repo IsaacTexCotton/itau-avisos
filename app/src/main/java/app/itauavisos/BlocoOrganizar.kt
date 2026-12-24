@@ -278,14 +278,14 @@ internal class BlocoOrganizar(
                 emLinhas(Categorias.SAIDA.map { alvo(it) })
                 val semSinal = (g?.let { listOf(it) } ?: esperam.take(CARDS_NA_TELA).map { it.primeiro }).any { it.sinal == ResumoAviso.Sinal.NENHUM }
                 emLinhas(listOfNotNull(
-                    alvo(Categorias.E_MEU, "entre contas minhas"), alvo(Categorias.IGNORAR, "não conta"),
+                    alvo(Categorias.E_MEU, "minhas contas"), alvo(Categorias.IGNORAR, "não conta"),
                     if (semSinal) alvo(ENTROU, "salário e outros") else null, depoisSeServe(),
                 ))
             }
             Grade.ENTRADA -> {
                 emLinhas(listOf(alvo(Categorias.SALARIO, "abre o mês"), alvo(Categorias.OUTRAS_ENTRADAS, "vale, venda, 13º"), alvo(Categorias.REEMBOLSO, "desconta de um gasto")))
                 emLinhas(listOfNotNull(
-                    alvo(Categorias.E_MEU, "entre contas minhas"), alvo(Categorias.IGNORAR, "não conta"),
+                    alvo(Categorias.E_MEU, "minhas contas"), alvo(Categorias.IGNORAR, "não conta"),
                     if (g != null && !g.pedeEntrada) alvo(FOI_GASTO, "voltar") else null, depoisSeServe(),
                 ))
             }

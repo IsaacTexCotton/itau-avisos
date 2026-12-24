@@ -130,7 +130,8 @@ class LivroCategorias {
 
     /** Do mais antigo ao mais novo. */
     private val apagamentos = ArrayList<Apagamento>()
-    private val ordens = LinkedHashMap<String, Ordem>()
+    /** As que o script ainda não confirmou ([ordemDeIgnorar]). */
+    private val ordens = LinkedHashMap<String, Gasto>()
     /** Avisos apagados (começo do código e a hora): a lista de avisos do celular é relida toda hora, e eles não podem voltar. */
     private val naoVoltam = LinkedHashMap<String, Long>()
     /** O que ele tinha escolhido à mão em linhas do extrato que apagou: a mesma linha, importada de novo, volta com a categoria. */
@@ -190,6 +191,8 @@ class LivroCategorias {
             gastos[lido.id] = mudou(lido.copy(categoria = Categorias.IGNORAR, origem = Origem.APP))
             return gastos[lido.id]
         }
+        // A linha que o trouxe está apagada: ele conta, mas se o Desfazer a devolver volta a ser repetido.
+        apagamentos.asReversed().firstNotNullOfOrNull { a -> linhaQueJaTrouxe(lido, a.gastos, a.repetidos)?.let { a.repetidos[lido.id] = it.id } }
         val g = categorizar(lido, if (l.especie == Especie.ESTORNO) compraDoEstorno(lido) else null)
         gastos[g.id] = if (g.categoria.isNotEmpty()) mudou(g) else g
         return gastos[g.id]
@@ -199,8 +202,8 @@ class LivroCategorias {
      * O aviso de antes da importação que o app só leu agora (a leitura tinha caído): o extrato já trouxe este gasto. O aviso fica como
      * Ignorar, aqui e no script, que também o recebe.
      */
-    private fun linhaQueJaTrouxe(aviso: Gasto): Gasto? = gastos.values.firstOrNull {
-        it.importadoMs > aviso.ms && it.id !in repetidos.values && PlanoExtrato.mesmoGasto(aviso, it)
+    private fun linhaQueJaTrouxe(aviso: Gasto, linhas: Collection<Gasto> = gastos.values, usadas: Map<String, String> = repetidos): Gasto? = linhas.firstOrNull {
+        it.importadoMs > aviso.ms && it.id !in usadas.values && PlanoExtrato.mesmoGasto(aviso, it)
     }
 
     /** A categoria que o app sabe pôr sozinho: a da compra, num estorno, ou a do lugar lembrado. */
@@ -246,8 +249,8 @@ class LivroCategorias {
             .sortedWith(compareBy({ it.gasto.ms }, { it.gasto.especie == Especie.ESTORNO }))
             .forEach { i ->
                 val g = escolhidaAntes(categorizar(i.gasto.copy(importadoMs = agoraMs), if (i.gasto.especie == Especie.ESTORNO) compraDoEstornoNoExtrato(i.gasto) else null))
-                ordens.remove(g.id)
-                gastos[g.id] = if (g.categoria == Categorias.E_MEU && g.segue.isEmpty() && i.gasto.categoria.isNotEmpty()) g else mudou(g)
+                val scriptTem = ordens.remove(g.id) != null
+                gastos[g.id] = if (g.categoria == Categorias.E_MEU && g.segue.isEmpty() && i.gasto.categoria.isNotEmpty() && !scriptTem) g else mudou(g)
                 entraram++
             }
         // Devolver agora o que foi apagado somaria com o que acabou de entrar.
@@ -289,9 +292,12 @@ class LivroCategorias {
         a.repetidos += repetidos.filter { (aviso, linha) -> aviso in saem || linha in saem }
         a.gastos.forEach { gastos.remove(it.id) }
         esquecidos.removeAll(a.saidos)
-        (a.gastos + a.saidos).filter { it.foiAoScript }.forEach { ordens[it.id] = Ordem(it.id, it.ms, it.sinalCerto, proximaVez()) }
+        (a.gastos + a.saidos).filter { it.foiAoScript }.forEach { ordens[it.id] = ordemDeIgnorar(it, proximaVez()) }
         a.gastos.filter { !it.semAviso }.forEach { naoVoltam[it.id.take(TAMANHO_CODIGO)] = it.ms }
-        a.repetidos.keys.forEach { aviso -> repetidos.remove(aviso); gastos[aviso]?.let { gastos[aviso] = voltaAContar(it) } }
+        a.repetidos.keys.forEach { aviso -> 
+            repetidos.remove(aviso)
+            gastos[aviso]?.let { gastos[aviso] = voltaAContar(it); seguirCompra(aviso) }
+        }
         escolhidas.clear()
         if (!tudo) a.gastos.filter { it.origem == Origem.VOCE && it.categoria.isNotEmpty() }
             .forEach { escolhidas[it.id.take(TAMANHO_MARCA)] = it.categoria to it.reembolsoDe }
@@ -327,8 +333,13 @@ class LivroCategorias {
         a.repetidos.forEach { (aviso, linha) ->
             val g = gastos[aviso] ?: return@forEach
             repetidos[aviso] = linha
-            if (g.categoria != Categorias.IGNORAR) gastos[aviso] = mudou(g.copy(categoria = Categorias.IGNORAR, reembolsoDe = "", origem = Origem.APP, segue = ""))
+            if (g.categoria == Categorias.IGNORAR) return@forEach
+            gastos[aviso] = mudou(g.copy(categoria = Categorias.IGNORAR, reembolsoDe = "", origem = Origem.APP, segue = ""))
+            seguirCompra(aviso)
         }
+        // A compra pode ter mudado de categoria enquanto o estorno dela estava apagado.
+        a.gastos.map { it.segue }.filter { it.isNotEmpty() }.distinct().forEach { seguirCompra(it) }
+        if (ordens.isEmpty()) ordemMs = 0
         a.lugares.forEach { memoria.putIfAbsent(it.chave, it) }
         return a.quantos
     }
@@ -407,7 +418,7 @@ class LivroCategorias {
         Mudanca(antes, antes.keys.associateWith { gastos.getValue(it) }, chave, lugarAntes, memoria[chave], juntos)
 
     /** O estorno acompanha a compra, e a categoria dele também é mandada: o script nem sempre liga os dois. */
-    private fun seguirCompra(idCompra: String, antes: MutableMap<String, Gasto>) {
+    private fun seguirCompra(idCompra: String, antes: MutableMap<String, Gasto> = HashMap()) {
         val compra = gastos[idCompra] ?: return
         gastos.values.filter { it.segue == idCompra }.forEach {
             antes.putIfAbsent(it.id, it)
@@ -513,7 +524,7 @@ class LivroCategorias {
     // ---------- envio e limpeza ----------
 
     fun paraEnviar(maximo: Int): List<Gasto> =
-        ((gastos.values + esquecidos).filter { !it.enviada } + ordens.values.map { it.comoGasto() }).sortedBy { it.ms }.take(maximo)
+        ((gastos.values + esquecidos).filter { !it.enviada } + ordens.values).sortedBy { it.ms }.take(maximo)
 
     /** Só marca o que não mudou desde que foi mandado: uma escolha feita durante o envio continua esperando. */
     fun marcarEnviadas(mandados: List<Gasto>) {
@@ -528,11 +539,11 @@ class LivroCategorias {
 
     /**
      * Tira do celular o que passou de [DIAS_NO_CELULAR] dias; o que veio de um extrato conta do dia em que entrou. Uma escolha que
-     * ainda não chegou ao script nunca some. O prazo do Desfazer também vence aqui.
+     * ainda não chegou ao script nunca some, e o aviso repetido fica enquanto a linha do extrato estiver aqui. O prazo do Desfazer também vence aqui.
      */
     fun limpar(agoraMs: Long) {
         val corte = agoraMs - DIAS_NO_CELULAR * DIA_MS
-        gastos.values.filter { maxOf(it.ms, it.importadoMs) < corte && it.enviada }.forEach { g ->
+        gastos.values.filter { maxOf(it.ms, it.importadoMs) < corte && it.enviada && repetidos[it.id] !in gastos }.forEach { g ->
             gastos.remove(g.id)
             if (g.id !in repetidos) esquecidos.add(g.copy(quem = "", cartao = "", segue = ""))
         }
@@ -563,7 +574,7 @@ class LivroCategorias {
         esquecidos.forEach { saido("", it) }
         gastos.values.forEach { gasto("gasto", it) }
         if (ordemMs > 0) linha("ordem-ms", ordemMs)
-        ordens.values.forEach { linha("ordem", it.id, it.ms, it.sinal, it.vez) }
+        ordens.values.forEach { gasto("ordem", it) }
         naoVoltam.forEach { (id, ms) -> linha("nao-volta", id, ms) }
         escolhidas.forEach { (marca, e) -> linha("escolhida", marca, b64(e.first), b64(e.second)) }
         // Cada "apagamento" abre uma cópia; as linhas "ap-" seguintes são dela.
@@ -637,7 +648,7 @@ class LivroCategorias {
                 "saido" -> esquecidos.add(lerGasto(c))
                 "gasto" -> lerGasto(c).let { gastos[it.id] = it }
                 "ordem-ms" -> ordemMs = c[1].toLong()
-                "ordem" -> ordens[c[1]] = Ordem(c[1], c[2].toLong(), ResumoAviso.Sinal.valueOf(c[3]), c[4].toLong())
+                "ordem" -> lerGasto(c).let { ordens[it.id] = it }
                 "nao-volta" -> naoVoltam[c[1]] = c[2].toLong()
                 "escolhida" -> escolhidas[c[1]] = de64(c[2]) to de64(c[3])
                 "apagamento" -> apagamentos.add(Apagamento(c[1].toLong(), c[2].toBooleanStrict()))

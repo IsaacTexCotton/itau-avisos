@@ -7,11 +7,12 @@ data class MedidasPdf(val semTraducao: Int = 0, val deLado: Int = 0)
 
 /**
  * O relatório da leitura do extrato, para o Isaac copiar e mandar: quantas linhas falharam e por qual motivo. Só contagens. Nada escrito no
- * PDF entra aqui, nem o tamanho de um nome ou de um valor: dois extratos com o mesmo desenho e dados diferentes dão o mesmo relatório.
+ * PDF entra aqui, e as contagens que diriam quantos valores são grandes aparecem só como sim ou não. Resta uma pista geral: se o defeito só
+ * pega valores grandes, quantos trechos não batem dá uma ideia de quantos eles são.
  */
 object RelatorioExtrato {
     private val reDataNoComeco = Regex("""^\d{2}/?\d{2}/?\d{4}""")
-    private val reDinheiroNoFim = Regex("""\d{1,3}(\.?\d{3})*,\d{2}\D?$""")
+    private val reDinheiroNoFim = Regex("""\d,\d{2}\D?$""")
     /** Um dinheiro inteiro, com alguma coisa antes ou depois que não é letra nem número: um sinal que o leitor não conhece. */
     private val reComSinal = Regex("""^([^\p{L}\d.,$]?)(?:R\$)?\d{1,3}(?:\.\d{3})*,\d{2}([^\p{L}\d.,]?)$""")
     private val rePedaco = Regex("""^[-−–\d.,]+$""")
@@ -39,14 +40,16 @@ object RelatorioExtrato {
         val diasDeSaldo = extrato?.saldos?.keys.orEmpty() + c.saldosSemSinal
         val semSaldo = extrato?.linhas.orEmpty().map { it.dia }.distinct().count { diasDeSaldo.isEmpty() || it <= diasDeSaldo.min() || it > diasDeSaldo.max() }
         val coluna = (LeitorExtrato.ler(porColuna(a)) as? LeitorExtrato.Resultado.Lido)?.extrato
+        // Um saldo que o app não entendeu junta dois trechos num só: a contagem diria quantos dias a conta ficou no vermelho.
+        fun trechos(n: Int?) = if (n == null) "não leu" else if (c.saldosSemSinal.isEmpty()) "$n" else "não dá para contar, há saldo com sinal diferente"
         return listOf(
             "Relatório da leitura do extrato · Canhoto $versao",
             "Só contagens: nenhum nome, valor, data ou número da conta.",
             "",
-            "Mais provável: " + motivo(lido, a, c, pdf, naoBatem.size),
+            "Mais provável: " + motivo(lido, a, c, pdf, naoBatem.size, diasDeSaldo.size - 1),
             "",
             "Resultado: " + if (lido is LeitorExtrato.Resultado.Erro) "não leu (${lido.motivo})" else "leu",
-            "Páginas: ${visiveis.map { it.pagina }.distinct().size}, com cabeçalho de colunas: ${a.paginasComColunas}",
+            "Páginas: ${visiveis.map { it.pagina }.distinct().size}, com cabeçalho de colunas: ${a.cabecalhos.map { it.pagina }.distinct().size}",
             "Colunas de valor e saldo achadas: " + if (a.colunas?.saldo != null) "sim" else "não",
             "Lançamentos lidos: ${a.achadas.count { it.valor != null && !it.futura }}",
             "Lançamentos futuros: ${a.achadas.count { it.valor != null && it.futura }}",
@@ -58,53 +61,55 @@ object RelatorioExtrato {
             "- sinal de menos diferente: ${c.sinalDiferente}",
             "- sem valor: ${c.semValor}",
             "Linhas com valor e sem data: ${c.semData}",
-            "Valores talvez cortados: ${c.cortados}",
+            "Valores talvez cortados: ${simOuNao(c.cortados > 0)}",
             "Saídas sem o sinal de menos: ${c.semMenos}",
             "Entradas com sinal de menos: ${c.comMenosDemais}",
-        ).plus(c.sinais.map { (nome, n) -> "Sinal $nome: $n" }).plus(listOf(
+        ).plus(c.sinais.map { (nome, n) -> "Sinal $nome: " + if (a.colunas?.saldo != null) "$n" else "aparece" }).plus(listOf(
             "",
             "Letras do PDF",
             "- sem tradução: ${pdf.semTraducao}",
             "- de lado: ${pdf.deLado}",
-            "Linhas com letra sem largura: ${c.semLargura}",
+            "Letras sem largura nos números: ${simOuNao(c.semLargura > 0)}",
             "Linhas com várias letras num bloco: ${c.emBloco}",
-            "Linhas com número espaçado: ${c.espacados}",
+            "Números com vãos desiguais: ${simOuNao(c.espacados > 0)}",
             "",
             "Conferência com o saldo",
             "Trechos conferidos: ${(diasDeSaldo.size - 1).coerceAtLeast(0)}",
-            "Trechos que não batem: ${naoBatem.size}",
-            "- saldos talvez mal lidos: $malLidos",
+            "Trechos que não batem: ${trechos(naoBatem.size)}",
+            "- saldos talvez mal lidos: ${trechos(malLidos)}",
             "Dias sem saldo para comparar: $semSaldo",
             "Dias com saldos diferentes: ${diasComDoisSaldos(a)}",
             "",
             "Outra forma de ler, só para testar",
             "Leitura por coluna, lançamentos: ${coluna?.linhas?.size ?: 0}",
-            "Leitura por coluna, trechos que não batem: ${coluna?.let { ConferenciaExtrato.conferir(it).naoFecham.size } ?: "não leu"}",
+            "Leitura por coluna, trechos que não batem: ${trechos(coluna?.let { ConferenciaExtrato.conferir(it).naoFecham.size })}",
         )).joinToString("\n")
     }
 
-    private fun motivo(lido: LeitorExtrato.Resultado, a: LeitorExtrato.Analise, c: Contas, pdf: MedidasPdf, naoBatem: Int): String {
+    private fun motivo(lido: LeitorExtrato.Resultado, a: LeitorExtrato.Analise, c: Contas, pdf: MedidasPdf, naoBatem: Int, conferidos: Int): String {
         val erro = (lido as? LeitorExtrato.Resultado.Erro)?.motivo
         if (erro == LeitorExtrato.Motivo.SEM_TEXTO) return "o arquivo não tem texto para ler."
         if (erro == LeitorExtrato.Motivo.NAO_E_EXTRATO) return "o arquivo não parece um extrato da conta."
         val (nome, quantos) = listOf(
             "números ou datas quebrados em pedaços." to c.quebrados,
-            "sinal de menos diferente do que o app conhece." to c.sinalDiferente,
+            "sinal de menos diferente do que o app conhece." to c.sinalDiferente + if (c.saldosSemSinal.isEmpty()) 0 else 1,
             (if (pdf.semTraducao > 0) "letras que o PDF não traduz; o sinal de menos deve ser uma delas." else "saídas sem o sinal de menos.") to c.semMenos,
-            "linhas sem data." to c.semData,
         ).maxBy { it.second }
         return when {
+            lido is LeitorExtrato.Resultado.Lido && naoBatem == 0 && conferidos > 0 && c.saldosSemSinal.isEmpty() ->
+                if (quantos + c.semData + pdf.semTraducao == 0) "nada de errado na leitura." else "a soma fecha com o saldo; o que o app não entendeu não muda a conta."
             quantos > 0 -> nome
+            c.semData > 0 && lido is LeitorExtrato.Resultado.Erro -> "linhas sem data."
             a.colunas?.saldo == null -> "não achei as colunas de valor e saldo."
             pdf.semTraducao > 0 -> "letras que o PDF não traduz."
             naoBatem > 0 -> "o saldo muda sem uma linha que explique, ou um saldo foi mal lido."
-            else -> "nada de errado na leitura."
+            else -> "nada de errado nas linhas, mas faltam saldos para conferir a soma."
         }
     }
 
     private fun contar(a: LeitorExtrato.Analise): Contas {
         val c = Contas()
-        for (f in a.soltas) entenderSolta(f, a.colunas, c)
+        for (f in a.soltas) entenderSolta(f, a, c)
         for (x in a.achadas) {
             if (temPedacoAntes(x.fila)) c.cortados++
             val tipo = LeituraAviso.normalizar(x.tipo).replace(" ", "")
@@ -119,7 +124,7 @@ object RelatorioExtrato {
             if (letras.any { it.texto.length > 1 }) c.emBloco++
             val numero = finalDeDinheiro(letras)
             if (vaos(numero).let { v -> v.isNotEmpty() && v.max() - v.min() > IRREGULAR * f.tamanho }) c.espacados++
-            if (!naColunaDoSaldo(f, a.colunas)) sinal(letras, numero, f.tamanho)?.let { c.sinais[it] = (c.sinais[it] ?: 0) + 1 }
+            if (!ehSaldo(f, a.colunas)) sinal(letras, numero, f.tamanho)?.let { c.sinais[it] = (c.sinais[it] ?: 0) + 1 }
         }
         return c
     }
@@ -127,15 +132,15 @@ object RelatorioExtrato {
     private val SAIDAS = listOf("compra", "pixenviado", "pagamento", "saida", "saque", "tarifa")
     private val ENTRADAS = listOf("pixrecebido", "salario", "estorno")
 
-    private fun entenderSolta(f: LeitorExtrato.Fila, colunas: LeitorExtrato.Colunas?, c: Contas) {
+    private fun entenderSolta(f: LeitorExtrato.Fila, a: LeitorExtrato.Analise, c: Contas) {
         val junto = texto(f.palavras.flatMap { it.letras })
         val comData = reDataNoComeco.containsMatchIn(junto)
         val comDinheiro = reDinheiroNoFim.containsMatchIn(junto)
         when {
-            !comData -> if (comDinheiro) c.semData++
+            !comData -> if (comDinheiro && noLugarDeLancamento(f, a)) c.semData++
             LeitorExtrato.data(f.palavras.first().texto) == null -> if (comDinheiro) c.dataQuebrada++
             reComSinal.matches(f.palavras.last().texto) ->
-                if (naColunaDoSaldo(f, colunas)) c.saldosSemSinal.add(LeitorExtrato.data(f.palavras.first().texto).toString()) else c.sinalDiferente++
+                if (ehSaldo(f, a.colunas)) c.saldosSemSinal.add(LeitorExtrato.data(f.palavras.first().texto).toString()) else c.sinalDiferente++
             comDinheiro -> c.valorQuebrado++
             else -> c.semValor++
         }
@@ -155,11 +160,24 @@ object RelatorioExtrato {
         return if (!perto || t.isLetterOrDigit() || t == '$') null else if (t in TRACOS) "U+%04X".format(t.code) else "desconhecido"
     }
 
-    private fun naColunaDoSaldo(f: LeitorExtrato.Fila, colunas: LeitorExtrato.Colunas?): Boolean {
-        val valor = colunas?.valor ?: return false
-        val saldo = colunas.saldo ?: return false
+    /** O dinheiro do fim da linha é um saldo. Sem as colunas, só dá para saber quando não há mais nada, ou quando a linha diz. */
+    private fun ehSaldo(f: LeitorExtrato.Fila, colunas: LeitorExtrato.Colunas?): Boolean {
+        val valor = colunas?.valor
+        val saldo = colunas?.saldo
+        if (valor == null || saldo == null) return f.palavras.size <= 2 || "saldo" in f.junto
         return f.palavras.last().fim.let { abs(it - saldo) < abs(it - valor) }
     }
+
+    /** Embaixo do cabeçalho, com o dinheiro na coluna do valor: um quadro de resumo não é lançamento. Sem cabeçalho não há como saber. */
+    private fun noLugarDeLancamento(f: LeitorExtrato.Fila, a: LeitorExtrato.Analise): Boolean {
+        val topo = a.cabecalhos.firstOrNull() ?: return true
+        val valor = a.colunas?.valor ?: return true
+        val saldo = a.colunas.saldo ?: return true
+        val embaixo = f.pagina > topo.pagina || (f.pagina == topo.pagina && f.y > topo.y)
+        return embaixo && abs(f.palavras.last().fim - valor) < (saldo - valor) / 2
+    }
+
+    private fun simOuNao(sim: Boolean) = if (sim) "sim" else "não"
 
     private fun diasComDoisSaldos(a: LeitorExtrato.Analise): Int =
         a.achadas.filter { it.valor == null && it.saldo != null }.groupBy { it.dia }.count { (_, s) -> s.map { it.saldo }.distinct().size > 1 }

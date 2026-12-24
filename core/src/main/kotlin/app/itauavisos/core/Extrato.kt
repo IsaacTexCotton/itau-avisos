@@ -51,7 +51,7 @@ object LeitorExtrato {
     internal class Achada(val fila: Fila, val dia: LocalDate, val tipo: String, val descricao: String, val valor: Long?, val saldo: Long?, val futura: Boolean)
 
     /** Cada linha do PDF no seu lugar. [soltas]: não são lançamento nem saldo, ou o app não as entendeu. */
-    internal class Analise(val filas: List<Fila>, val achadas: List<Achada>, val soltas: List<Fila>, val colunas: Colunas?, val paginasComColunas: Int)
+    internal class Analise(val filas: List<Fila>, val achadas: List<Achada>, val soltas: List<Fila>, val colunas: Colunas?, val cabecalhos: List<Fila>)
 
     fun ler(letras: List<Letra>): Resultado {
         val visiveis = letras.filter { it.texto.isNotBlank() }
@@ -61,7 +61,7 @@ object LeitorExtrato {
     internal fun analisar(visiveis: List<Letra>): Analise {
         val filas = montarFilas(visiveis)
         var colunas: Colunas? = null
-        val comColunas = HashSet<Int>()
+        val cabecalhos = ArrayList<Fila>()
         var futura = false
         val achadas = ArrayList<Achada>()
         val soltas = ArrayList<Fila>()
@@ -69,7 +69,7 @@ object LeitorExtrato {
             val valores = f.palavras.any { reValor.matches(it.texto) }
             if (!valores && "data" in f.junto && "valor" in f.junto && "lancamentos" in f.junto) {
                 colunas = colunas(f)
-                comColunas.add(f.pagina)
+                cabecalhos.add(f)
                 continue
             }
             if (!valores && reFuturos.containsMatchIn(f.junto)) { futura = true; continue }
@@ -80,7 +80,7 @@ object LeitorExtrato {
             if (a.valor == null) futura = false
             achadas.add(a)
         }
-        return Analise(filas, achadas, soltas, colunas, comColunas.size)
+        return Analise(filas, achadas, soltas, colunas, cabecalhos)
     }
 
     internal fun juntar(a: Analise): Resultado = juntar(a.filas, a.achadas, a.soltas, a.colunas)

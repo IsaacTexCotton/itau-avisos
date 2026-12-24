@@ -1,6 +1,7 @@
 package app.itauavisos
 
 import android.app.AlertDialog
+import android.os.Bundle
 import android.widget.CheckBox
 import android.widget.Toast
 import app.itauavisos.core.LivroCategorias
@@ -13,6 +14,16 @@ import java.io.IOException
  */
 class TelaApagar : TelaDeTextos() {
     private var esquecerLugares = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        esquecerLugares = savedInstanceState?.getBoolean(ESQUECER) ?: false
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(ESQUECER, esquecerLugares)
+    }
 
     override fun onResume() {
         super.onResume()
@@ -77,4 +88,6 @@ class TelaApagar : TelaDeTextos() {
     }
 
     private fun gastos(n: Int) = if (n == 1) "1 gasto" else "$n gastos"
+
+    private companion object { const val ESQUECER = "esquecer" }
 }

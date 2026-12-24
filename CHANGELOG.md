@@ -21,7 +21,7 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ### Alterado (app 0.13.0)
 - A linha de um dia que não bate com o saldo do extrato não entra mais, para não guardar um valor errado. O botão que marcava todas saiu.
-- A linha do extrato que você apagou, se importada de novo, volta com a categoria que você tinha escolhido.
+- Depois de apagar só o extrato, a linha importada de novo volta com a categoria que você tinha escolhido. Depois de apagar tudo, não.
 
 ## [0.12.0] - 2026-12-23
 

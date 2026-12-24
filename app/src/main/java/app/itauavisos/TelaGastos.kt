@@ -251,7 +251,7 @@ class TelaGastos : Activity() {
 
     /** O script tira os apagados aos poucos: até lá, o total ainda os conta. */
     private fun avisoApagando(livro: LivroCategorias): String? =
-        if (livro.apagandoNosTotais(agora())) "Estes números ainda podem contar o que você apagou. Com internet, eles se acertam em uns 20 minutos: toque em Atualizar." else null
+        if (livro.apagandoNosTotais(agora())) "Estes números ainda podem contar o que você apagou. Com internet, eles se acertam em até uma hora: toque em Atualizar." else null
 
     private fun escolhas(livro: LivroCategorias): Escolhas = when {
         livro.apagandoNosTotais(agora()) -> Escolhas.NENHUMA            // a frase de cima já explica

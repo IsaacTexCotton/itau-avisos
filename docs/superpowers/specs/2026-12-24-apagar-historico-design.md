@@ -9,8 +9,9 @@ Lista de gastos > **Apagar histórico**: "Só o que veio do extrato" ou "Tudo". 
 
 - **Uma gravação só.** O que sai vai para uma parte do próprio `categorias.txt` (`apagamento` e as linhas `ap-`): é a cópia do Desfazer. Se o
   Android matar o app no meio, ou saiu tudo, ou nada.
-- **Totais.** Para cada gasto que o script pode ter, fica guardada uma `ordem`: Ignorar, só com o código. Ela espera a internet e não vence com o
-  prazo do Desfazer. O "É meu" que o próprio app pôs nunca foi ao script e não gera ordem.
+- **Totais.** Para cada gasto que o script pode ter, fica guardada uma `ordem`: Ignorar, sem o nome. No que não teve aviso vão também a data e o
+  valor, como na importação: sem eles, apagar logo depois de importar deixaria a ordem 2 dias na fila do script, que enche e trava o
+  próximo extrato. Ela espera a internet e não vence com o prazo do Desfazer. O "É meu" que o próprio app pôs nunca foi ao script e não gera ordem.
 - **Não voltam sozinhos.** A lista de avisos do celular é relida toda hora; o começo do código de cada aviso apagado fica em `nao-volta` por 60
   dias. Eles também somem do widget e de Verificações. Vencido o prazo do Desfazer, o texto dos já entregues sai do arquivo dos avisos; o que
   ainda não foi entregue nunca é tirado da fila.
@@ -22,7 +23,7 @@ Lista de gastos > **Apagar histórico**: "Só o que veio do extrato" ou "Tudo". 
 ## Desfazer
 
 Vale por 7 dias, numa frase fixa no alto da lista. Devolve do último apagamento para o primeiro, manda tudo de novo ao script e não mexe no que
-chegou depois. **Guardar outro extrato encerra o Desfazer**, com aviso antes: a linha lida errada e a certa têm códigos diferentes, e as duas
+chegou depois, com uma exceção: o aviso lido atrasado de um gasto que a linha devolvida já traz vira repetido, para não contar em dobro. **Guardar outro extrato encerra o Desfazer**, com aviso antes: a linha lida errada e a certa têm códigos diferentes, e as duas
 contariam. "Apagar de vez agora" tira a cópia na hora.
 
 ## Relatório da leitura
@@ -31,8 +32,12 @@ contariam. "Apagar de vez agora" tira a cópia na hora.
 sinal), sem valor, sem data, valor talvez cortado, saída sem menos, letras que o PDF não traduz, colunas não achadas e trechos que não batem com o
 saldo. Também testa uma leitura por coluna e diz só quantos trechos bateriam: é a correção planejada para a próxima versão.
 
-**Nada escrito no PDF entra nele, nem indiretamente:** dois extratos com o mesmo desenho e nomes, valores e ano diferentes dão o mesmo texto, e
-um teste cobra isso. Por isso não há total de letras (diria o tamanho dos nomes) nem contagem separada de saldos negativos.
+**Nada escrito no PDF entra nele:** dois extratos com o mesmo desenho e nomes, valores e ano diferentes dão o mesmo texto, e um teste cobra
+isso em oito defeitos. Por isso não há total de letras (diria o tamanho dos nomes) nem contagem de saldos negativos, e o que diria quantos
+valores passam de mil reais aparece só como sim ou não. Resta uma pista geral: se o defeito só pega valores grandes, o número de trechos que
+não batem dá uma ideia de quantos são. Um erro no relatório nunca impede a importação: o botão só não aparece.
+
+"Mais provável" só culpa as linhas quando algum trecho não bate; "linhas sem data", só quando nada foi lido.
 
 ## Conferido
 
@@ -42,4 +47,7 @@ Apagar só o extrato deixa o resumo idêntico ao de antes de importar; "Tudo" ze
 ## Limites
 
 - Com a primeira conferência já feita na planilha, Ignorar uma linha de um período conferido deixa um "Não explicado" lá.
-- O script aplica cerca de 260 ordens a cada passada de 5 minutos: centenas de gastos levam uns 20 minutos para sair dos números.
+- Cabem cerca de 150 ordens por vez na fila do script, e o app espera cada vez mais entre as tentativas: centenas de gastos levam de 15 minutos a
+  uma hora para sair dos números.
+- O Desfazer manda a categoria que está no app. A que foi posta só na planilha, ou pela lista "Meus nomes" de lá, não volta sozinha.
+- Passados 60 dias da importação, o aviso repetido não volta a contar se o extrato for apagado.

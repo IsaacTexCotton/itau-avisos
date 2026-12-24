@@ -83,6 +83,16 @@ class TelaApagarTest {
         File("build/fotos-gastos").apply { mkdirs() }.resolve("$nome.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    @Test fun `girar a tela nao desmarca a opcao de esquecer os lugares`() {
+        val a = compra("PADARIA EXEMPLO", "12,50")
+        Livro.guarda(app).mudar { it.escolher(a.id, "Mercado")!! }
+        val c = Robolectric.buildActivity(TelaApagar::class.java).setup()
+        fun caixa() = vistas(raiz(c.get())).filterIsInstance<CheckBox>().single()
+        caixa().performClick(); ShadowLooper.idleMainLooper()
+        c.recreate()
+        assertTrue(caixa().isChecked)
+    }
+
     @Test fun `so o extrato, do comeco ao desfazer`() {
         compra("PADARIA EXEMPLO", "12,50"); extrato(351)
         val t = apagar()

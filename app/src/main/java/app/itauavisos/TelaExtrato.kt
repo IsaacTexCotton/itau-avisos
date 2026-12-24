@@ -92,6 +92,14 @@ class TelaExtrato : Activity() {
         }
     }
 
+    /** Um PDF esquisito nunca deixa de ser importado por causa do relatório: na pior das hipóteses, o botão não aparece. */
+    @Suppress("TooGenericExceptionCaught")
+    private fun montarRelatorio(lido: LeitorPdf.Lido): String? = try {
+        RelatorioExtrato.montar(lido.letras, lido.medidas, Envio.versaoApp(this))
+    } catch (e: Throwable) {
+        null
+    }
+
     /** Fora da linha principal do Android. O erro já vem com a frase para o Isaac, e nunca com nada do arquivo. */
     private fun ler(uri: Uri): Result<PlanoExtrato> {
         fun erro(frase: String) = Result.failure<PlanoExtrato>(Exception(frase))
@@ -99,7 +107,7 @@ class TelaExtrato : Activity() {
             val pdf = contentResolver.openInputStream(uri)?.use { lerAte(it, TAMANHO_MAXIMO) } ?: return erro(NAO_ABRIU)
             if (pdf.size > TAMANHO_MAXIMO) return erro("Este arquivo é grande demais para um extrato. Escolha um período menor.")
             val lido = LeitorPdf.ler(this, pdf)
-            relatorio = RelatorioExtrato.montar(lido.letras, lido.medidas, Envio.versaoApp(this))
+            relatorio = montarRelatorio(lido)
             when (val r = LeitorExtrato.ler(lido.letras)) {
                 is LeitorExtrato.Resultado.Lido -> {
                     Livro.acompanharNaTela(this)

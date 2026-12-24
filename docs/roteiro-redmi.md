@@ -166,6 +166,6 @@ O script não muda.
 | Relatório | "Colocar o extrato (PDF)" → escolha o PDF → "Relatório da leitura" → "Copiar relatório" | Nada é guardado. O texto tem só contagens; confira e cole no chat |
 | Apagar o extrato | Lista de gastos → "Apagar histórico" → "Apagar N gastos do extrato" | A janela mostra a quantidade; depois os gastos dos avisos continuam na lista |
 | Desfazer | No alto da Lista, toque em "Desfazer" | Tudo volta, com as categorias |
-| Totais | Com internet, espere uns 20 minutos e toque em Atualizar em Gastos | O aviso de cima some, e os números já não contam o que foi apagado |
+| Totais | Com internet, espere até uma hora e toque em Atualizar em Gastos | O aviso de cima some, e os números já não contam o que foi apagado |
 | Não volta | Feche o app, abra de novo e espere um aviso novo | Só o gasto novo aparece |
 | Leitor de tela | (opcional) Com o TalkBack, apague e volte à Lista | Ele começa pela frase "Você apagou…" |

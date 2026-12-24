@@ -6,11 +6,15 @@ data class ResumoApagar(val quantos: Int, val temSalario: Boolean, val temParcel
 /** O último apagamento que ainda dá para desfazer, e até quando. */
 data class PodeDesfazer(val quantos: Int, val tudo: Boolean, val ateMs: Long)
 
-/** O pedido para o script tirar um gasto das contas. Fica guardado até ele confirmar, mesmo depois de vencido o prazo do Desfazer. */
-internal data class Ordem(val id: String, val ms: Long, val sinal: ResumoAviso.Sinal, val vez: Long) {
-    /** Como vai ao script: Ignorar, só com o código. Sem [Gasto.semAviso], a data e o valor não vão. */
-    fun comoGasto() = Gasto(id, ms, Especie.OUTRO, sinal, 0, "", categoria = Categorias.IGNORAR, origem = Origem.APP, enviada = false, vez = vez)
-}
+/**
+ * O pedido para o script tirar [g] das contas: Ignorar, sem o nome. Fica guardado até ele confirmar, mesmo depois de vencido o prazo do
+ * Desfazer. No que não teve aviso vão também a data e o valor, como na importação: a linha que ainda não chegou à planilha entra já
+ * ignorada, em vez de ocupar por 2 dias a fila do script.
+ */
+internal fun ordemDeIgnorar(g: Gasto, vez: Long) = Gasto(
+    g.id, g.ms, g.especie, g.sinal, g.centavos, if (g.manual) LivroCategorias.SALARIO_NO_APP else "", categoria = Categorias.IGNORAR,
+    origem = Origem.APP, enviada = false, manual = g.manual, disse = g.disse, vez = vez, importadoMs = g.importadoMs,
+)
 
 /** A cópia de um apagamento, no próprio caderno, para o Desfazer. Some depois de [LivroCategorias.DIAS_PARA_DESFAZER] dias. */
 internal class Apagamento(val emMs: Long, val tudo: Boolean) {

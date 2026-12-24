@@ -141,7 +141,8 @@ class ApagarHistoricoTest {
 
     // ---------- o que vai ao script ----------
 
-    @Test fun `o script recebe Ignorar so com o codigo, sem data nem valor`() {
+    /** Sem o valor, o script guardaria por 2 dias a ordem de uma linha que ainda não está na planilha, e a fila dele encheria. */
+    @Test fun `o script recebe Ignorar, com a data e o valor so no que nao teve aviso, e nunca o nome`() {
         val a = compra("LOJA A")
         importar(linha("2026-12-05", "COMPRA DÉBITO", "PADARIA EXEMPLO", -1000), linha("2026-12-05", "RESGATE", "COFRINHOS", 5000))
         enviarTudo()
@@ -150,12 +151,21 @@ class ApagarHistoricoTest {
         val vao = livro.paraEnviar(50)
         assertEquals(setOf(a.id, doPdf.id), vao.map { it.id }.toSet(), "o cofrinho nunca foi ao script")
         assertTrue(vao.all { it.categoria == Categorias.IGNORAR && it.vez > doPdf.vez })
-        val pedido = ContratoEscolhas.montarPedido("c", vao)
-        assertFalse("lancar" in pedido || "1000" in pedido || "2026-12" in pedido, pedido)
+        fun pedido(id: String) = ContratoEscolhas.montarPedido("c", vao.filter { it.id == id })
+        assertFalse("lancar" in pedido(a.id), pedido(a.id))
+        assertTrue("\"centavos\":1000,\"hora\":\"2026-12-05T12:00:00-03:00\",\"descricao\":\"Compra no débito\",\"origem\":\"extrato\"" in pedido(doPdf.id), pedido(doPdf.id))
+        assertFalse("PADARIA" in pedido(doPdf.id))
         assertTrue(livro.escolhaACaminho(agora + dia))
         livro.marcarEnviadas(vao); reabrir()
         assertEquals(emptyList(), livro.paraEnviar(50))
         assertFalse(livro.escolhaACaminho(agora + dia))
+    }
+
+    @Test fun `o salario a mao apagado vai como foi, sem origem de extrato`() {
+        livro.lancarSalario("a".repeat(64), 290000, agora - 2 * dia); enviarTudo()
+        livro.apagar(tudo = true, agoraMs = agora); reabrir()
+        val pedido = ContratoEscolhas.montarPedido("c", livro.paraEnviar(50))
+        assertTrue("\"centavos\":290000" in pedido && LivroCategorias.SALARIO_NO_APP in pedido && "\"origem\"" !in pedido, pedido)
     }
 
     @Test fun `sem internet a ordem continua guardada, mesmo depois dos 7 dias`() {
@@ -263,6 +273,79 @@ class ApagarHistoricoTest {
         importar(l, em = agora + 1000); reabrir()
         assertEquals("", livro.paraEnviar(50).single().categoria)
         assertEquals(1, livro.todos.size)
+    }
+
+    // ---------- achados da revisão do código (24/12/2026) ----------
+
+    @Test fun `o aviso lido atrasado, depois de apagar o extrato, nao conta junto com a linha que o desfazer devolve`() {
+        importar(linha("2026-12-22", "PIX ENVIADO", "MARINA EXEMPLO", -2000)); enviarTudo()
+        livro.apagar(tudo = false, agoraMs = agora); reabrir()
+        val a = pix("Marina Exemplo")
+        assertEquals("", a.categoria, "enquanto o extrato está apagado, o aviso é o gasto")
+        reabrir(); livro.desfazerApagar(agora); reabrir()
+        assertEquals(Categorias.IGNORAR, livro.gasto(a.id)!!.categoria)
+        assertEquals(1, livro.todos.count { it.categoria != Categorias.IGNORAR })
+    }
+
+    @Test fun `dois pix iguais, um do aviso e um do extrato, continuam dois depois do desfazer`() {
+        val a = pix("Marina Exemplo")
+        val l = linha("2026-12-22", "PIX ENVIADO", "MARINA EXEMPLO", -2000)
+        importar(l, l)
+        livro.apagar(tudo = false, agoraMs = agora); reabrir(); livro.acompanhar(avisos, agora)
+        livro.desfazerApagar(agora)
+        assertEquals("", livro.gasto(a.id)!!.categoria)
+    }
+
+    @Test fun `o estorno que volta acompanha a categoria nova da compra`() {
+        val c = compra("LOJA A", "50,00"); livro.escolher(c.id, "Mercado")
+        importar(linha("2026-12-23", "ESTORNO DE COMPRA DÉBITO", "LOJA A", 5000)); enviarTudo()
+        val estorno = livro.todos.first { it.especie == Especie.ESTORNO }
+        assertEquals(c.id, estorno.segue)
+        livro.apagar(tudo = false, agoraMs = agora)
+        livro.corrigir(c.id, "Casa", "", Alcance.SO_ESTE); enviarTudo()
+        livro.desfazerApagar(agora); reabrir()
+        assertEquals("Casa", livro.gasto(estorno.id)!!.categoria)
+        assertEquals(0L, livro.totais(0)["Casa"])
+        assertTrue(livro.paraEnviar(50).any { it.id == estorno.id && it.categoria == "Casa" })
+    }
+
+    @Test fun `quando a compra do aviso volta a contar, o estorno dela volta junto`() {
+        livro.escolher(compra("LOJA A", "1,00", ms = agora - 10 * dia).id, "Mercado")
+        importar(linha("2026-12-22", "COMPRA DÉBITO", "LOJA A", -5000))
+        val c = compra("LOJA A", "50,00")
+        val e = chega("Compra estornada", "A compra de R$ 50,00 no cartão final #a1b2, em LOJA A, foi estornada.", agora - 1000)
+        assertEquals(listOf(Categorias.IGNORAR, Categorias.IGNORAR, c.id), listOf(c.categoria, e.categoria, e.segue))
+        livro.apagar(tudo = false, agoraMs = agora); reabrir()
+        assertEquals("Mercado" to "Mercado", livro.gasto(c.id)!!.categoria to livro.gasto(e.id)!!.categoria)
+        livro.desfazerApagar(agora); reabrir()
+        assertEquals(Categorias.IGNORAR to Categorias.IGNORAR, livro.gasto(c.id)!!.categoria to livro.gasto(e.id)!!.categoria)
+    }
+
+    @Test fun `a passagem devolvida aos cards, apagada e importada de novo, tambem corrige o script`() {
+        val cofre = linha("2026-12-05", "RESGATE", "COFRINHOS", 5000)
+        importar(cofre); livro.devolver(livro.todos.single().id); enviarTudo()
+        livro.apagar(tudo = false, agoraMs = agora)      // sem internet: a ordem não saiu
+        importar(cofre, em = agora + 1000); reabrir()
+        assertEquals(listOf(Categorias.E_MEU), livro.paraEnviar(50).map { it.categoria })
+    }
+
+    @Test fun `o aviso ignorado fica enquanto a linha do extrato estiver na lista, para voltar a contar se ela for apagada`() {
+        importar(linha("2026-12-22", "PIX ENVIADO", "MARINA EXEMPLO", -2000), em = agora)
+        val a = pix("Marina Exemplo"); enviarTudo()
+        // O aviso passa dos 60 dias um dia antes da linha, que conta de quando entrou.
+        val depois = agora + 59 * dia + dia / 2
+        livro.limpar(depois); reabrir()
+        livro.apagar(tudo = false, agoraMs = depois)
+        assertEquals("", livro.gasto(a.id)!!.categoria)
+    }
+
+    @Test fun `depois do desfazer, a tela nao diz mais que os totais contam o que foi apagado`() {
+        compra("LOJA A")
+        livro.apagar(tudo = true, avisos = avisos, agoraMs = agora); enviarTudo()
+        assertTrue(livro.apagandoNosTotais(agora))
+        livro.desfazerApagar(agora)
+        assertFalse(livro.apagandoNosTotais(agora))
+        assertTrue(livro.escolhaACaminho(agora), "mas os números ainda podem estar mudando")
     }
 
     // ---------- 60 dias ----------

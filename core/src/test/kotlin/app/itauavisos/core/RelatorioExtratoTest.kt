@@ -13,7 +13,7 @@ class RelatorioExtratoTest {
     private val nomes = listOf("PADARIA", "MERCADO", "MARINA", "FARMACIA", "POSTO")
 
     /** Três meses inventados. [semente] muda nomes, valores e o ano; o desenho fica igual. */
-    private fun meses(semente: Long, ano: Int = 2026, dias: Int = 90): Pair<List<L>, Map<String, Long>> {
+    private fun meses(semente: Long, ano: Int = 2026, dias: Int = 90, maximo: Int = 8999): Pair<List<L>, Map<String, Long>> {
         val r = Random(semente)
         var saldo = 200_000L + r.nextInt(100_000)
         val linhas = ArrayList<L>(); val saldos = LinkedHashMap<String, Long>()
@@ -21,7 +21,7 @@ class RelatorioExtratoTest {
             val data = "%02d/%02d/%d".format(1 + d % 28, 9 + d / 28, ano)
             repeat(1 + d % 5) { k ->
                 val (tipo, sinal) = listOf("COMPRA DÉBITO" to -1, "PIX ENVIADO" to -1, "PIX RECEBIDO" to 1)[(d + k) % 3]
-                val l = L(data, tipo, nomes[r.nextInt(5)] + " " + ('A' + r.nextInt(26)) + ('A' + r.nextInt(26)), sinal * (1000L + r.nextInt(8999)))
+                val l = L(data, tipo, nomes[r.nextInt(5)] + " " + ('A' + r.nextInt(26)) + ('A' + r.nextInt(26)), sinal * (1000L + r.nextInt(maximo)))
                 linhas.add(l); saldo += l.centavos
             }
             saldos[data] = saldo
@@ -32,11 +32,11 @@ class RelatorioExtratoTest {
     private fun br(c: Long): String = (if (c < 0) "-" else "") + "%,d".format(java.util.Locale.US, kotlin.math.abs(c) / 100).replace(',', '.') + ",%02d".format(kotlin.math.abs(c) % 100)
 
     private fun pdf(
-        dados: Pair<List<L>, Map<String, Long>>, data: (Int, String) -> String = { _, d -> d }, valor: (Long) -> String = ::br, saldo: (Int, Long) -> String = { _, s -> br(s) },
+        dados: Pair<List<L>, Map<String, Long>>, data: (Int, String) -> String = { _, d -> d }, valor: (Long) -> String = ::br, saldo: (Int, Long) -> String = { _, s -> br(s) }, comCabecalho: Boolean = true,
     ): List<Letra> {
         val e = ExtratoFalso(); var n = 0; var i = 0
-        e.titulo("extrato conta corrente"); e.titulo("Lançamentos"); e.cabecalho()
-        fun vira() { if (++n % 42 == 0) { e.novaPagina(); e.cabecalho() } }
+        e.titulo("extrato conta corrente"); e.titulo("Lançamentos"); if (comCabecalho) e.cabecalho()
+        fun vira() { if (++n % 42 == 0) { e.novaPagina(); if (comCabecalho) e.cabecalho() } }
         dados.first.groupBy { it.data }.toList().reversed().forEachIndexed { d, (dia, doDia) ->
             vira(); e.saldo(dia, saldo(d, dados.second.getValue(dia)))
             doDia.forEach { vira(); e.linha(data(i++, it.data), it.tipo, it.nome, valor(it.centavos)) }
@@ -60,8 +60,26 @@ class RelatorioExtratoTest {
             { d -> pdf(d, saldo = { _, s -> br(s).replace('-', '\u2010') }) },
             { d -> pdf(d).map { l -> if (l.x > 425f && l.texto == ",") l.copy(largura = 0f) else l } },
             { d -> pdf(d, data = { i, t -> if (i % 7 == 0) t.replace("/", "") else t }) },
+            // Sem as colunas, o app não separa valor de saldo.
+            { d -> pdf(d, comCabecalho = false) },
+            { d -> pdf(d, valor = { c -> br(c).replace('-', '\u2010') }, saldo = { _, s -> br(s).replace('-', '\u2010') }, comCabecalho = false) },
         )
-        for (d in defeitos) assertEquals(relatorio(d(meses(1, 2026))), relatorio(d(meses(2, 2024))))
+        // O segundo tem valores e saldos de outro tamanho: de dezenas a milhares, com mais dias no vermelho.
+        for ((i, d) in defeitos.withIndex()) assertEquals(relatorio(d(meses(1, 2026))), relatorio(d(meses(2, 2024, maximo = 400_000))), "defeito $i")
+    }
+
+    /** Um defeito só no ponto do milhar diria quantos valores passam de R$ 1.000: aí o relatório diz só que acontece. */
+    @Test fun `valores cortados no ponto aparecem sem quantidade`() {
+        val e = pdf(meses(2, maximo = 400_000)).let { letras ->
+            // Tudo o que vem antes do ponto do milhar, na coluna do valor, se afasta um pouco.
+            letras.groupBy { it.pagina to it.y }.values.flatMap { l ->
+                val ponto = l.lastOrNull { it.texto == "." && it.x in 425f..480f } ?: return@flatMap l
+                l.map { if (it.x in 425f..ponto.x - 0.1f || it === ponto) it.copy(x = it.x - 3f) else it }
+            }
+        }
+        val t = relatorio(e)
+        assertTrue("Valores talvez cortados: sim" in t, t)
+        assertTrue("números ou datas quebrados" in t, t)
     }
 
     @Test fun `nenhum pedaco do extrato aparece, em nenhum defeito`() {
@@ -91,7 +109,8 @@ class RelatorioExtratoTest {
         assertEquals(dados.first.size, quanto(t, "Lançamentos lidos"), t)
         assertEquals(90, quanto(t, "Linhas de saldo"))
         assertEquals(89, quanto(t, "Trechos conferidos")); assertEquals(0, quanto(t, "Trechos que não batem"))
-        listOf("data quebrada", "valor quebrado", "sem valor", "Valores talvez cortados", "Saídas sem o sinal de menos").forEach { assertEquals(0, quanto(t, it), "$it\n$t") }
+        listOf("data quebrada", "valor quebrado", "sem valor", "Saídas sem o sinal de menos").forEach { assertEquals(0, quanto(t, it), "$it\n$t") }
+        assertTrue("Valores talvez cortados: não" in t, t)
         assertTrue("nada de errado" in motivo(pdf(dados)))
     }
 
@@ -99,7 +118,7 @@ class RelatorioExtratoTest {
         val sorte = Random(3)
         val letras = pdf(meses(1)).map { it.copy(x = it.x + sorte.nextFloat() * 2f) }
         val t = relatorio(letras)
-        assertTrue(quanto(t, "valor quebrado") + quanto(t, "data quebrada") + quanto(t, "Valores talvez cortados") > 20, t)
+        assertTrue(quanto(t, "valor quebrado") + quanto(t, "data quebrada") > 20, t)
         assertTrue(quanto(t, "Trechos que não batem") > 10, t)
         assertTrue("números ou datas quebrados" in motivo(letras), t)
     }
@@ -119,12 +138,38 @@ class RelatorioExtratoTest {
         assertTrue(quanto(relatorio(pdf(meses(1))), "Sinal U+002D") > 100)
     }
 
+    @Test fun `so o saldo com sinal diferente tambem e a causa`() {
+        val letras = pdf(meses(2, maximo = 400_000), saldo = { _, s -> br(-kotlin.math.abs(s)).replace('-', '\u2010') })
+        assertTrue("sinal de menos diferente" in motivo(letras), relatorio(letras))
+    }
+
     @Test fun `data em pedacos e linha sem data`() {
         val meio = pdf(meses(1)).map { if (it.x in 29f..80f && it.x > 55f) it.copy(x = it.x + 6f) else it }
         assertTrue(quanto(relatorio(meio), "data quebrada") > 100, relatorio(meio))
         val sem = pdf(meses(1), data = { _, _ -> "" })
         assertTrue(quanto(relatorio(sem), "Linhas com valor e sem data") > 100, relatorio(sem))
         assertTrue("linhas sem data" in motivo(sem))
+    }
+
+    /** Um quadro de resumo tem dinheiro e não tem data, mas não é lançamento. */
+    @Test fun `resumo com dinheiro e sem data nao vira a causa`() {
+        fun comResumo(letras: List<Letra>): List<Letra> {
+            val fim = ExtratoFalso()
+            fim.linha("", "Saldo em conta", "", "", "1.234,00"); fim.linha("", "Limite da conta", "", "", "500,00"); fim.linha("", "Limite usado", "", "10,00")
+            val topo = ExtratoFalso().apply { y = 5f; linha("", "Saldo em conta", "", "", "1.234,00") }
+            val ultima = letras.maxOf { it.pagina }
+            return topo.letras + letras + fim.letras.map { it.copy(pagina = ultima + 1) }
+        }
+        assertEquals(0, quanto(relatorio(ExtratoFalso().apply { titulo("extrato conta corrente"); linha("", "Saldo em conta", "", "", "1.234,00"); cabecalho(); linha("05/12/2026", "COMPRA DÉBITO", "PADARIA", "-10,00") }.letras), "Linhas com valor e sem data"))
+        assertTrue("nada de errado" in motivo(comResumo(pdf(meses(1)))) || "a soma fecha" in motivo(comResumo(pdf(meses(1)))), motivo(comResumo(pdf(meses(1)))))
+        val semLinha = pdf(meses(1), saldo = { d, s -> br(s - d / 3 * 1000L) })
+        assertTrue("o saldo muda sem uma linha" in motivo(comResumo(semLinha)), motivo(comResumo(semLinha)))
+    }
+
+    @Test fun `um numero sem fim nao derruba o relatorio`() {
+        val e = ExtratoFalso(); e.titulo("extrato conta corrente"); e.cabecalho()
+        e.linha("05/12/2026", "COMPRA DÉBITO", "PADARIA", "-10,00"); e.escrever("1".repeat(20_000) + ",00", 30f)
+        assertTrue("Relatório" in relatorio(e.letras))
     }
 
     @Test fun `saldo que muda sem linha, com a leitura certa`() {

@@ -305,10 +305,10 @@ class ImportacaoExtratoTest {
 
     @Test fun `quando a conta fecha sem o cofrinho, a linha do cofrinho nao foi conferida`() {
         val p = plano(
-            compra("2026-12-05", "PADARIA EXEMPLO", 1000), l("2026-12-05", "RESGATE", "COFRINHOS", 5000), compra("2026-12-04", "MERCADO EXEMPLO", 2000),
-            saldos = mapOf("2026-12-05" to 7000L, "2026-12-04" to 8000L, "2026-12-03" to 10000L),
+            compra("2026-12-06", "BAR EXEMPLO", 300), compra("2026-12-05", "PADARIA EXEMPLO", 1000), l("2026-12-05", "RESGATE", "COFRINHOS", 5000), compra("2026-12-04", "MERCADO EXEMPLO", 2000),
+            saldos = mapOf("2026-12-06" to 6700L, "2026-12-05" to 7000L, "2026-12-04" to 8000L, "2026-12-03" to 10000L),
         )
-        assertEquals(listOf(true, null, true), p.itens.map { it.fecha })
+        assertEquals(listOf(true, true, null, true), p.itens.map { it.fecha })
     }
 
     @Test fun `um dia que nao bate entra se ele liberar, e so esse dia`() {

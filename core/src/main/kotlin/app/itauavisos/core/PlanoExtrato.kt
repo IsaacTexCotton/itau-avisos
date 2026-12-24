@@ -47,19 +47,25 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
             val (deHoje, futuras) = extrato.linhas.partition { it.dia <= hoje }
             val gastos = deHoje.map { gasto(it, agoraMs, vezes) }
             val conferido = ConferenciaExtrato.conferir(extrato)
-            val jaEntraram = lidasDeOutroJeito(gastos, livro)
+            val deOutroJeito = lidasDeOutroJeito(gastos, livro)
             // A linha que já entrou continua dona do aviso dela; só a que virou gasto próprio não tem aviso.
-            val pares = casar(gastos.filter { livro.gasto(it.id) == null && it.id !in jaEntraram }, livro.avisosParaCasar())
+            val pares = casar(gastos.filter { livro.gasto(it.id) == null && it.id !in deOutroJeito }, livro.avisosParaCasar())
             val itens = deHoje.zip(gastos) { l, g ->
                 val marca = livro.marcaDoExtrato(g.id)
                 val (situacao, par) = when {
-                    marca == true || g.id in jaEntraram -> SituacaoItem.JA_ENTROU to null
+                    marca == true -> SituacaoItem.JA_ENTROU to null
+                    g.id in deOutroJeito -> deOutroJeito.getValue(g.id)?.let { SituacaoItem.PARECE to it } ?: (SituacaoItem.JA_ENTROU to null)
                     g.id in pares -> pares.getValue(g.id)
                     marca == false -> SituacaoItem.DEIXADO to null
                     else -> SituacaoItem.NOVO to null
                 }
                 val dia = Horas.dia(g.ms)
-                val fecha = if (conferido.semCofrinho && ehAplicacao(l)) null else if (dia in conferido.fecham) true else if (conferido.naoFecham.any { dia in it.de..it.ate }) false else null
+                val fecha = when {
+                    conferido.naoFecham.any { dia in it.de..it.ate } -> false
+                    conferido.semCofrinho && ehAplicacao(l) -> null
+                    dia in conferido.fecham -> true
+                    else -> null
+                }
                 ItemExtrato(g, situacao, par, fecha)
             }
             return PlanoExtrato(itens, conferido, extrato.futuros + futuras.size, extrato.naoLidas)
@@ -67,19 +73,22 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
 
         /**
          * Linhas que já entraram por um extrato lido de outro jeito: se o tipo e o nome foram separados noutro lugar, o código muda, mas o dia e
-         * o valor não. Cada gasto guardado vale para uma linha só, primeiro as de nome parecido.
+         * o valor não. Cada gasto guardado vale para uma linha só, primeiro a de mesmo nome. Se o nome não decide e há mais linhas do que gastos
+         * guardados, vem o gasto junto: quem decide é o Isaac.
          */
-        private fun lidasDeOutroJeito(gastos: List<Gasto>, livro: LivroCategorias): Set<String> {
+        private fun lidasDeOutroJeito(gastos: List<Gasto>, livro: LivroCategorias): Map<String, Gasto?> {
             val doExtrato = gastos.map { it.id }.toSet()
-            val sobram = livro.importados().filter { it.id !in doExtrato }.groupByTo(HashMap()) { diaEValor(it) }
-            if (sobram.isEmpty()) return emptySet()
-            val achadas = HashSet<String>()
-            val novas = gastos.filter { livro.marcaDoExtrato(it.id) != true }
-            for (porNome in listOf(true, false)) for (g in novas) {
-                if (g.id in achadas) continue
-                val antes = sobram[diaEValor(g)] ?: continue
-                val i = antes.indexOfFirst { !porNome || (it.quem.isNotEmpty() && letrasDe(it.quem) == letrasDe(g.quem)) }
-                if (i >= 0) { antes.removeAt(i); achadas.add(g.id) }
+            val sobram = livro.importados().filter { it.id !in doExtrato }.groupBy { diaEValor(it) }
+            if (sobram.isEmpty()) return emptyMap()
+            val achadas = HashMap<String, Gasto?>()
+            // A linha com gasto próprio não disputa. A que já foi vista sem gasto próprio disputa: foi reconhecida assim da outra vez.
+            for ((chave, linhas) in gastos.filter { !livro.temGasto(it.id) }.groupBy { diaEValor(it) }) {
+                val antes = sobram[chave]?.toMutableList() ?: continue
+                val resto = linhas.toMutableList()
+                for (l in linhas) antes.firstOrNull { it.quem.isNotEmpty() && letrasDe(it.quem) == letrasDe(l.quem) }?.let { antes.remove(it); resto.remove(l); achadas[l.id] = null }
+                if (antes.isEmpty()) continue
+                val decide = resto.size <= antes.size
+                resto.forEach { achadas[it.id] = if (decide) null else antes.first() }
             }
             return achadas
         }

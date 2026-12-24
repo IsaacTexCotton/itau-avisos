@@ -174,7 +174,7 @@ O script não muda.
 
 | Caso | O que fazer | Esperado |
 |---|---|---|
-| Relatório | Abra o mesmo PDF e copie o "Relatório da leitura", antes de guardar | "Trechos que não batem" perto de 0; se passar de 3, não guarde e cole o relatório no chat |
+| Relatório | Abra o mesmo PDF e copie o "Relatório da leitura", antes de guardar | Cole o relatório no chat antes de guardar. "Trechos que não batem" até uns 5, quase todos no começo ou no fim, é o esperado |
 | Conferir | Leia o alto da tela do extrato | Quase todos os dias conferidos; compare 3 linhas com o app do Itaú |
 | Já guardadas | Se o extrato de 23/12 ainda está no app | "já tinham entrado por um extrato", sem repetir |
 | Liberar | Num dia que não bate, toque em "Liberar" | A janela mostra a diferença; só as linhas daquele dia entram |

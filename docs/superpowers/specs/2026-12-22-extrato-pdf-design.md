@@ -73,28 +73,34 @@ número quebrado, o título nas 21 páginas e as colunas em nenhuma. Um extrato 
 **todas as linhas certas**:
 
 - **A conferência dia a dia errava** (provável, não confirmado no PDF dele). Se parte do dia só entra no saldo do dia seguinte, os dois dias
-  erram, com diferenças que se anulam. O relatório dele tem 5 pares assim. Linha faltando, valor errado ou saldo lido como lançamento não
-  formam pares; cofrinho fora do saldo, com valores redondos, forma.
+  erram, com diferenças que se anulam. O relatório dele tem 5 pares assim. Um erro que fica (linha faltando, valor errado) não forma pares; cofrinho
+  fora do saldo, saldo mal lido em dias soltos ou as 10 linhas sem data, se vierem em ida e volta, também formariam. O relatório da 0.14.0 decide:
+  "Trechos que não batem" e "Linhas com valor e sem data", antes de guardar.
 - **As colunas** só eram achadas se "Valor" e "Saldo" viessem inteiras, separadas e na mesma linha (confirmado no código; qual dos defeitos
   é o do PDF dele, não dá para saber). Isso não estragava os valores, mas deixava passar um saldo com outro nome e juntava o tipo ao nome.
 
 **Conferir juntando vizinhos** (`ConferenciaExtrato`). Para cada saldo, o app calcula o que ele tem além das linhas até ali. Dois dias com o
-mesmo número: entre eles, tudo está explicado. O caminho escolhido tem o menor número de trechos sem fechar e junta até 15 saldos. É a mesma conta,
-num trecho maior: um erro de verdade muda o número para todos os dias seguintes e não some. Nas pontas do extrato não há vizinho; aí o que falta ao
-saldo tem que ser exatamente a soma das primeiras ou das últimas linhas do dia. A conta também é feita sem cofrinho e aplicação, e vale a que fecha
-mais.
+mesmo número: entre eles, tudo está explicado. O caminho escolhido tem o menor número de trechos abertos e junta até 10 saldos, o mínimo que fecha. É
+a mesma conta, num trecho maior: um erro de verdade muda o número para todos os dias seguintes. Se o erro pode estar em mais de um dia, todos ficam
+abertos. A conta também é feita sem cofrinho e aplicação, e vale a que fecha mais.
 
-Em 600 extratos inventados (saldo sem a noite, sem o cofrinho e os dois juntos), 599 fecharam inteiros. Nos 200 do primeiro tipo, pus 800 erros
-de propósito, um por vez (linha que falta, valor vezes dez, sinal trocado, linha repetida): 797 deixaram um trecho aberto. Quando a conta só fecha
-sem o cofrinho, as linhas dele aparecem como não conferidas.
+Nas pontas do extrato não há vizinho, e o dia pode ficar aberto. A regra de aceitar o dia quando a diferença fosse a soma das últimas linhas dele foi
+tirada: uma linha repetida no último dia explicava a si mesma (achado da revisão).
+
+Medido em extratos inventados. Sem erro nenhum, ficam abertos em média 2 dos 58 trechos, quase sempre nas pontas (no meio, em 5 de 900). Com um erro
+de propósito, o dia da linha errada foi dado como certo em 0 de 385 casos (valor vezes dez, sinal trocado, linha repetida). **Limites:** com valores
+redondos que se repetem muito, uma linha repetida ou de sinal trocado pode passar (39 e 20 de 387 com metade dos valores redondos), porque a conta
+fecha dos dois jeitos; e dois erros que se anulam em poucos dias também passam. Por isso a tela diz quantos dias só fecharam juntos. Quando a conta só
+fecha sem o cofrinho, a tela avisa que as linhas dele não foram conferidas.
 
 **Colunas**: pelo título inteiro; senão pela posição dos próprios números (a linha que só tem data e dinheiro é um saldo); senão pelas letras do
-título.
+título, se os números terminam perto delas.
 
 **Liberar um dia** (plano aprovado em 23/12): o dia que não bate continua fora, mas ele pode liberar um por vez, vendo a diferença antes.
 
 **A mesma linha com outro código**: se o tipo e o nome passam a ser separados, o código muda. A linha já guardada é reconhecida pelo dia e pelo valor,
-uma para uma. A que ele tinha deixado de fora volta como nova.
+uma para uma, primeiro a de mesmo nome. Se há mais linhas iguais do que gastos guardados e o nome não decide, elas vêm desmarcadas, com "parece
+com". A que ele tinha deixado de fora volta como nova.
 
 Do plano ficou de fora, porque o relatório mostrou que não era o problema: tentar várias leituras do mesmo PDF e trocar as linhas já guardadas.
 

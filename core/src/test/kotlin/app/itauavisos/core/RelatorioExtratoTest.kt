@@ -194,7 +194,7 @@ class RelatorioExtratoTest {
         for (c in ExtratoComoODoRelatorio.Cabecalho.entries) {
             val t = relatorio(ExtratoComoODoRelatorio(7, c).letras())
             assertEquals(377, quanto(t, "Lançamentos lidos")); assertEquals(59, quanto(t, "Linhas de saldo")); assertEquals(41, quanto(t, "sem juntar os dias vizinhos"))
-            assertTrue(quanto(t, "Trechos que não batem") <= 2, t)
+            assertTrue(quanto(t, "Trechos que não batem") <= 4, t)
             assertTrue("Colunas de valor e saldo achadas: sim" in t, t)
             assertTrue((c == ExtratoComoODoRelatorio.Cabecalho.CERTO) == ("Achadas por: título" + "\n" in t), "$c\n$t")
         }

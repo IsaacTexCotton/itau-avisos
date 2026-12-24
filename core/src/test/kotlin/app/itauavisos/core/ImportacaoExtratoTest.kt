@@ -311,6 +311,15 @@ class ImportacaoExtratoTest {
         assertEquals(listOf(true, true, null, true), p.itens.map { it.fecha })
     }
 
+    @Test fun `num dia aberto, a linha do cofrinho tambem espera ele liberar`() {
+        val p = plano(
+            compra("2026-12-07", "BAR EXEMPLO", 100), l("2026-12-07", "RESGATE", "COFRINHOS", 700), compra("2026-12-06", "LOJA EXEMPLO", 300),
+            compra("2026-12-05", "PADARIA EXEMPLO", 1000), l("2026-12-05", "RESGATE", "COFRINHOS", 5000), compra("2026-12-04", "MERCADO EXEMPLO", 2000),
+            saldos = mapOf("2026-12-07" to 6000L, "2026-12-06" to 6700L, "2026-12-05" to 7000L, "2026-12-04" to 8000L, "2026-12-03" to 10000L),
+        )
+        assertEquals(listOf(false, false, true, true, null, true), p.itens.map { it.fecha })
+    }
+
     @Test fun `um dia que nao bate entra se ele liberar, e so esse dia`() {
         val p = plano(
             compra("2026-12-07", "BAR EXEMPLO", 700), compra("2026-12-05", "PADARIA EXEMPLO", 1000), compra("2026-12-04", "MERCADO EXEMPLO", 2000),
@@ -337,6 +346,23 @@ class ImportacaoExtratoTest {
         assertEquals(3, livro.todos.size)
         assertEquals("Casa", livro.todos.first { "LUZ" in it.quem }.categoria)
         assertEquals(setOf(SituacaoItem.JA_ENTROU), plano(*certo).situacoes().toSet())
+    }
+
+    @Test fun `se o nome nao decide qual das duas ja entrou, nenhuma entra sozinha`() {
+        val bia = l("2026-12-05", "PIX TRANSF BIA", "", -5000); val ana = l("2026-12-05", "PIX TRANSF ANA", "", -5000)
+        val antes = plano(bia, ana)
+        livro.importar(antes.itens, setOf(antes.itens[0].gasto.id), agora)
+        val p = plano(l("2026-12-05", "PIX TRANSF", "BIA", -5000), l("2026-12-05", "PIX TRANSF", "ANA", -5000))
+        assertEquals(listOf(SituacaoItem.PARECE, SituacaoItem.PARECE), p.situacoes())
+        assertTrue(p.itens.none { it.marcado })
+        assertEquals(5000L, p.itens[0].parecido!!.centavos)
+    }
+
+    @Test fun `na terceira vez, uma linha nova de mesmo dia e valor nao some`() {
+        plano(l("2026-12-05", "PIX TRANSF BIA", "", -500)).guardarMarcados()
+        val bia = l("2026-12-05", "PIX TRANSF", "BIA", -500)
+        assertEquals(listOf(SituacaoItem.JA_ENTROU), plano(bia).also { it.guardarMarcados() }.situacoes())
+        assertEquals(SituacaoItem.PARECE, plano(bia, l("2026-12-05", "PIX TRANSF", "CAIO", -500)).situacoes()[1])
     }
 
     @Test fun `isso vale tambem depois que a lista esqueceu a linha`() {

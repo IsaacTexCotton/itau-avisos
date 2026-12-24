@@ -34,6 +34,31 @@ class ColunasExtratoTest {
         assertEquals(90000L, lido.saldos["2026-12-06"])
     }
 
+    private fun coladoComSaldo(doDia: ExtratoFalso.(String, String) -> Unit) = ExtratoFalso().apply {
+        titulo("extrato conta corrente"); escrever("DataLançamentosDescriçãoValor (R$)Saldo (R$)", 30f); y += 16f
+        doDia("06/12/2026", "900,00"); linha("06/12/2026", "COMPRA DÉBITO", "PADARIA", "-10,00")
+        doDia("05/12/2026", "910,00"); linha("05/12/2026", "COMPRA DÉBITO", "MERCADO", "-20,00")
+    }.letras
+
+    @Test fun `titulo colado com o saldo do dia escrito na linha`() {
+        val e = ler(coladoComSaldo { d, v -> linha(d, "SALDO DO DIA", "", "", v) })
+        assertEquals(listOf(-1000L, -2000L), e.linhas.map { it.centavos }); assertEquals(setOf(90000L, 91000L), e.saldos.values.toSet())
+    }
+
+    @Test fun `titulo colado com o saldo na mesma linha da compra`() {
+        val f = ExtratoFalso().apply { titulo("extrato conta corrente"); escrever("DataLançamentosDescriçãoValor (R$)Saldo (R$)", 30f); y += 16f
+            linha("06/12/2026", "COMPRA DÉBITO", "PADARIA", "-10,00", "900,00"); linha("05/12/2026", "COMPRA DÉBITO", "MERCADO", "-20,00", "910,00") }
+        val e = ler(f.letras)
+        assertEquals(listOf(-1000L, -2000L), e.linhas.map { it.centavos }); assertEquals(90000L, e.saldos["2026-12-06"])
+    }
+
+    @Test fun `lancamento futuro com o valor na ultima coluna nao vira saldo`() {
+        val e = ler(ExtratoFalso().apply { titulo("extrato conta corrente"); cabecalho(); titulo("Lançamentos futuros")
+            linha("28/12/2026", "SAÍDA APLIC", "COFRINHOS", "", "-10,00"); linha("29/12/2026", "SAÍDA APLIC", "COFRINHOS", "", "-10,00")
+            saldo("06/12/2026", "900,00"); linha("06/12/2026", "COMPRA DÉBITO", "PADARIA", "-10,00") }.letras)
+        assertEquals(listOf(-1000L), e.linhas.map { it.centavos }); assertEquals(setOf("2026-12-06"), e.saldos.keys); assertEquals(2, e.futuros)
+    }
+
     @Test fun `sem nenhum saldo no extrato, as colunas continuam desconhecidas`() {
         val e = ExtratoFalso(); e.titulo("extrato conta corrente")
         repeat(30) { e.linha("%02d/12/2026".format(1 + it % 28), "COMPRA DÉBITO", "LOJA $it", "-10,00") }

@@ -80,6 +80,7 @@ object RelatorioExtrato {
             "Trechos conferidos: ${(diasDeSaldo.size - 1).coerceAtLeast(0)}",
             "Trechos que não batem: ${trechos(naoBatem.size)}",
             "- no começo ou no fim do extrato: ${trechos(naoBatem.count { it.ponta })}",
+            "- dias que só batem com um vizinho: ${trechos(conferido?.juntados ?: 0)}",
             "- sem juntar os dias vizinhos: ${trechos(diaADia.size)}",
             "- saldos talvez mal lidos: ${trechos(malLidos)}",
             "Cofrinho e aplicação fora da conta: ${simOuNao(conferido?.semCofrinho == true)}",

@@ -187,6 +187,24 @@ class TelaExtratoTest {
         assertEquals(listOf("MERCADO EXEMPLO"), Livro.ler(app).todos.map { it.quem })
     }
 
+    @Test fun `conta quando dois dias so fecham juntos e quando o cofrinho fica de fora`() {
+        fun abrirCom(vararg linhas: List<String>): String {
+            val t = abrir(); tocar(t, "Escolher o PDF"); escolher(t, PdfInventado.comLinhas(app, listOf(listOf("extrato conta corrente"), listOf("Data", "Lançamentos", "Descrição", "Valor (R$)", "Saldo (R$)")) + linhas))
+            return textos(t).joinToString("\n")
+        }
+        val noite = abrirCom(
+            listOf("05/12/2026", "", "", "", "70,00"), listOf("05/12/2026", "COMPRA DÉBITO", "PADARIA EXEMPLO", "-5,00", ""),
+            listOf("04/12/2026", "", "", "", "80,00"), listOf("04/12/2026", "COMPRA DÉBITO", "BAR EXEMPLO", "-5,00", ""), listOf("04/12/2026", "COMPRA DÉBITO", "MERCADO EXEMPLO", "-20,00", ""),
+            listOf("03/12/2026", "", "", "", "100,00"),
+        )
+        assertTrue(noite, "A soma fecha com o saldo do extrato." in noite && "2 dias só fecham junto com o dia vizinho" in noite)
+        val cofre = abrirCom(
+            listOf("05/12/2026", "", "", "", "75,00"), listOf("05/12/2026", "COMPRA DÉBITO", "PADARIA EXEMPLO", "-5,00", ""), listOf("05/12/2026", "RESGATE", "COFRINHOS", "50,00", ""),
+            listOf("04/12/2026", "", "", "", "80,00"), listOf("04/12/2026", "COMPRA DÉBITO", "MERCADO EXEMPLO", "-20,00", ""), listOf("03/12/2026", "", "", "", "100,00"),
+        )
+        assertTrue(cofre, "A conta fecha sem o cofrinho" in cofre)
+    }
+
     @Test fun `liberar um dia mostra a diferenca antes, e so entao as linhas dele entram`() {
         val t = abrir()
         tocar(t, "Escolher o PDF"); escolher(t, quebrado())

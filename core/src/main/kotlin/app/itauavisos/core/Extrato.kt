@@ -73,7 +73,7 @@ object LeitorExtrato {
             if (!valores && "data" in f.junto && "valor" in f.junto && "lancamentos" in f.junto) {
                 colunas = pelasPalavras(f) ?: Procura(f).let { titulo ->
                     val descricao = titulo.comeco("descri")?.takeIf { comecaMesmoAi(it, filas) }
-                    doCorpo?.let { Colunas(descricao, it.first, it.second, Onde.VALORES) } ?: pelasLetras(titulo, descricao)
+                    doCorpo?.let { Colunas(descricao, it.first, it.second, Onde.VALORES) } ?: pelasLetras(titulo, descricao, filas)
                 }
                 cabecalhos.add(f)
                 continue
@@ -123,7 +123,7 @@ object LeitorExtrato {
         }
         if (dinheiro.isEmpty()) return null
         val junto = LeituraAviso.normalizar(resto.joinToString("") { it.texto })
-        val soSaldo = dinheiro.size == 1 && colunas?.valor != null && colunas.saldo != null &&
+        val soSaldo = !futura && dinheiro.size == 1 && colunas?.valor != null && colunas.saldo != null &&
             abs(dinheiro.first().fim - colunas.saldo) < abs(dinheiro.first().fim - colunas.valor)
         return when {
             resto.isEmpty() || soSaldo || junto.startsWith("saldo") ->
@@ -148,11 +148,17 @@ object LeitorExtrato {
      * O título pode vir com as palavras partidas ou coladas, ou com "Saldo" noutra linha (no extrato do Isaac o app achou o título nas 21
      * páginas e as colunas em nenhuma). Aí valem os próprios números; sem eles, as letras do título.
      */
-    private fun pelasLetras(titulo: Procura, descricao: Float?): Colunas {
-        val valor = titulo.comeco("valor")
-        val saldo = titulo.comeco("saldo")
-        return if (valor == null || saldo == null || saldo <= valor) Colunas(descricao, null, null) else Colunas(descricao, titulo.fimAntesDe(saldo), titulo.fim, Onde.LETRAS)
+    private fun pelasLetras(titulo: Procura, descricao: Float?, filas: List<Fila>): Colunas {
+        val nada = Colunas(descricao, null, null)
+        val comeco = titulo.comeco("valor") ?: return nada
+        val valor = titulo.comeco("saldo")?.takeIf { it > comeco }?.let { titulo.fimAntesDe(it) } ?: return nada
+        // Sem números perto delas, essas colunas jogariam fora todos os lançamentos.
+        val fins = comDinheiro(filas).map { it.palavras.last().fim }
+        val perto = fins.count { minOf(abs(it - valor), abs(it - titulo.fim)) <= (titulo.fim - valor) / 2 }
+        return if (perto * 2 > fins.size) Colunas(descricao, valor, titulo.fim, Onde.LETRAS) else nada
     }
+
+    private fun comDinheiro(filas: List<Fila>) = filas.filter { f -> f.palavras.size >= 2 && data(f.palavras.first().texto) != null && valor(f.palavras.last().texto) != null }
 
     /** Num título colado, a posição de "Descrição" pode não ser a das descrições. */
     private fun comecaMesmoAi(x: Float, filas: List<Fila>): Boolean {
@@ -171,12 +177,14 @@ object LeitorExtrato {
     }
 
     /**
-     * Onde os valores e os saldos terminam, pelas próprias linhas: a que só tem data e dinheiro é um saldo, e as outras com data são quase
+     * Onde os valores e os saldos terminam, pelas próprias linhas: a que só tem data e dinheiro, ou que diz "saldo", é um saldo, e as outras com data são quase
      * todas lançamentos. Null se elas não estão alinhadas ou se o extrato não tem saldo.
      */
     private fun colunasDoCorpo(filas: List<Fila>): Pair<Float, Float>? {
-        val comDinheiro = filas.filter { f -> f.palavras.size >= 2 && data(f.palavras.first().texto) != null && valor(f.palavras.last().texto) != null }
-        val (soSaldo, outras) = comDinheiro.partition { it.palavras.size == 2 || (it.palavras.size == 3 && reMenos.matches(it.palavras[1].texto)) }
+        val (soSaldo, outras) = comDinheiro(filas).partition { f ->
+            val meio = f.palavras.subList(1, f.palavras.size - 1).joinToString("") { it.texto }
+            meio.isEmpty() || reMenos.matches(meio) || LeituraAviso.normalizar(meio).startsWith("saldo")
+        }
         val saldo = alinhados(soSaldo.map { it.palavras.last().fim }) ?: return null
         val valor = alinhados(outras.map { it.palavras.last().fim }.filter { abs(it - saldo) > ALINHADO }) ?: return null
         return (valor to saldo).takeIf { valor < saldo }
@@ -313,7 +321,7 @@ object LeitorExtrato {
  * O saldo mostrado num dia nem sempre traz tudo o que foi feito nele: o que cai à noite entra no saldo do dia seguinte (relatório do
  * Isaac, 24/12/2026: 41 de 58 trechos não batiam, com as linhas certas). Por isso, quando dois dias vizinhos não batem sozinhos, eles são
  * conferidos juntos: a conta é a mesma, num trecho maior. Um valor lido errado ou que falta não some assim, porque o erro continua nos
- * dias seguintes. Nas pontas do extrato não há vizinho: aí o que falta no saldo tem que ser a soma das últimas linhas do dia.
+ * dias seguintes, a não ser que outro erro, em poucos dias, o anule. Nas pontas do extrato não há vizinho, e o dia pode ficar aberto.
  *
  * O extrato também não diz se o saldo é o do fim ou o do começo do dia, nem se o cofrinho mexe nele: vale a leitura que fecha mais vezes.
  */
@@ -325,7 +333,7 @@ object ConferenciaExtrato {
             internal set
     }
 
-    /** [juntados]: quantos trechos só fecharam com os vizinhos. [semCofrinho]: fechou deixando de fora cofrinho e aplicação. */
+    /** [juntados]: quantos dias com saldo só fecharam com um vizinho. [semCofrinho]: fechou deixando de fora cofrinho e aplicação. */
     data class Conferido(val fecham: Set<String>, val naoFecham: List<Trecho>, val semSaldo: Set<String>, val juntados: Int = 0, val semCofrinho: Boolean = false)
 
     fun conferir(e: Extrato): Conferido = conferir(e, SALDOS_JUNTOS)
@@ -347,74 +355,42 @@ object ConferenciaExtrato {
         val limites = datas.map { LocalDate.parse(it).minusDays(recuo).toString() }
         // O que o saldo tem além das linhas até ali. Dois dias com o mesmo número: entre eles, tudo está explicado.
         val sobra = datas.indices.map { i -> saldos.getValue(datas[i]) - contam.filter { it.dia <= limites[i] }.sumOf { it.centavos } }
-        val proximo = passos(sobra, juntos)
+        val abertos = abertos(sobra, juntos)
+        // Muitos abertos seguidos já não são a ponta: é o extrato que não bate.
+        fun ponta(l: List<Boolean>) = l.takeWhile { it }.size.let { if (it > DIAS_DA_PONTA) 1 else it }
+        val comeco = ponta(abertos.asList())
+        val fim = ponta(abertos.reversed())
 
         val fecham = LinkedHashSet<String>()
         val naoFecham = ArrayList<Trecho>()
-        var juntados = 0
-        val (inicio, fim) = if (juntos == 1) 0 to datas.lastIndex else pontas(sobra, proximo) { i -> contam.filter { it.dia == limites[i] }.map { it.centavos } }
-        if (inicio > 0) { fecham.addAll(dias.filter { it > limites[0] && it <= limites[inicio] }); juntados++ }
-        if (fim < datas.lastIndex) { fecham.addAll(dias.filter { it > limites[fim] && it <= limites.last() }); juntados++ }
-        var i = inicio
-        while (i < fim) {
-            val j = proximo[i]
+        for (i in 0 until datas.lastIndex) {
             val de = LocalDate.parse(limites[i]).plusDays(1).toString()
-            if (sobra[i] == sobra[j]) {
-                fecham.addAll(dias.filter { it in de..limites[j] })
-                if (j > i + 1) juntados++
-            } else naoFecham.add(Trecho(de, limites[j], sobra[j] - sobra[i]))
-            i = j
+            if (abertos[i]) naoFecham.add(Trecho(de, limites[i + 1], sobra[i + 1] - sobra[i]).apply { ponta = i < comeco || i >= abertos.size - fim })
+            else fecham.addAll(dias.filter { it in de..limites[i + 1] })
         }
-        marcarPontas(naoFecham, datas.size, limites)
         val vistos = if (datas.isEmpty()) emptySet() else dias.filter { it > limites.first() && it <= limites.last() }.toSet()
+        val juntados = (0 until datas.lastIndex).count { !abertos[it] && sobra[it] != sobra[it + 1] }
         return Conferido(fecham, naoFecham, dias - vistos, juntados)
     }
 
-    /** Para cada saldo, até qual ir: o caminho com menos trechos sem fechar e, no empate, com os trechos mais curtos. */
-    private fun passos(sobra: List<Long>, juntos: Int): IntArray {
-        val n = sobra.size
-        val custo = LongArray(n + 1)
-        val proximo = IntArray(n + 1)
-        for (i in n - 2 downTo 0) {
-            custo[i] = Long.MAX_VALUE
-            for (j in i + 1..minOf(i + juntos, n - 1)) {
-                val fecha = sobra[i] == sobra[j]
-                if (!fecha && j > i + 1) continue
-                val c = custo[j] + if (fecha) 1 else UM_QUE_NAO_FECHA
-                if (c < custo[i]) { custo[i] = c; proximo[i] = j }
-            }
-        }
-        return proximo
-    }
-
     /**
-     * O trecho sem fechar no começo e no fim, quando o que falta ao saldo da ponta é exatamente a soma das primeiras ou das últimas linhas
-     * daquele dia: o que foi feito à noite. Devolve de onde até onde ainda falta conferir.
+     * Quais trechos entre dois saldos seguidos ficam sem explicação. Procura o jeito de juntar vizinhos com menos trechos abertos; se há mais de
+     * um, com o erro em dias diferentes, todos os dias possíveis ficam abertos. Entre os que fecham, valem os que juntam menos dias.
      */
-    private fun pontas(sobra: List<Long>, proximo: IntArray, linhasDoDia: (Int) -> List<Long>): Pair<Int, Int> {
-        val ultimo = sobra.lastIndex
-        fun aNoite(i: Int, certo: Long): Boolean {
-            val linhas = linhasDoDia(i)
-            val falta = certo - sobra[i]
-            return listOf(linhas, linhas.asReversed()).any { l -> l.runningReduce(Long::plus).any { it == falta } }
-        }
-        val fechados = ArrayList<Pair<Int, Int>>()
-        var i = 0
-        while (i < ultimo) { if (sobra[i] == sobra[proximo[i]]) fechados.add(i to proximo[i]); i = proximo[i] }
-        val primeiro = fechados.firstOrNull()?.first ?: return 0 to ultimo
-        val derradeiro = fechados.last().second
-        return (if (primeiro > 0 && aNoite(0, sobra[primeiro])) primeiro else 0) to (if (derradeiro < ultimo && aNoite(ultimo, sobra[derradeiro])) derradeiro else ultimo)
-    }
-
-    private fun marcarPontas(naoFecham: List<Trecho>, saldos: Int, limites: List<String>) {
-        if (saldos < 2) return
-        var comeco = limites.first()
-        for (t in naoFecham) if (LocalDate.parse(comeco).plusDays(1).toString() == t.de) { t.ponta = true; comeco = t.ate } else break
-        var fim = limites.last()
-        for (t in naoFecham.asReversed()) if (t.ate == fim) { t.ponta = true; fim = LocalDate.parse(t.de).minusDays(1).toString() } else break
+    private fun abertos(sobra: List<Long>, juntos: Int): BooleanArray {
+        val n = sobra.size
+        if (n < 2) return BooleanArray(0)
+        fun passo(i: Int, j: Int): Long? = if (sobra[i] == sobra[j]) (j - i - 1).toLong() else if (j == i + 1) UM_ABERTO else null
+        val ateAqui = LongArray(n) { Long.MAX_VALUE / 4 }.also { it[0] = 0 }
+        for (j in 1 until n) for (i in maxOf(0, j - juntos) until j) passo(i, j)?.let { ateAqui[j] = minOf(ateAqui[j], ateAqui[i] + it) }
+        val daqui = LongArray(n) { Long.MAX_VALUE / 4 }.also { it[n - 1] = 0 }
+        for (i in n - 2 downTo 0) for (j in i + 1..minOf(i + juntos, n - 1)) passo(i, j)?.let { daqui[i] = minOf(daqui[i], daqui[j] + it) }
+        val menos = daqui[0] / UM_ABERTO
+        return BooleanArray(n - 1) { i -> sobra[i] != sobra[i + 1] && (ateAqui[i] + UM_ABERTO + daqui[i + 1]) / UM_ABERTO == menos }
     }
 
     /** Mais que isto junto já não ajuda a achar onde está um erro. */
-    private const val SALDOS_JUNTOS = 15
-    private const val UM_QUE_NAO_FECHA = 1_000L
+    private const val SALDOS_JUNTOS = 10
+    private const val DIAS_DA_PONTA = 3
+    private const val UM_ABERTO = 1_000_000L
 }

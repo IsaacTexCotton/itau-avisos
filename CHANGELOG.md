@@ -12,13 +12,14 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ### Corrigido (app 0.14.0, conferência do extrato)
 - **Dias que não batiam com o saldo, com as linhas certas.** O saldo que o extrato mostra num dia nem sempre traz tudo o que foi feito nele: o que
-  cai à noite entra no dia seguinte. O app agora confere esses dias junto com os vizinhos. Um valor que falta ou está errado continua aparecendo.
+  cai à noite entra no dia seguinte. O app agora confere esses dias junto com os vizinhos. Um valor que falta ou está errado continua
+  aparecendo, a não ser que outro erro, em poucos dias, o anule.
 - **Colunas de Valor e Saldo**, achadas também quando o título da página vem colado, partido ou em duas linhas.
 - Cofrinho e aplicação que não mexem no saldo mostrado não atrapalham mais a conferência.
 - Depois de 60 dias, apagar o extrato faz voltar a contar o aviso que ele repetia.
 
 ### Adicionado (app 0.14.0)
-- **Liberar um dia** que não bate com o saldo, um por vez: o app mostra a diferença antes.
+- **Liberar um dia** que não bate com o saldo, um por vez: o app mostra a diferença antes. É comum nos primeiros e nos últimos dias do extrato.
 - Aviso de quantas linhas com valor ficaram de fora, por estarem sem data ou por o app não as entender.
 - Colocar o mesmo extrato de novo não repete a linha que já entrou, mesmo que agora o app separe melhor o tipo e o nome.
 - O relatório diz como achou as colunas e quantos trechos só batem junto com os vizinhos.

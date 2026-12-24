@@ -179,6 +179,10 @@ class TelaExtrato : Activity() {
                     " " + plural(sem, "dia ficou", "dias ficaram") + " sem conferência, por falta de saldo para comparar.", 15f))
             }
         }
+        if (p.conferido.juntados > 0) addView(texto(
+            plural(p.conferido.juntados, "dia só fecha", "dias só fecham") + " junto com o dia vizinho: o saldo de um dia traz parte do outro.", 15f, Cores.TINTA_CLARA))
+        if (p.conferido.semCofrinho) addView(texto(
+            "A conta fecha sem o cofrinho e as aplicações, que não mexem no saldo do extrato. Essas linhas ficaram sem conferência.", 15f, Cores.TINTA_CLARA))
         fun quantos(s: SituacaoItem) = p.itens.count { it.situacao == s }
         listOf(
             quantos(SituacaoItem.JA_AVISADO) to ("já tinha chegado por aviso" to "já tinham chegado por aviso"),

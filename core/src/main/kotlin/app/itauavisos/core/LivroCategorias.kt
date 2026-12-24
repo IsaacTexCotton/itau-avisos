@@ -236,6 +236,9 @@ class LivroCategorias {
     internal fun avisosParaCasar(): List<Gasto> =
         (todos + esquecidos).filter { it.id !in repetidos }.filter { it.importadoMs == 0L && it.parcelas == 1 }
 
+    /** Está no caderno com este código, na lista ou entre os que ela já esqueceu. */
+    internal fun temGasto(id: String): Boolean = id in gastos || esquecidos.any { it.id == id }
+
     /** O que entrou por um extrato e não foi apagado, inclusive o que a lista já esqueceu. */
     internal fun importados(): List<Gasto> = (gastos.values + esquecidos).filter { it.importadoMs > 0 }
 

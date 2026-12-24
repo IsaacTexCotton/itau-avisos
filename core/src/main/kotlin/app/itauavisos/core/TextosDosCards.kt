@@ -25,8 +25,8 @@ object TextosDosCards {
         val valem = "São ${quantos(c)}, ${reais(c.soma)}."
         return when {
             g.especie == Especie.COMPRA -> "$valem A categoria vale para as ${c.quantos}" + if (aprende) " e para as próximas." else "."
-            g.pedeEntrada -> "$valem Salário e Reembolso você escolhe um por um."
-            else -> "$valem Foi tudo pelo mesmo motivo? A categoria vale para os ${c.quantos}."
+            g.pedeEntrada -> "$valem Outras entradas vale para os ${c.quantos}; Salário e Reembolso, um por um."
+            else -> "$valem Foi tudo pelo mesmo motivo? A categoria vale só para estes ${c.quantos}."
         }
     }
 
@@ -40,20 +40,31 @@ object TextosDosCards {
 
     /** É meu e Ignorar tiram do total: num grupo, ele confirma antes. */
     fun confirmar(c: CardDeGastos, categoria: String): Pair<String, String> =
-        "Pôr ${os(c)} ${c.quantos} em ${Categorias.rotulo(categoria)}?" to "São ${quantos(c)} de ${c.primeiro.nome}, ${reais(c.soma)} no total. " +
+        (if (categoria == Categorias.E_MEU) "Marcar ${os(c)} ${c.quantos} como É meu?" else "Ignorar ${os(c)} ${c.quantos}?") to
+            "São ${quantos(c)} ${ligacao(c.primeiro)} ${c.primeiro.nome}, ${reais(c.soma)} no total. " +
             (if (categoria == Categorias.E_MEU) "É dinheiro entre contas suas" else "Não é gasto nem dinheiro que entrou") + ", então deixa de contar nos seus números."
+
+    private fun ligacao(g: Gasto) = when (g.especie) { Especie.PIX_ENVIADO -> "para"; Especie.PIX_RECEBIDO -> "de"; else -> "em" }
+
+    /** "deste lugar" ou "desta pessoa", conforme o gasto. */
+    fun daqui(g: Gasto): String = if (g.especie == Especie.COMPRA) "deste lugar" else "desta pessoa"
 
     /** Embaixo dos cards: quanto falta, e que dá para parar. Só quando não cabem todos. */
     fun faltam(cards: List<CardDeGastos>, naTela: Int, desdeMs: Long): String {
         val resto = "E mais ${cards.size - naTela} depois destes."
-        val doMes = cards.flatMap { it.gastos }.filter { it.ms >= desdeMs && !it.pedeEntrada && it.especie != Especie.ESTORNO }.sumOf { it.centavos }
-        return if (doMes > 0) "$resto Deste mês faltam ${reais(doMes)}." else "$resto São de antes deste mês: pode deixar para quando quiser."
+        val doMes = cards.flatMap { it.gastos }.filter { it.ms >= desdeMs }
+        val soma = doMes.filter { !it.pedeEntrada && it.especie != Especie.ESTORNO }.sumOf { it.centavos }
+        return when {
+            soma > 0 -> "$resto Ao todo, faltam ${reais(soma)} deste mês."
+            doMes.isNotEmpty() -> resto
+            else -> "$resto Tudo de antes deste mês: pode deixar para quando quiser."
+        }
     }
 
     /** A correção de um gasto que levou outros junto. */
     fun corrigido(m: Mudanca): String = when (m.juntos) {
         0 -> "Guardado."
-        1 -> "Guardado. Mais 1 do mesmo lugar mudou junto."
-        else -> "Guardado. Mais ${m.juntos} do mesmo lugar mudaram junto."
+        1 -> "Guardado. Mais 1 ${daqui(m.depois.values.first())} mudou junto."
+        else -> "Guardado. Mais ${m.juntos} ${daqui(m.depois.values.first())} mudaram junto."
     }
 }

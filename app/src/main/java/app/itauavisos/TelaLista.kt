@@ -118,7 +118,7 @@ class TelaLista : TelaDeTextos() {
             (if (g.reembolsoDe.isNotEmpty()) " de ${g.reembolsoDe}" else "") +
             when {
                 g.segue.isNotEmpty() -> " · acompanha a compra"
-                g.grupo -> " · junto com os outros do lugar"
+                g.grupo -> " · junto com os outros"
                 g.origem == Origem.APP -> " · posta pelo app"
                 else -> ""
             }

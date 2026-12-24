@@ -11,6 +11,7 @@ import android.net.Uri
 import app.itauavisos.core.Categorias
 import app.itauavisos.core.Gasto
 import app.itauavisos.core.LivroCategorias
+import app.itauavisos.core.TextosDosCards
 import app.itauavisos.core.TextosGastos
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -109,10 +110,10 @@ object Perguntas {
         val antigos = Livro.ler(ctx).esperamComo(gasto)
         val texto = "Foi para ${Categorias.rotulo(categoria)}. " + when (antigos) {
             0 -> "Para trocar, toque aqui."
-            1 -> "Há mais 1 deste lugar esperando no app."
-            else -> "Há mais $antigos deste lugar esperando no app."
+            1 -> "Há mais 1 ${TextosDosCards.daqui(gasto)} esperando no app."
+            else -> "Há mais $antigos ${TextosDosCards.daqui(gasto)} esperando no app."
         }
-        val lista = PendingIntent.getActivity(
+        val lista = if (antigos > 0) abrirCards(ctx, null) else PendingIntent.getActivity(
             ctx, 5, Intent(ctx, TelaLista::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         gerente(ctx).notify(id, ID_PERGUNTA, Notification.Builder(ctx, CANAL)

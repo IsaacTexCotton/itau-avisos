@@ -98,7 +98,7 @@ class TelaGastos : Activity() {
         conteudo.addView(organizar.vista, naMargem().apply { topMargin = p.dp(12) })
         conteudo.addView(painel, naMargem())
         setContentView(rolagem)
-        if (savedInstanceState == null) lerPedido(intent) else organizar.escolher(savedInstanceState.getString(ESCOLHIDO))
+        if (savedInstanceState == null) lerPedido(intent) else organizar.retomar(savedInstanceState.getString(ESCOLHIDO), savedInstanceState.getString(SEPARADO))
         if (savedInstanceState == null) Partida.pedirPermissaoDoIcone(this)
     }
 
@@ -126,6 +126,7 @@ class TelaGastos : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(ESCOLHIDO, organizar.escolhido)
+        outState.putString(SEPARADO, organizar.separado)
     }
 
     override fun onResume() {
@@ -237,6 +238,7 @@ class TelaGastos : Activity() {
     /** Tudo menos o bloco dos cards. Com um card no ar, espera: mudar a altura do começo da tela tiraria as categorias de baixo do dedo. */
     private fun desenharNumeros() {
         if (organizar.ocupado) return               // o bloco chama de novo quando o card pousa
+        organizar.acompanharMes()
         val livro = Livro.ler(this)
         val g = copia
         val esperam = livro.cards(inicioDoMes()).size
@@ -559,6 +561,7 @@ class TelaGastos : Activity() {
         private val NOMES_DOS_DIAS = listOf("Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo")
         private const val ESCOLHIDO = "escolhido"
         private const val ORGANIZAR = "organizar"
+        private const val SEPARADO = "separado"
         private const val MUITAS = 100
         private const val TRES_DIAS_MS = 3 * 86_400_000L
 

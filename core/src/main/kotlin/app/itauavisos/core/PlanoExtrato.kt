@@ -137,12 +137,20 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
         internal fun ehPassagem(g: Gasto) = ehPassagem(g.quem.substringBefore(": "), g.quem.substringAfter(": ", ""), g.sinal == ResumoAviso.Sinal.SAIDA)
 
         /** O cartão de uma loja ou de outro banco é gasto: as compras dele não chegam por aviso. Uma palavra que não seja da fatura, e o app pergunta. */
-        private fun ehFaturaDoItau(tipo: String, descricao: String): Boolean =
-            reFatura.containsMatchIn(junto(tipo)) && palavras("$tipo $descricao").all { p -> p.all { it.isDigit() } || p in PALAVRAS_DA_FATURA }
+        private fun ehFaturaDoItau(tipo: String, descricao: String): Boolean {
+            if (!reFatura.containsMatchIn(junto(tipo))) return false
+            val p = palavras("$tipo $descricao").filterNot { it.all { c -> c.isDigit() } }.toSet()
+            // "Débito" só como débito automático da fatura: cartão de débito é compra.
+            if (("deb" in p || "debito" in p) && "fatura" !in p && p.none { it.startsWith("aut") }) return false
+            return PALAVRAS_DA_FATURA.containsAll(p) || (("itau" in p || "itaucard" in p) && (PALAVRAS_DA_FATURA + PALAVRAS_DO_ITAU).containsAll(p))
+        }
 
-        private val PALAVRAS_DA_FATURA = setOf(
-            "pagamento", "pagto", "pag", "pgto", "paga", "fatura", "cartao", "cart", "credito", "cred", "de", "do", "da", "deb", "debito", "aut", "automatico", "int", "itau", "itaucard",
-            "personnalite", "uniclass", "visa", "master", "mastercard", "elo", "platinum", "gold", "black", "click",
+        private val PALAVRAS_DA_FATURA =
+            setOf("pagamento", "pagto", "pag", "pgto", "paga", "fatura", "cartao", "cart", "credito", "cred", "de", "do", "da", "deb", "debito", "aut", "autom", "automatico", "int")
+        /** A bandeira e o tipo do cartão não dizem de que banco ele é: só valem com o nome do Itaú na linha. */
+        private val PALAVRAS_DO_ITAU = setOf(
+            "itau", "itaucard", "banco", "unibanco", "s", "a", "sa", "personnalite", "uniclass", "visa", "master", "mastercard", "elo", "platinum", "gold", "black", "click",
+            "internacional", "final",
         )
 
         private fun junto(t: String) = LeituraAviso.normalizar(t).replace(" ", "")

@@ -13,8 +13,11 @@ Tudo aqui e nos testes é inventado.
   card é desenhado de novo. Compra ensina o lugar; Pix não.
 - **Antes do toque** a frase diz quantos mudam e a soma. É meu e Ignorar, num grupo, pedem confirmação: tiram do total.
 - **Salário e Reembolso nunca valem para um grupo:** a mesma empresa paga o salário e o 13º, e só um abre o mês. O app pergunta qual.
-- **Ver os 12:** a escolha vale só para aquele e não ensina o lugar. Os outros continuam na mão.
-- **Notificação:** a resposta vale para aquele gasto (e ensina a loja). Os antigos esperam no card.
+- **Ver os 12:** a escolha vale só para aquele e não ensina o lugar. A frase diz para onde ele foi, com o
+  Desfazer do lado, e os outros continuam juntos no card.
+- **Notificação:** a resposta vale para aquele gasto (e ensina a loja). "Outra" abre o app com ele num card só dele (`cards(..., separado)`).
+  Os antigos esperam no outro card.
+- **Letra bem grande:** um card por linha.
 - **Lembrete da noite:** conta só o que veio por aviso, e abre no mais novo.
 
 ## No arquivo (`categorias.txt`)
@@ -23,11 +26,12 @@ Tudo aqui e nos testes é inventado.
 - `depois`: os cards deixados para depois. `regras`: que revisão das regras automáticas o caderno já teve.
 
 ## Casos em que o app errava sozinho
-- **Em dobro:** o aviso que o extrato já trazia fica Ignorar; "este e os próximos" no mesmo lugar o fazia contar de novo. Agora fica sempre de fora.
+- **Em dobro:** o aviso que o extrato já trazia fica Ignorar; "este e os próximos" no mesmo lugar o fazia contar de novo. Agora fica sempre de fora:
+  só `contarTambem` ("São dois gastos", na Lista) o faz contar. O estorno ligado a ele desconta da linha do extrato, que é a que conta.
 - **Cartão de loja ou de outro banco:** só vira É meu a linha de fatura cujas palavras são todas de fatura ou do Itaú (`PALAVRAS_DA_FATURA`).
-  Qualquer outra palavra, e o app pergunta.
-- **Estorno do extrato:** só segue a compra de mesmo nome e valor, e quando ela é a única.
-- **O que já tinha entrado** (`reverRegras`): uma vez só, ao abrir esta versão, o que o app pôs numa linha do extrato e hoje não poria volta para
+  A bandeira só vale com o Itaú na linha, e "débito" só como débito automático. Qualquer outra palavra, e o app pergunta.
+- **Estorno do extrato:** só segue a compra de mesmo nome e valor, e quando nenhuma outra compra, nem de nome parecido, pode ser a dele.
+- **O que já tinha entrado** (`reverRegras`): uma vez ao abrir esta versão, e ao desfazer um apagamento, o que o app pôs numa linha do extrato e hoje não poria volta para
   os cards. O que ele escolheu não muda.
 
 ## Fora desta entrega

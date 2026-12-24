@@ -376,13 +376,13 @@ class TelaExtrato : Activity() {
         Envio.pedirSeFalta(this)
         val livro = Livro.ler(this)
         val novos = livro.pendentes.count { it.importadoMs == agora }
-        val cards = livro.cards(agora).size
+        val cards = livro.cardsDoExtrato(agora)
         val sozinhos = livro.todos.count { it.importadoMs == agora && it.especie != Especie.OUTRO && it.especie != Especie.ESTORNO && it.categoria.isNotEmpty() && !it.eleEscolheu }
         pagina {
             addView(texto("Guardei " + plural(entraram, "lançamento", "lançamentos") + ".", 17f, forte = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })
-            addView(texto(if (novos == 0) "Todos já têm categoria." else plural(novos, "espera", "esperam") + " a sua categoria, " + (if (cards == 1) "num card só." else "em $cards cards: um por lugar. Comece pelos primeiros, que são os que mais pesam neste mês. O resto pode esperar."), 15f))
+            addView(texto(if (novos == 0) "Todos já têm categoria." else plural(novos, "espera", "esperam") + " a sua categoria, " + (if (cards == 1) "num card só." else "em $cards cards, com os do mesmo lugar juntos. Comece pelos primeiros, que são os que mais pesam. O resto pode esperar: sem categoria, já conta no total."), 15f))
             if (sozinhos > 0) addView(texto(plural(sozinhos, "já entrou", "já entraram") + " na categoria que você escolheu antes para o lugar. Confira na lista.", 15f))
-            addView(texto("Eles ficam na lista por 60 dias a partir de hoje, e os totais ficam na primeira tela. Pode apagar o PDF se quiser.", 15f, Cores.TINTA_CLARA))
+            addView(texto("Eles ficam na lista por 60 dias a partir de hoje, e os totais ficam na primeira tela. Compras no crédito não vêm no extrato da conta. Pode apagar o PDF se quiser.", 15f, Cores.TINTA_CLARA))
             if (livro.pendentes.isNotEmpty()) addView(botao("Organizar gastos", principal = true) { startActivity(TelaGastos.paraOrganizar(context)) })
             addView(botao("Ver a lista de gastos") {
                 // O extrato também se abre pela tela Gastos: a lista pode não estar por baixo.

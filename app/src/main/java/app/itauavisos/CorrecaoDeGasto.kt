@@ -22,6 +22,7 @@ internal class CorrecaoDeGasto(
     private val mudar: (frase: (Mudanca) -> String, acao: (LivroCategorias) -> Mudanca?) -> Unit,
 ) {
     fun abrir(g: Gasto) {
+        if (Livro.ler(tela).ehRepetido(g.id)) return explicarRepetido(g)
         val opcoes = opcoesPara(g)
         val devolver = if (g.categoria.isNotEmpty() && !g.manual) listOf("Voltar para os cards, sem categoria") else emptyList()
         AlertDialog.Builder(tela)
@@ -36,6 +37,15 @@ internal class CorrecaoDeGasto(
                 }
             }
             .setNegativeButton("Fechar", null)
+            .show()
+    }
+
+    private fun explicarRepetido(g: Gasto) {
+        AlertDialog.Builder(tela)
+            .setTitle("O extrato já trouxe este gasto")
+            .setMessage("Por isso este aviso de ${TextosGastos.reais(g.centavos)} não conta: somaria em dobro. Para trocar a categoria, toque na linha que veio do extrato, no mesmo dia ou logo depois.")
+            .setPositiveButton("Entendi", null)
+            .setNegativeButton("São dois gastos") { _, _ -> mudar({ "Este também passou a contar." }) { it.contarTambem(g.id) } }
             .show()
     }
 
@@ -66,8 +76,9 @@ internal class CorrecaoDeGasto(
             mudar(TextosDosCards::corrigido) { it.corrigir(g.id, categoria, "", Alcance.SO_ESTE) }
             return
         }
-        val quem = if (g.especie == Especie.COMPRA) "deste lugar" else "desta pessoa"
-        val nomes = arrayOf("Só este", "Este e os próximos $quem", if (g.especie == Especie.COMPRA) "Este, e perguntar sempre neste lugar" else "Este, e perguntar sempre desta pessoa")
+        val quem = TextosDosCards.daqui(g)
+        val outros = Livro.ler(tela).osQueACorrecaoLeva(g).size
+        val nomes = arrayOf("Só este", "Este e os próximos $quem" + (if (outros == 0) "" else if (outros == 1) " (e mais 1 que já está aqui)" else " (e mais $outros que já estão aqui)"), if (g.especie == Especie.COMPRA) "Este, e perguntar sempre neste lugar" else "Este, e perguntar sempre desta pessoa")
         AlertDialog.Builder(tela)
             .setTitle(Categorias.rotulo(categoria) + ": vale para quais?")
             .setItems(nomes) { _, i ->

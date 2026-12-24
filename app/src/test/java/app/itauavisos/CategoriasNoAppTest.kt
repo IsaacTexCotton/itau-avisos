@@ -162,7 +162,7 @@ class CategoriasNoAppTest {
         repeat(6) { compra("LOJA $it") }
         val tela = cards()
         assertEquals(4, vistas(tela).count { it.contentDescription?.startsWith("R$ 32,50, Loja") == true })
-        assertTrue(textos(tela).any { it.startsWith("E mais 2 depois destes. Deste mês faltam R$ ") })
+        assertTrue(textos(tela).any { it.startsWith("E mais 2 depois destes. Ao todo, faltam R$ ") })
     }
 
     // ---------- um card por lugar (24/12/2026) ----------
@@ -198,9 +198,12 @@ class CategoriasNoAppTest {
         escolherNoDialogo("R$ 20,00"); escolherNoDialogo("Casa")
         assertEquals(listOf("", "Casa", ""), g.map { it.agora().categoria })
         assertTrue(Livro.ler(app).lugares.isEmpty())
-        assertTrue(vista(tela, "R$ 40,00 em 2 compras").isSelected)
-        assertTrue(textos(tela).toString(), textos(tela).any { it.startsWith("Guardado, só este. São 2 compras, R$ 40,00.") })
-        tocar(tela, "Mercado")
+        assertTrue(textos(tela).toString(), "R$ 20,00 foi para Casa. Os outros continuam juntos." in textos(tela))
+        botao(tela, "Desfazer").performClick()
+        assertEquals("", g[1].agora().categoria)
+        tocar(tela, "R$ 60,00 em 3"); botao(tela, "Ver as 3").performClick(); ShadowLooper.idleMainLooper()
+        escolherNoDialogo("R$ 20,00"); escolherNoDialogo("Casa")
+        tocar(tela, "R$ 40,00 em 2 compras"); tocar(tela, "Mercado")
         assertEquals(listOf("Mercado", "Casa", "Mercado"), g.map { it.agora().categoria })
     }
 
@@ -222,8 +225,8 @@ class CategoriasNoAppTest {
         tocar(tela, "R$ 30,00 em 2 Pix"); tocar(tela, "Ignorar")
         assertTrue(g.all { it.agora().categoria.isEmpty() })
         val d = ShadowAlertDialog.getLatestDialog() as android.app.AlertDialog
-        assertEquals("Pôr os 2 em Ignorar?", shadowOf(d).title.toString())
-        assertTrue(shadowOf(d).message.toString(), "São 2 Pix de Marina Exemplo, R$ 30,00 no total." in shadowOf(d).message)
+        assertEquals("Ignorar os 2?", shadowOf(d).title.toString())
+        assertTrue(shadowOf(d).message.toString(), "São 2 Pix para Marina Exemplo, R$ 30,00 no total." in shadowOf(d).message)
         d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); ShadowLooper.idleMainLooper()
         assertTrue(g.all { it.agora().categoria == Categorias.IGNORAR })
     }
@@ -235,9 +238,67 @@ class CategoriasNoAppTest {
         assertTrue(g.all { it.agora().categoria.isEmpty() })
         escolherNoDialogo("R$ 2.900,00")
         assertEquals(listOf("Salário", "", ""), g.map { it.agora().categoria })
-        tocar(tela, "Reembolso"); escolherNoDialogo("R$ 30,00"); escolherNoDialogo("Casa")
+        tocar(tela, "Entrou R$ 1.480,00 em 2 Pix"); tocar(tela, "Reembolso"); escolherNoDialogo("R$ 30,00"); escolherNoDialogo("Casa")
         assertEquals(listOf("Salário", "", Categorias.REEMBOLSO), g.map { it.agora().categoria })
         assertEquals("Casa", g[2].agora().reembolsoDe)
+    }
+
+    @Test fun `Outra na notificacao de um Pix nao leva os antigos da mesma pessoa`() {
+        val antigos = List(3) { pix("Joao Exemplo", "100,00") }
+        val novo = pix("Joao Exemplo", "9,00")
+        val c = Robolectric.buildActivity(TelaGastos::class.java, Intent(app, TelaGastos::class.java).putExtra(Perguntas.ID_GASTO, novo.id)).setup()
+        ShadowLooper.idleMainLooper()
+        assertTrue(vista(c.get(), "R$ 9,00, Joao Exemplo").isSelected)
+        c.recreate(); ShadowLooper.idleMainLooper()
+        assertTrue("refazer a tela não junta de novo", vista(c.get(), "R$ 9,00, Joao Exemplo").isSelected)
+        tocar(c.get(), "Lazer")
+        assertEquals("Lazer", novo.agora().categoria)
+        assertTrue(antigos.all { it.agora().categoria.isEmpty() })
+        assertTrue(vistas(c.get()).any { it.contentDescription?.startsWith("R$ 300,00 em 3 Pix") == true })
+    }
+
+    @Test fun `depois de deixar para depois nao aparece um Desfazer de outra coisa`() {
+        repeat(3) { compra("LOJA A") }; pix("Nome X"); compra("LOJA B", "5,00")
+        val tela = cards()
+        tocar(tela, "R$ 97,50 em 3"); tocar(tela, "Mercado")
+        assertEquals(View.VISIBLE, botao(tela, "Desfazer").visibility)
+        tocar(tela, "R$ 80,00"); tocar(tela, "Depois")
+        assertEquals(View.GONE, botao(tela, "Desfazer").visibility)
+    }
+
+    @Test fun `o card continua na mao se um dos gastos dele e respondido na barra`() {
+        val g = List(3) { pix("Marina Exemplo", "1$it,00") }
+        val tela = cards()
+        tocar(tela, "R$ 33,00 em 3")
+        Livro.guarda(app).mudar { it.escolher(g[2].id, "Casa") }
+        tela.onWindowFocusChanged(true); ShadowLooper.idleMainLooper()
+        assertTrue(vista(tela, "R$ 21,00 em 2").isSelected)
+        tocar(tela, "Lazer")
+        assertEquals(listOf("Lazer", "Lazer", "Casa"), g.map { it.agora().categoria })
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w393dp-h852dp-xhdpi", fontScale = 1.3f)
+    fun `com letra grande, marcar um card de varios nao empurra as categorias`() {
+        repeat(3) { compra("LOJA A", "10,00") }; compra("LOJA B")
+        val tela = cards(); medir(tela)
+        val antes = (vista(tela, "Mercado").parent.parent as View).top
+        tocar(tela, "R$ 30,00 em 3"); medir(tela)
+        assertEquals(antes, (vista(tela, "Mercado").parent.parent as View).top)
+    }
+
+    @Test fun `o aviso que o extrato ja trazia explica por que nao conta, e deixa dizer que sao dois gastos`() {
+        Livro.guarda(app).mudar { l ->
+            val p = PlanoExtrato.montar(Extrato(listOf(LinhaExtrato("2026-12-20", "COMPRA DÉBITO", "PADARIA EXEMPLO", -10000L)), emptyMap(), 0), l, agora)
+            l.importar(p.itens, p.itens.map { it.gasto.id }.toSet(), agora)
+        }
+        val r = compra("PADARIA EXEMPLO", "100,00", ms = Horas.paraMs("2026-12-20T09:00:00-03:00"))
+        assertEquals(Categorias.IGNORAR, r.categoria)
+        val tela = Robolectric.buildActivity(TelaLista::class.java).setup().get()
+        vistas(tela).first { it.contentDescription?.contains("Ignorar") == true && it.contentDescription.startsWith("R$ 100,00") }.performClick(); ShadowLooper.idleMainLooper()
+        val d = ShadowAlertDialog.getLatestDialog() as android.app.AlertDialog
+        assertEquals("O extrato já trouxe este gasto", shadowOf(d).title.toString())
+        d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick(); ShadowLooper.idleMainLooper()
+        assertEquals("", r.agora().categoria)
     }
 
     @Test fun `escolher um card de varios nao muda a altura do bloco`() {
@@ -263,10 +324,10 @@ class CategoriasNoAppTest {
         val g = List(3) { compra("LOJA A", "1$it,00") }
         Livro.guarda(app).mudar { it.escolherCard(g.map { x -> x.id }, "Mercado") }
         val tela = Robolectric.buildActivity(TelaLista::class.java).setup().get()
-        assertTrue(textos(tela).any { it.startsWith("Mercado · junto com os outros do lugar") })
+        assertTrue(textos(tela).any { it.startsWith("Mercado · junto com os outros") })
         tocar(tela, "R$ 11,00"); escolherNoDialogo("Casa"); escolherNoDialogo("Este e os próximos")
         assertTrue(g.all { it.agora().categoria == "Casa" })
-        assertEquals("Guardado. Mais 2 do mesmo lugar mudaram junto.", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        assertEquals("Guardado. Mais 2 deste lugar mudaram junto.", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
     }
 
     @Test fun `o lembrete da noite ignora o extrato e abre no gasto mais novo`() {

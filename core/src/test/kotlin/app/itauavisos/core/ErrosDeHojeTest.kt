@@ -38,9 +38,10 @@ class ErrosDeHojeTest {
         for ((t, d) in listOf(
             "PAGAMENTO FATURA CARTAO" to "", "PAGTO CARTAO CREDITO" to "", "FATURA PAGA ITAUCARD" to "", "ITAUCARD" to "VISA PLATINUM", "PAG FATURA CARTAO DE CREDITO" to "ITAU",
             "DEB AUT FATURA CARTAO" to "ITAUCARD 1234", "PAGAMENTO CARTAO" to "CARTAO DE CREDITO",
+            "FATURA PAGA ITAUCARD S A" to "", "PAGTO CARTAO CREDITO" to "BANCO ITAU", "FATURA CARTAO" to "ITAU UNIBANCO FINAL 1234", "DEB AUTOM CARTAO CREDITO" to "",
         )) assertEquals(Categorias.E_MEU, categoria(t, d), "$t $d")
         for ((t, d) in listOf(
-            "PAGTO CARTAO LOJA" to "", "PAGTO CARTAO" to "LOJA EXEMPLO", "PAGAMENTO FATURA CARTAO" to "OUTRO BANCO", "FATURA CARTAO CREDITO LOJA EXEMPLO" to "", "PAGTO CARTAO CREDITO" to "BANCO EXEMPLO",
+            "PAGTO CARTAO DEBITO" to "", "PAGAMENTO CARTAO DE DEBITO" to "", "PAGTO CARTAO DEB VISA" to "", "PAGTO CARTAO VISA" to "", "PAG CARTAO" to "BANCO", "PAGTO CARTAO LOJA" to "", "PAGTO CARTAO" to "LOJA EXEMPLO", "PAGAMENTO FATURA CARTAO" to "OUTRO BANCO", "FATURA CARTAO CREDITO LOJA EXEMPLO" to "", "PAGTO CARTAO CREDITO" to "BANCO EXEMPLO",
         )) assertEquals("", categoria(t, d), "$t $d")
     }
 
@@ -106,5 +107,80 @@ class ErrosDeHojeTest {
         importar(l("2026-12-10", "RESGATE", "COFRINHOS", 5000))
         assertEquals(0, livro.reverRegras())
         assertFalse(livro.todos.any { it.categoria.isEmpty() })
+    }
+
+    // ---------- achados da revisão do código (24/12/2026) ----------
+
+    private fun compraPorAviso(loja: String, valor: String, hora: String) = aviso("Compra aprovada", "Compra de R$ $valor aprovada no cartão final #a1b2, em $loja.", hora)
+    private fun estornoPorAviso(loja: String, valor: String, hora: String) = aviso("Estorno", "Estorno de R$ $valor no cartão final #a1b2, em $loja.", hora)
+
+    @Test fun `desfazer a compra desfaz o estorno que chegou depois`() {
+        val a = compraPorAviso("LOJA A", "55,00", "2026-12-23T09:00:00-03:00")
+        val m = livro.escolher(a.id, "Saúde")!!
+        val e = estornoPorAviso("LOJA A", "55,00", "2026-12-23T10:00:00-03:00")
+        assertEquals("Saúde", e.categoria)
+        assertTrue(livro.desfazer(m))
+        assertEquals("", livro.gasto(e.id)!!.categoria)
+        assertEquals(emptyMap(), livro.totais(0))
+    }
+
+    @Test fun `o estorno da compra que o extrato ja tinha trazido desconta da linha do extrato`() {
+        importar(l("2026-12-20", "COMPRA DÉBITO", "LOJA A", -10000))
+        compraPorAviso("LOJA A", "100,00", "2026-12-20T09:00:00-03:00")
+        livro.escolher(livro.pendentes.single().id, "Mercado")
+        val e = estornoPorAviso("LOJA A", "100,00", "2026-12-23T10:00:00-03:00")
+        assertEquals("Mercado", e.categoria)
+        assertEquals(mapOf("Mercado" to 0L), livro.totais(0))
+        livro.corrigir(livro.todos.single { it.importadoMs > 0 }.id, "Casa", "", Alcance.SO_ESTE)
+        assertEquals(mapOf("Casa" to 0L), livro.totais(0))
+    }
+
+    @Test fun `o aviso repetido nao volta para os cards nem ganha categoria, a nao ser que ele diga que sao dois`() {
+        importar(l("2026-12-20", "COMPRA DÉBITO", "LOJA A", -10000))
+        val r = compraPorAviso("LOJA A", "100,00", "2026-12-20T09:00:00-03:00")
+        livro.escolher(livro.pendentes.single().id, "Mercado")
+        assertTrue(livro.ehRepetido(r.id))
+        assertEquals(null, livro.devolver(r.id)); assertEquals(null, livro.escolher(r.id, "Mercado")); assertEquals(null, livro.corrigir(r.id, "Mercado", "", Alcance.PROXIMOS))
+        assertEquals(mapOf("Mercado" to 10000L), livro.totais(0))
+        livro.contarTambem(r.id)
+        assertFalse(livro.ehRepetido(r.id))
+        assertEquals(mapOf("Mercado" to 20000L), livro.totais(0))
+    }
+
+    @Test fun `desfazer um apagamento de antes da regra nova tambem reve o que o app tinha posto`() {
+        cadernoAntigo()
+        livro.apagar(tudo = false, agoraMs = agora)
+        livro.reverRegras()
+        livro.desfazerApagar(agora)
+        assertEquals("", de("PAGTO CARTAO LOJA").categoria)
+    }
+
+    @Test fun `estorno pergunta quando outra compra de nome mais longo tambem pode ser a dele`() {
+        compraPorAviso("Atacado Exemplo Centro", "50,00", "2026-12-10T09:00:00-03:00")
+        importar(l("2026-12-12", "COMPRA DÉBITO", "ATACADO EXEMPLO", -5000), l("2026-12-20", "ESTORNO DE COMPRA DÉBITO", "ATACADO EXEMPLO", 5000))
+        assertEquals("", livro.todos.single { it.especie == Especie.ESTORNO }.segue)
+    }
+
+    @Test fun `quando o Desfazer nao serve mais, nada muda`() {
+        val a = compraPorAviso("LOJA A", "10,00", "2026-12-23T09:00:00-03:00")
+        val m = livro.escolher(a.id, "Mercado")!!
+        val b = compraPorAviso("LOJA A", "20,00", "2026-12-23T10:00:00-03:00")
+        livro.corrigir(a.id, "Casa", "", Alcance.SO_ESTE)
+        assertFalse(livro.desfazer(m))
+        assertEquals("Mercado", livro.gasto(b.id)!!.categoria)
+        assertEquals("Mercado", livro.lugares.single().categoria)
+    }
+
+    @Test fun `apagar o extrato depois de 60 dias tambem guarda o que ele escolheu`() {
+        val linha = l("2026-12-20", "PIX ENVIADO", "MARINA EXEMPLO", -500)
+        importar(linha)
+        livro.escolher(livro.pendentes.single().id, "Lazer")
+        livro.marcarEnviadas(livro.paraEnviar(50))
+        val depois = agora + 61 * 86_400_000L
+        livro.limpar(depois)
+        assertTrue(livro.todos.isEmpty())
+        livro.apagar(tudo = false, agoraMs = depois)
+        importar(linha, em = depois)
+        assertEquals("Lazer", livro.todos.single().categoria)
     }
 }

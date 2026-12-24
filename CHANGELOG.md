@@ -20,15 +20,18 @@ Segue o formato Keep a Changelog e versões SemVer.
 - Ao guardar um extrato, o app diz em quantos cards ele coube e quantos já entraram na categoria do lugar.
 
 ### Alterado (app 0.15.0)
-- Responder na notificação vale só para aquele gasto. Os antigos do mesmo lugar esperam no app.
+- Responder na notificação vale só para aquele gasto, também em "Outra", que abre o app. Os antigos do mesmo lugar esperam no app.
 - O lembrete da noite conta só o que chegou por aviso, sem cobrar o extrato inteiro.
-- "Este e os próximos" diz quantos outros gastos mudaram junto.
+- "Este e os próximos" diz, antes e depois, quantos outros gastos mudam junto.
+- Na Lista, tocar no aviso que o extrato já trazia explica por que ele não conta, com a opção "São dois gastos".
 
 ### Corrigido (app 0.15.0)
 - **Gasto contado em dobro:** o aviso que o extrato já trazia voltava a contar ao corrigir o lugar com "este e os próximos".
 - **Pagamento de cartão de loja ou de outro banco** saía do total sem perguntar. Agora só a fatura do Itaú vira "É meu" sozinha.
+- **Cartão de débito sem o nome da loja** também era tratado como fatura. Agora pergunta.
 - **Estorno do extrato** podia seguir uma compra de nome só parecido. Agora o nome tem de ser o mesmo, e a compra, uma só.
 - O que a versão anterior tinha posto errado nesses dois casos volta para os cards uma vez, ao abrir o app.
+- **Estorno que chega por aviso:** volta para os cards junto com a compra ao desfazer, e desconta também da compra que o extrato já tinha trazido.
 - Desfazer leva junto o que entrou por aquela escolha enquanto isso.
 
 ## [0.14.0] - 2026-12-24

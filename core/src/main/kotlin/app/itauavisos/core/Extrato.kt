@@ -126,7 +126,7 @@ object LeitorExtrato {
         val soSaldo = !futura && dinheiro.size == 1 && colunas?.valor != null && colunas.saldo != null &&
             abs(dinheiro.first().fim - colunas.saldo) < abs(dinheiro.first().fim - colunas.valor)
         return when {
-            resto.isEmpty() || soSaldo || junto.startsWith("saldo") ->
+            resto.isEmpty() || soSaldo || junto.startsWith("saldo") || junto.startsWith("sdo") ->
                 Achada(f, if ("anterior" in junto) dia.minusDays(1) else dia, "", "", null, dinheiro.last().centavos, futura)
             else -> {
                 val (tipo, descricao) = separar(resto, colunas?.descricao)
@@ -153,9 +153,15 @@ object LeitorExtrato {
         val comeco = titulo.comeco("valor") ?: return nada
         val valor = titulo.comeco("saldo")?.takeIf { it > comeco }?.let { titulo.fimAntesDe(it) } ?: return nada
         // Sem números perto delas, essas colunas jogariam fora todos os lançamentos.
-        val fins = comDinheiro(filas).map { it.palavras.last().fim }
-        val perto = fins.count { minOf(abs(it - valor), abs(it - titulo.fim)) <= (titulo.fim - valor) / 2 }
+        val fins = comDinheiro(filas).map { fimDoValor(it) }
+        val perto = fins.count { abs(it - valor) < abs(it - titulo.fim) && abs(it - valor) <= (titulo.fim - valor) / 2 }
         return if (perto * 2 > fins.size) Colunas(descricao, valor, titulo.fim, Onde.LETRAS) else nada
+    }
+
+    /** Com valor e saldo na mesma linha, o valor é o primeiro dos dois. */
+    private fun fimDoValor(f: Fila): Float {
+        val antes = f.palavras.dropLast(1).lastOrNull { !reMenos.matches(it.texto) }
+        return (antes?.takeIf { valor(it.texto) != null } ?: f.palavras.last()).fim
     }
 
     private fun comDinheiro(filas: List<Fila>) = filas.filter { f -> f.palavras.size >= 2 && data(f.palavras.first().texto) != null && valor(f.palavras.last().texto) != null }
@@ -183,11 +189,11 @@ object LeitorExtrato {
     private fun colunasDoCorpo(filas: List<Fila>): Pair<Float, Float>? {
         val (soSaldo, outras) = comDinheiro(filas).partition { f ->
             val meio = f.palavras.subList(1, f.palavras.size - 1).joinToString("") { it.texto }
-            meio.isEmpty() || reMenos.matches(meio) || LeituraAviso.normalizar(meio).startsWith("saldo")
+            meio.isEmpty() || reMenos.matches(meio) || LeituraAviso.normalizar(meio).let { it.startsWith("saldo") || it.startsWith("sdo") }
         }
         val saldo = alinhados(soSaldo.map { it.palavras.last().fim }) ?: return null
-        val valor = alinhados(outras.map { it.palavras.last().fim }.filter { abs(it - saldo) > ALINHADO }) ?: return null
-        return (valor to saldo).takeIf { valor < saldo }
+        val valor = alinhados(outras.map { fimDoValor(it) }) ?: return null
+        return (valor to saldo).takeIf { saldo - valor > ALINHADO }
     }
 
     /** O fim em que a maioria está. */

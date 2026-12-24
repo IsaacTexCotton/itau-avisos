@@ -365,6 +365,13 @@ class ImportacaoExtratoTest {
         assertEquals(SituacaoItem.PARECE, plano(bia, l("2026-12-05", "PIX TRANSF", "CAIO", -500)).situacoes()[1])
     }
 
+    @Test fun `a linha em duvida continua dona do aviso dela, para o aviso nao esconder outra`() {
+        avisoPix("Ana Exemplo", "5,00", "2026-12-05T10:00:00-03:00")
+        plano(l("2026-12-05", "DEBITO AUTOMATICO", "ANA EXEMPLO", -500), l("2026-12-05", "PIX ENVIADO", "ANA EXEMPLO", -500)).guardarMarcados()
+        val p = plano(l("2026-12-05", "DEBITO", "AUTOMATICO ANA", -500), l("2026-12-05", "PIX ENVIADO ANA", "EXEMPLO", -500), l("2026-12-07", "PIX ENVIADO", "ANA EXEMPLO", -500))
+        assertEquals(SituacaoItem.NOVO, p.itens[2].situacao, "${p.situacoes()}")
+    }
+
     @Test fun `isso vale tambem depois que a lista esqueceu a linha`() {
         plano(l("2026-12-05", "DEBITO AUTOMATICO LUZ", "", -9000)).guardarMarcados()
         while (livro.paraEnviar(50).isNotEmpty()) livro.marcarEnviadas(livro.paraEnviar(50))

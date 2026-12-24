@@ -202,7 +202,7 @@ class TelaExtratoTest {
             listOf("05/12/2026", "", "", "", "75,00"), listOf("05/12/2026", "COMPRA DÉBITO", "PADARIA EXEMPLO", "-5,00", ""), listOf("05/12/2026", "RESGATE", "COFRINHOS", "50,00", ""),
             listOf("04/12/2026", "", "", "", "80,00"), listOf("04/12/2026", "COMPRA DÉBITO", "MERCADO EXEMPLO", "-20,00", ""), listOf("03/12/2026", "", "", "", "100,00"),
         )
-        assertTrue(cofre, "A conta fecha sem o cofrinho" in cofre)
+        assertTrue(cofre, "Fiz a conta sem o cofrinho" in cofre)
     }
 
     @Test fun `liberar um dia mostra a diferenca antes, e so entao as linhas dele entram`() {
@@ -220,6 +220,7 @@ class TelaExtratoTest {
         janela().getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); ShadowLooper.idleMainLooper()
         assertTrue(linha(t, "Padaria").isEnabled)
         assertFalse(linha(t, "Padaria").contentDescription.contains("não entra"))
+        vistas(lista(t)).filterIsInstance<CheckBox>().forEach { it.jumpDrawablesToCurrentState() }
         foto("34-extrato-liberado", t)
         assertEquals("Guardar 2", botao(t, "Guardar").text.toString())
         tocar(t, "Guardar")

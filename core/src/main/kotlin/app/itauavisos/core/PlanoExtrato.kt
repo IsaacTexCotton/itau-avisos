@@ -49,7 +49,7 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
             val conferido = ConferenciaExtrato.conferir(extrato)
             val deOutroJeito = lidasDeOutroJeito(gastos, livro)
             // A linha que já entrou continua dona do aviso dela; só a que virou gasto próprio não tem aviso.
-            val pares = casar(gastos.filter { livro.gasto(it.id) == null && it.id !in deOutroJeito }, livro.avisosParaCasar())
+            val pares = casar(gastos.filter { !livro.temGasto(it.id) && deOutroJeito.getOrDefault(it.id, it) != null }, livro.avisosParaCasar())
             val itens = deHoje.zip(gastos) { l, g ->
                 val marca = livro.marcaDoExtrato(g.id)
                 val (situacao, par) = when {

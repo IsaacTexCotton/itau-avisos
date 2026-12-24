@@ -59,6 +59,28 @@ class ColunasExtratoTest {
         assertEquals(listOf(-1000L), e.linhas.map { it.centavos }); assertEquals(setOf("2026-12-06"), e.saldos.keys); assertEquals(2, e.futuros)
     }
 
+    // ---------- achados da segunda revisão (24/12/2026) ----------
+
+    @Test fun `saldo na mesma coluna do valor, com um futuro noutro lugar, nao apaga as compras`() {
+        val e = ler(ExtratoFalso().apply { titulo("extrato conta corrente"); escrever("Data", 30f); escrever("Lançamentos", 90f); escrever("Valor (R$)", 440f); y += 16f
+            titulo("Lançamentos futuros"); escrever("28/12/2026", 30f); escrever("SAÍDA APLIC", 90f); escrever("-10,00", 416f); y += 16f; titulo("Lançamentos")
+            for (d in 6 downTo 4) { linha("0$d/12/2026", "SALDO DO DIA", "", "900,00"); linha("0$d/12/2026", "COMPRA DÉBITO", "PADARIA", "-1$d,00"); linha("0$d/12/2026", "COMPRA DÉBITO", "BAR", "-2$d,00") } }.letras)
+        assertEquals(listOf(-1600L, -2600L, -1500L, -2500L, -1400L, -2400L), e.linhas.map { it.centavos })
+    }
+
+    @Test fun `titulo partido a esquerda dos numeros, sem linha de saldo, nao apaga as compras`() {
+        val e = ExtratoFalso().apply { titulo("extrato conta corrente"); escrever("Data", 30f); escrever("Lançamentos", 90f); escrever("Valor", 415f); escrever("Saldo", 495f); y += 16f }
+        for (i in e.letras.indices) if (e.letras[i].x > 414f && i % 2 == 0) e.letras[i] = e.letras[i].copy(x = e.letras[i].x - 1.7f)
+        repeat(20) { e.linha("%02d/12/2026".format(1 + it), "COMPRA DÉBITO", "LOJA $it", "-10,00") }
+        assertEquals(20, ler(e.letras).linhas.size)
+    }
+
+    @Test fun `os futuros acabam no primeiro saldo, mesmo com o nome abreviado`() {
+        val e = ler(ExtratoFalso().apply { titulo("extrato conta corrente"); cabecalho(); titulo("Lançamentos futuros"); linha("28/12/2026", "SAÍDA APLIC", "COFRINHOS", "-10,00")
+            linha("06/12/2026", "SDO CTA/APL", "", "", "900,00"); linha("06/12/2026", "COMPRA DÉBITO", "PADARIA", "-10,00") }.letras)
+        assertEquals(listOf(-1000L), e.linhas.map { it.centavos }); assertEquals(1, e.futuros)
+    }
+
     @Test fun `sem nenhum saldo no extrato, as colunas continuam desconhecidas`() {
         val e = ExtratoFalso(); e.titulo("extrato conta corrente")
         repeat(30) { e.linha("%02d/12/2026".format(1 + it % 28), "COMPRA DÉBITO", "LOJA $it", "-10,00") }

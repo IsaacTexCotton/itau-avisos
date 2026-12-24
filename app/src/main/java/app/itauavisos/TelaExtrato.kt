@@ -182,11 +182,12 @@ class TelaExtrato : Activity() {
         if (p.conferido.juntados > 0) addView(texto(
             plural(p.conferido.juntados, "dia só fecha", "dias só fecham") + " junto com o dia vizinho: o saldo de um dia traz parte do outro.", 15f, Cores.TINTA_CLARA))
         if (p.conferido.semCofrinho) addView(texto(
-            "A conta fecha sem o cofrinho e as aplicações, que não mexem no saldo do extrato. Essas linhas ficaram sem conferência.", 15f, Cores.TINTA_CLARA))
+            "Fiz a conta sem o cofrinho e as aplicações, que não mexem no saldo do extrato. Essas linhas ficaram sem conferência.", 15f, Cores.TINTA_CLARA))
         fun quantos(s: SituacaoItem) = p.itens.count { it.situacao == s }
         listOf(
             quantos(SituacaoItem.JA_AVISADO) to ("já tinha chegado por aviso" to "já tinham chegado por aviso"),
-            quantos(SituacaoItem.PARECE) to ("parece com um aviso: confira" to "parecem com um aviso: confira"),
+            p.itens.count { it.situacao == SituacaoItem.PARECE && it.parecido?.importadoMs != 0L } to ("pode já ter entrado por um extrato: confira" to "podem já ter entrado por um extrato: confira"),
+            p.itens.count { it.situacao == SituacaoItem.PARECE && it.parecido?.importadoMs == 0L } to ("parece com um aviso: confira" to "parecem com um aviso: confira"),
             quantos(SituacaoItem.JA_ENTROU) to ("já tinha entrado por um extrato" to "já tinham entrado por um extrato"),
             p.naoLidas to ("linha com valor ficou de fora: não entendi, ou está sem data" to "linhas com valor ficaram de fora: não entendi, ou estão sem data"),
             p.futuros to ("lançamento futuro ficou de fora" to "lançamentos futuros ficaram de fora"),

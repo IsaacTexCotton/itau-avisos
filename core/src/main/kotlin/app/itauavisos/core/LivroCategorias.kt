@@ -346,12 +346,22 @@ class LivroCategorias {
 
     /**
      * Uma vez só, ao abrir a versão que trouxe a regra: a passagem e o estorno que o app tinha posto numa linha do extrato, e que hoje ele
-     * não poria, voltam para os cards. O que o Isaac escolheu não muda. Devolve quantos voltaram.
+     * não poria, voltam para os cards; e o cofrinho que esperava resposta, e que hoje ele reconhece, vira É meu. O que o Isaac escolheu não
+     * muda. Devolve quantos mudaram.
      */
     fun reverRegras(): Int {
         if (regras >= REGRAS) return 0
+        val antes = regras
         regras = REGRAS
-        return devolverOQueHojeNaoPoria()
+        // Quem já passou pela 0.15.0 não vê de novo o que ela conferiu.
+        return (if (antes < REGRAS_0150) devolverOQueHojeNaoPoria() else 0) + reconhecerCofrinhos()
+    }
+
+    private fun reconhecerCofrinhos(): Int {
+        val meus = gastos.values.filter { it.importadoMs > 0 && it.categoria.isEmpty() && it.especie == Especie.OUTRO && PlanoExtrato.ehCofrinhoSoPelaDescricao(it) }
+        // O script contava estas linhas como gasto ou entrada: ele precisa saber.
+        meus.forEach { gastos[it.id] = mudou(it.copy(categoria = Categorias.E_MEU, origem = Origem.APP)) }
+        return meus.size
     }
 
     private fun devolverOQueHojeNaoPoria(): Int {
@@ -743,8 +753,9 @@ class LivroCategorias {
         const val VALE_PERGUNTAR_MS = 6 * 3_600_000L
         /** O script aplica as escolhas a cada 5 minutos; o dobro cobre a que chegou logo depois de uma passada. */
         const val DEMORA_MS = 10 * 60_000L
-        /** Sobe quando uma regra automática fica mais exigente. 2: fatura e estorno do extrato (0.15.0). */
-        private const val REGRAS = 2
+        /** Sobe quando uma regra automática fica mais exigente, ou reconhece mais. 2: fatura e estorno do extrato (0.15.0). 3: cofrinho só na descrição (0.15.1). */
+        private const val REGRAS = 3
+        private const val REGRAS_0150 = 2
         const val SALARIO_NO_APP = "Salário lançado no app"
         private const val DIA_MS = 86_400_000L
         private const val TAMANHO_QUEM = 60

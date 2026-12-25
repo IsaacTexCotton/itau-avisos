@@ -8,6 +8,14 @@ Segue o formato Keep a Changelog e versões SemVer.
 - **O GitHub publica o script sozinho** quando a mudança entra na main, no mesmo endereço, sem copiar e colar. Confere antes e depois, e volta à
   versão anterior se algo falhar. A autorização é feita uma vez (`docs/publicar-script.md`).
 
+## [0.15.1] - 2026-12-25
+
+### Corrigido (app 0.15.1)
+- **Dinheiro do cofrinho contado como gasto.** Quando o extrato traz "cofrinhos" só na descrição ("DINHEIRO GUARDADO", por exemplo), a linha agora
+  vira "É meu" sozinha. Com outra palavra junto, ou num pagamento ou tarifa, o app continua perguntando.
+- As linhas assim que já esperavam categoria viram "É meu" uma vez, ao abrir o app. O que você escolheu não muda.
+- **O botão Atualizar tem o nome escrito** embaixo do desenho, na primeira tela. Os avisos mandavam tocar em "Atualizar", e só havia o desenho.
+
 ## [0.15.0] - 2026-12-24
 
 ### Adicionado (app 0.15.0, um card por lugar)

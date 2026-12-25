@@ -55,7 +55,7 @@ em cima, sempre à vista. Refazer uma tela devolve o foco à mesma linha (`TelaD
 
 ## Peças
 
-- `porPagina`: a faixa com voltar e o nome da tela. Gastos tem a própria, com a marca, Atualizar e Verificações.
+- `porPagina`: a faixa com voltar e o nome da tela. Gastos tem a própria, com a marca, Atualizar (com o nome escrito) e Verificações.
 - `FundoComFaixa`: do Android 15 em diante a tela passa por baixo da barra de status; o app pinta essa parte.
 - `BarraDeQuadrados`: cada quadradinho vale 1, 2 ou 5 vezes uma potência de dez reais, o menor valor que deixa a maior barra com até 20.
 

@@ -194,6 +194,29 @@ class TelaGastosTest {
         assertEquals(0, chamadas)
     }
 
+    @Test fun `o botao Atualizar tem o nome escrito, e cabe inteiro`() = nomeDoAtualizar()
+
+    @Test @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+    fun `o nome Atualizar tambem cabe no celular estreito com a maior letra`() = nomeDoAtualizar()
+
+    private fun nomeDoAtualizar() {
+        val tela = abrir()
+        val raiz = tela.window.decorView
+        val m = tela.resources.displayMetrics
+        repeat(2) {
+            raiz.measure(android.view.View.MeasureSpec.makeMeasureSpec(m.widthPixels, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(m.heightPixels, android.view.View.MeasureSpec.EXACTLY))
+            raiz.layout(0, 0, m.widthPixels, m.heightPixels)
+        }
+        val b = atualizar(tela) as android.widget.TextView
+        assertEquals("Atualizar", b.text.toString())
+        assertEquals("numa linha só", 1, b.lineCount)
+        assertTrue("sem cortar a palavra", b.layout.getLineWidth(0) <= b.width - b.compoundPaddingLeft - b.compoundPaddingRight)
+        assertTrue("sem cortar a altura", b.layout.height + b.compoundPaddingTop + b.compoundPaddingBottom <= b.height)
+        assertTrue("toque de 48 dp", minOf(b.width, b.height) >= 48 * m.density)
+        val onde = IntArray(2).also { b.getLocationInWindow(it) }
+        assertTrue("dentro da tela", onde[0] >= 0 && onde[0] + b.width <= m.widthPixels)
+    }
+
     @Test fun `o botao Atualizar busca de novo`() {
         var chamadas = 0
         TelaGastos.buscador = { chamadas++; BuscaGastos.Resultado.SemRede }

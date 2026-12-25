@@ -102,6 +102,69 @@ class ErrosDeHojeTest {
         assertEquals(e.segue, livro.gasto(e.id)!!.segue)
     }
 
+    /** O caderno como a 0.15.0 o deixava: a linha do cofrinho esperando resposta. */
+    private fun comoNa0150(vararg quem: String) {
+        val b64 = { s: String -> java.util.Base64.getEncoder().encodeToString(s.toByteArray()) }
+        val ids = quem.map { de(it).id }
+        livro = LivroCategorias.deTexto(livro.paraTexto().lines().joinToString("\n") { linha ->
+            when {
+                linha.startsWith("regras") -> "regras\t2"
+                ids.none { linha.startsWith("gasto\t$it") } -> linha
+                else -> linha.split('\t').toMutableList().also { it[10] = b64(""); it[12] = "NINGUEM"; it[13] = "true" }.joinToString("\t")
+            }
+        })
+        assertEquals(quem.toSet(), livro.pendentes.map { it.quem }.toSet())
+    }
+
+    @Test fun `uma vez so, o cofrinho que esperava resposta vira E meu e o script fica sabendo`() {
+        importar(l("2026-12-10", "DINHEIRO GUARDADO", "COFRINHOS", -16280), l("2026-12-11", "TRANSFERENCIA", "COFRINHO BAR", -1000))
+        comoNa0150("DINHEIRO GUARDADO: COFRINHOS", "TRANSFERENCIA: COFRINHO BAR")
+        assertEquals(1, livro.reverRegras())
+        val g = de("DINHEIRO GUARDADO: COFRINHOS")
+        assertEquals(Categorias.E_MEU to Origem.APP, g.categoria to g.origem)
+        assertTrue(g.id in livro.paraEnviar(50).map { it.id }, "o script contava como gasto")
+        assertEquals(listOf("TRANSFERENCIA: COFRINHO BAR"), livro.pendentes.map { it.quem })
+        // Se ele devolver a linha para os cards, ela fica lá.
+        livro.devolver(g.id)
+        livro = LivroCategorias.deTexto(livro.paraTexto())
+        assertEquals(0, livro.reverRegras())
+        assertEquals("", de("DINHEIRO GUARDADO: COFRINHOS").categoria)
+    }
+
+    @Test fun `desfazer um apagamento feito na versao antiga tambem traz o cofrinho como E meu, e so dessa vez`() {
+        importar(l("2026-12-10", "DINHEIRO GUARDADO", "COFRINHOS", -16280), l("2026-12-11", "COMPRA DÉBITO", "LOJA EXEMPLO", -1000))
+        comoNa0150("DINHEIRO GUARDADO: COFRINHOS", "LOJA EXEMPLO")
+        livro.apagar(tudo = false, agoraMs = agora)
+        livro.reverRegras()
+        assertEquals(2, livro.desfazerApagar(agora))
+        val g = de("DINHEIRO GUARDADO: COFRINHOS")
+        assertEquals(Categorias.E_MEU, g.categoria)
+        assertTrue(g.id in livro.paraEnviar(50).map { it.id })
+        assertEquals(listOf("LOJA EXEMPLO"), livro.pendentes.map { it.quem })
+        // Depois disso, o que ele devolve continua devolvido, mesmo apagando e desfazendo.
+        livro.devolver(g.id)
+        livro.apagar(tudo = false, agoraMs = agora)
+        livro.desfazerApagar(agora)
+        assertEquals("", de("DINHEIRO GUARDADO: COFRINHOS").categoria)
+    }
+
+    @Test fun `o cofrinho que ele ja respondeu nao muda, nem a linha de aplicacao que ele devolveu`() {
+        importar(l("2026-12-10", "DINHEIRO GUARDADO", "COFRINHOS", -16280), l("2026-12-11", "APLIC AUT", "COFRINHOS", -5000))
+        comoNa0150("DINHEIRO GUARDADO: COFRINHOS", "APLIC AUT: COFRINHOS")
+        livro.escolher(de("DINHEIRO GUARDADO: COFRINHOS").id, "Casa")
+        assertEquals(0, livro.reverRegras())
+        assertEquals("Casa" to "", de("DINHEIRO GUARDADO: COFRINHOS").categoria to de("APLIC AUT: COFRINHOS").categoria)
+    }
+
+    @Test fun `quem vem da 0_15_0 nao ve de novo o estorno que o app ja tinha ligado`() {
+        importar(l("2026-12-10", "COMPRA DÉBITO", "LOJA EXEMPLO", -900), l("2026-12-12", "ESTORNO DE COMPRA DÉBITO", "LOJA EXEMPLO", 900))
+        importar(l("2026-12-05", "COMPRA DÉBITO", "LOJA EXEMPLO", -900))
+        livro = LivroCategorias.deTexto(livro.paraTexto().lines().joinToString("\n") { if (it.startsWith("regras")) "regras\t2" else it })
+        assertEquals(1, livro.todos.count { it.segue.isNotEmpty() })
+        assertEquals(0, livro.reverRegras())
+        assertEquals(1, livro.todos.count { it.segue.isNotEmpty() })
+    }
+
     @Test fun `caderno novo ja nasce com as regras vistas`() {
         assertEquals(0, livro.reverRegras())
         importar(l("2026-12-10", "RESGATE", "COFRINHOS", 5000))

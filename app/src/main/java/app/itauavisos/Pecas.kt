@@ -71,6 +71,28 @@ internal class Pecas(private val ctx: Context) {
         setOnClickListener { acao() }
     }
 
+    /** Botão com o desenho em cima e o nome escrito embaixo, para a faixa do topo: um aviso que manda tocar nele precisa que o nome esteja à vista. */
+    fun botaoComNome(res: Int, nome: String, acao: () -> Unit) = Button(ctx).apply {
+        text = nome
+        contentDescription = nome
+        isAllCaps = false
+        isSingleLine = true
+        ellipsize = null
+        textSize = 13f
+        setTextColor(Cores.TINTA)
+        setCompoundDrawablesWithIntrinsicBounds(0, res, 0, 0)
+        gravity = Gravity.CENTER
+        minWidth = dp(TOQUE_DP)
+        minimumWidth = dp(TOQUE_DP)
+        minHeight = dp(TOQUE_DP)
+        minimumHeight = dp(TOQUE_DP)
+        setPadding(dp(4), dp(4), dp(4), dp(4))
+        stateListAnimator = null
+        background = tocavel(null)
+        comFoco(this)
+        setOnClickListener { acao() }
+    }
+
     /** Uma frase que o Isaac precisa ver. Com [aoTocar], pede uma ação: borda e texto em vinho, e o toque leva a quem resolve. */
     fun recado(t: String, aoTocar: (() -> Unit)? = null) = faixa(t, R.drawable.ic_atencao, if (aoTocar == null) Cores.TINTA else Cores.VINHO, aoTocar).apply {
         background = if (aoTocar == null) moldura(Cores.AREIA, 12) else tocavel(moldura(Color.WHITE, 12, Cores.VINHO, 2))

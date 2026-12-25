@@ -221,7 +221,7 @@ class TelaGastos : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(p.desenho(R.drawable.ic_marca, 28))
                 addView(nomes, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = p.dp(10); marginEnd = p.dp(8) })
-                addView(p.botaoDeDesenho(R.drawable.ic_atualizar, "Atualizar") { if (!organizar.ocupado) atualizar() })
+                addView(p.botaoComNome(R.drawable.ic_atualizar, "Atualizar") { if (!organizar.ocupado) atualizar() })
                 addView(p.botaoDeDesenho(R.drawable.ic_verificacoes, getString(R.string.nome_verificacoes), ::abrirVerificacoes))
             }, LinearLayout.LayoutParams(MATCH, WRAP).apply { marginEnd = -p.dp(12) })
             por(numeros, topo = 6)

@@ -40,6 +40,14 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
         /** Só a do cartão: "fatura" sozinha pode ser a da luz ou a do telefone, que são gasto. E só a do Itaú ([ehFaturaDoItau]). */
         private val reFatura = Regex("itaucard|cartao(de)?credito|(fatura|pagto|pagamento|pag).*(cartao|cart$)")
 
+        /** O que só muda o dinheiro de lugar. */
+        private val MUDA_DE_LUGAR = setOf("guardado", "guardada", "guardar", "retirado", "retirada", "retirar", "transf", "transferencia", "aplic", "aplicacao", "movimentacao")
+        /** As outras palavras que esses tipos podem ter. Com qualquer uma fora daqui (IR, tarifa, rendimento, ou o que ninguém viu ainda), o app pergunta. */
+        private val JUNTO_DE_MUDAR = setOf(
+            "dinheiro", "valor", "aut", "autom", "automat", "automatica", "automatico", "programada", "agendada", "enviada", "recebida", "interna", "entre", "contas", "conta", "para",
+            "do", "da", "de", "no", "na",
+        )
+
         fun montar(extrato: Extrato, livro: LivroCategorias, agoraMs: Long): PlanoExtrato {
             val vezes = HashMap<String, Int>()
             val hoje = Horas.dia(agoraMs)
@@ -131,10 +139,25 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
         }
 
         private fun ehPassagem(tipo: String, descricao: String, saiu: Boolean) =
-            reMeu.containsMatchIn(junto(tipo)) || (saiu && ehFaturaDoItau(tipo, descricao))
+            reMeu.containsMatchIn(junto(tipo)) || soODaDescricaoEhCofrinho(tipo, descricao) || (saiu && ehFaturaDoItau(tipo, descricao))
+
+        /**
+         * O extrato pode trazer o cofrinho só na descrição ("DINHEIRO GUARDADO", "COFRINHOS"). Vale quando ela é só esse nome
+         * (com outra palavra pode ser uma loja ou uma pessoa) e o tipo só fala em guardar, retirar, transferir ou aplicar. Em qualquer outro caso o app pergunta.
+         */
+        private fun soODaDescricaoEhCofrinho(tipo: String, descricao: String): Boolean {
+            val p = palavras(descricao).filterNot { it.all { c -> c.isDigit() } }
+            val t = palavras(tipo)
+            return p.isNotEmpty() && p.all { it == "cofrinho" || it == "cofrinhos" } && t.any { it in MUDA_DE_LUGAR } && t.all { it in MUDA_DE_LUGAR || it in JUNTO_DE_MUDAR }
+        }
 
         /** A mesma pergunta para uma linha que já está no caderno, onde o tipo e a descrição ficam juntos. */
         internal fun ehPassagem(g: Gasto) = ehPassagem(g.quem.substringBefore(": "), g.quem.substringAfter(": ", ""), g.sinal == ResumoAviso.Sinal.SAIDA)
+
+        /** Só a parte da regra que chegou depois da 0.15.0: a linha que as versões de antes deixavam sem categoria. */
+        internal fun ehCofrinhoSoPelaDescricao(g: Gasto) = g.quem.substringBefore(": ").let { tipo ->
+            !reMeu.containsMatchIn(junto(tipo)) && soODaDescricaoEhCofrinho(tipo, g.quem.substringAfter(": ", ""))
+        }
 
         /** O cartão de uma loja ou de outro banco é gasto: as compras dele não chegam por aviso. Uma palavra que não seja da fatura, e o app pergunta. */
         private fun ehFaturaDoItau(tipo: String, descricao: String): Boolean {

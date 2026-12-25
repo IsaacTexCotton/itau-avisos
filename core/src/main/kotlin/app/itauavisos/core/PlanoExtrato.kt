@@ -40,10 +40,13 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
         /** Só a do cartão: "fatura" sozinha pode ser a da luz ou a do telefone, que são gasto. E só a do Itaú ([ehFaturaDoItau]). */
         private val reFatura = Regex("itaucard|cartao(de)?credito|(fatura|pagto|pagamento|pag).*(cartao|cart$)")
 
-        /** Os tipos que só mudam o dinheiro de lugar. Um tipo que ninguém viu ainda não está aqui, e o app pergunta. */
-        private val reMudaDeLugar = Regex("guardad|guardar|retirad|transf|aplic|movimentacao")
-        /** Mesmo com um deles, rendimento é entrada, e imposto e tarifa são gasto. */
-        private val reNaoSoMuda = Regex("rend|remunera|imposto|^ir|iof|tarifa|taxa|multa|juros|pag|pgto|compra|pix|ted|cartao")
+        /** O que só muda o dinheiro de lugar. */
+        private val MUDA_DE_LUGAR = setOf("guardado", "guardada", "guardar", "retirado", "retirada", "retirar", "transf", "transferencia", "aplic", "aplicacao", "movimentacao")
+        /** As outras palavras que esses tipos podem ter. Com qualquer uma fora daqui (IR, tarifa, rendimento, ou o que ninguém viu ainda), o app pergunta. */
+        private val JUNTO_DE_MUDAR = setOf(
+            "dinheiro", "valor", "aut", "autom", "automat", "automatica", "automatico", "programada", "agendada", "enviada", "recebida", "interna", "entre", "contas", "conta", "para",
+            "do", "da", "de", "no", "na",
+        )
 
         fun montar(extrato: Extrato, livro: LivroCategorias, agoraMs: Long): PlanoExtrato {
             val vezes = HashMap<String, Int>()
@@ -140,12 +143,12 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
 
         /**
          * O extrato pode trazer o cofrinho só na descrição ("DINHEIRO GUARDADO", "COFRINHOS"). Vale quando ela é só esse nome
-         * (com outra palavra pode ser uma loja ou uma pessoa) e o tipo é de guardar, retirar ou transferir. Em qualquer outro caso o app pergunta.
+         * (com outra palavra pode ser uma loja ou uma pessoa) e o tipo só fala em guardar, retirar, transferir ou aplicar. Em qualquer outro caso o app pergunta.
          */
         private fun soODaDescricaoEhCofrinho(tipo: String, descricao: String): Boolean {
             val p = palavras(descricao).filterNot { it.all { c -> c.isDigit() } }
-            return p.isNotEmpty() && p.all { it == "cofrinho" || it == "cofrinhos" } &&
-                junto(tipo).let { reMudaDeLugar.containsMatchIn(it) && !reNaoSoMuda.containsMatchIn(it) }
+            val t = palavras(tipo)
+            return p.isNotEmpty() && p.all { it == "cofrinho" || it == "cofrinhos" } && t.any { it in MUDA_DE_LUGAR } && t.all { it in MUDA_DE_LUGAR || it in JUNTO_DE_MUDAR }
         }
 
         /** A mesma pergunta para uma linha que já está no caderno, onde o tipo e a descrição ficam juntos. */

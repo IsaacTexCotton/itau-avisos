@@ -76,7 +76,7 @@ class ImportacaoExtratoTest {
     @Test fun `cofrinho que so aparece na descricao tambem entra como E meu`() {
         plano(
             l("2026-12-05", "DINHEIRO GUARDADO", "COFRINHOS", -16280), l("2026-12-06", "TRANSFERENCIA", "Cofrinho", -200),
-            l("2026-12-07", "DINHEIRO RETIRADO", "COFRINHOS 07/12", 5000),
+            l("2026-12-07", "DINHEIRO RETIRADO", "COFRINHOS 07/12", 5000), l("2026-12-08", "TRANSF ENTRE CONTAS", "COFRINHOS", -300), l("2026-12-09", "Transferência recebida", "COFRINHOS", 400),
         ).guardarMarcados()
         assertEquals(setOf(Categorias.E_MEU), livro.todos.map { it.categoria }.toSet())
         assertEquals(0, livro.pendentes.size)
@@ -95,7 +95,10 @@ class ImportacaoExtratoTest {
 
     @Test fun `rendimento, imposto e dinheiro de outra pessoa nao viram E meu por causa do cofrinho na descricao`() {
         val tipos = listOf("CREDITO DE RENDIMENTO", "REMUNERACAO", "CASHBACK", "IMPOSTO DE RENDA", "IRRF", "IR SOBRE APLICADO", "MULTA", "ANUIDADE", "CARTAO DE CREDITO", "TED RECEBIDA",
-            "DEPOSITO", "TARIFA DE TRANSFERENCIA", "IOF DINHEIRO GUARDADO", "RENDIMENTO DO DINHEIRO GUARDADO", "UM TIPO QUE NINGUEM VIU")
+            "DEPOSITO", "TARIFA DE TRANSFERENCIA", "IOF DINHEIRO GUARDADO", "RENDIMENTO DO DINHEIRO GUARDADO", "UM TIPO QUE NINGUEM VIU",
+            // Abreviados, e com uma palavra de mudar de lugar no meio.
+            "DEB IR APLICACAO", "I.R. S/ TRANSFERENCIA", "RETENCAO IR TRANSF", "TAR TRANSF", "TX TRANSF", "RENTAB DINHEIRO GUARDADO", "JURO DINHEIRO GUARDADO", "CASHBACK GUARDADO", "RETIRADA CAIXA",
+            "TRANSFERENCIA TED", "DINHEIRO")
         plano(*tipos.mapIndexed { i, t -> l("2026-12-05", t, "COFRINHOS", if (i % 2 == 0) 100L + i else -100L - i) }.toTypedArray()).guardarMarcados()
         assertEquals(tipos.toSet(), livro.pendentes.map { it.quem.substringBefore(": ") }.toSet())
     }

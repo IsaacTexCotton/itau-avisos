@@ -148,12 +148,12 @@ class ErrosDeHojeTest {
         assertEquals("", de("DINHEIRO GUARDADO: COFRINHOS").categoria)
     }
 
-    @Test fun `o cofrinho que ele ja respondeu nao muda, nem a linha de resgate que ele devolveu`() {
-        importar(l("2026-12-10", "DINHEIRO GUARDADO", "COFRINHOS", -16280), l("2026-12-11", "RESGATE", "COFRINHOS", 5000))
-        comoNa0150("DINHEIRO GUARDADO: COFRINHOS", "RESGATE: COFRINHOS")
+    @Test fun `o cofrinho que ele ja respondeu nao muda, nem a linha de aplicacao que ele devolveu`() {
+        importar(l("2026-12-10", "DINHEIRO GUARDADO", "COFRINHOS", -16280), l("2026-12-11", "APLIC AUT", "COFRINHOS", -5000))
+        comoNa0150("DINHEIRO GUARDADO: COFRINHOS", "APLIC AUT: COFRINHOS")
         livro.escolher(de("DINHEIRO GUARDADO: COFRINHOS").id, "Casa")
         assertEquals(0, livro.reverRegras())
-        assertEquals("Casa" to "", de("DINHEIRO GUARDADO: COFRINHOS").categoria to de("RESGATE: COFRINHOS").categoria)
+        assertEquals("Casa" to "", de("DINHEIRO GUARDADO: COFRINHOS").categoria to de("APLIC AUT: COFRINHOS").categoria)
     }
 
     @Test fun `quem vem da 0_15_0 nao ve de novo o estorno que o app ja tinha ligado`() {

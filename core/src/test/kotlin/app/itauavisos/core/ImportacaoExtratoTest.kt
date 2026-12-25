@@ -93,6 +93,13 @@ class ImportacaoExtratoTest {
         assertEquals(7, livro.pendentes.size)
     }
 
+    @Test fun `rendimento, imposto e dinheiro de outra pessoa nao viram E meu por causa do cofrinho na descricao`() {
+        val tipos = listOf("CREDITO DE RENDIMENTO", "REMUNERACAO", "CASHBACK", "IMPOSTO DE RENDA", "IRRF", "IR SOBRE APLICADO", "MULTA", "ANUIDADE", "CARTAO DE CREDITO", "TED RECEBIDA",
+            "DEPOSITO", "TARIFA DE TRANSFERENCIA", "IOF DINHEIRO GUARDADO", "RENDIMENTO DO DINHEIRO GUARDADO", "UM TIPO QUE NINGUEM VIU")
+        plano(*tipos.mapIndexed { i, t -> l("2026-12-05", t, "COFRINHOS", if (i % 2 == 0) 100L + i else -100L - i) }.toTypedArray()).guardarMarcados()
+        assertEquals(tipos.toSet(), livro.pendentes.map { it.quem.substringBefore(": ") }.toSet())
+    }
+
     @Test fun `nome de loja com investimento ou cofrinho continua compra`() {
         assertEquals("", plano(compra("2026-12-05", "RESGATE COFRINHO BAR", 1000)).itens.single().gasto.categoria)
     }

@@ -40,8 +40,10 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
         /** Só a do cartão: "fatura" sozinha pode ser a da luz ou a do telefone, que são gasto. E só a do Itaú ([ehFaturaDoItau]). */
         private val reFatura = Regex("itaucard|cartao(de)?credito|(fatura|pagto|pagamento|pag).*(cartao|cart$)")
 
-        /** O dinheiro que se paga a alguém, mesmo com "cofrinhos" na descrição. */
-        private val reCobranca = Regex("pag|pgto|boleto|deb|tarifa|^tar|taxa|iof|juros|encargo|cobranca|seguro|mensalidade|compra|pix")
+        /** Os tipos que só mudam o dinheiro de lugar. Um tipo que ninguém viu ainda não está aqui, e o app pergunta. */
+        private val reMudaDeLugar = Regex("guardad|guardar|retirad|transf|aplic|movimentacao")
+        /** Mesmo com um deles, rendimento é entrada, e imposto e tarifa são gasto. */
+        private val reNaoSoMuda = Regex("rend|remunera|imposto|^ir|iof|tarifa|taxa|multa|juros|pag|pgto|compra|pix|ted|cartao")
 
         fun montar(extrato: Extrato, livro: LivroCategorias, agoraMs: Long): PlanoExtrato {
             val vezes = HashMap<String, Int>()
@@ -137,12 +139,13 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
             reMeu.containsMatchIn(junto(tipo)) || soODaDescricaoEhCofrinho(tipo, descricao) || (saiu && ehFaturaDoItau(tipo, descricao))
 
         /**
-         * O extrato pode trazer o cofrinho só na descrição ("DINHEIRO GUARDADO", "COFRINHOS"). Vale quando ela é só esse nome: com outra palavra
-         * pode ser uma loja ou uma pessoa, e pagamento ou tarifa é gasto. Nesses casos o app pergunta.
+         * O extrato pode trazer o cofrinho só na descrição ("DINHEIRO GUARDADO", "COFRINHOS"). Vale quando ela é só esse nome
+         * (com outra palavra pode ser uma loja ou uma pessoa) e o tipo é de guardar, retirar ou transferir. Em qualquer outro caso o app pergunta.
          */
         private fun soODaDescricaoEhCofrinho(tipo: String, descricao: String): Boolean {
             val p = palavras(descricao).filterNot { it.all { c -> c.isDigit() } }
-            return p.isNotEmpty() && p.all { it == "cofrinho" || it == "cofrinhos" } && !reCobranca.containsMatchIn(junto(tipo))
+            return p.isNotEmpty() && p.all { it == "cofrinho" || it == "cofrinhos" } &&
+                junto(tipo).let { reMudaDeLugar.containsMatchIn(it) && !reNaoSoMuda.containsMatchIn(it) }
         }
 
         /** A mesma pergunta para uma linha que já está no caderno, onde o tipo e a descrição ficam juntos. */

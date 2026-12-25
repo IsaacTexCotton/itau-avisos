@@ -358,9 +358,13 @@ class LivroCategorias {
     }
 
     private fun reconhecerCofrinhos(): Int {
-        val meus = gastos.values.filter { it.importadoMs > 0 && it.categoria.isEmpty() && it.especie == Especie.OUTRO && PlanoExtrato.ehCofrinhoSoPelaDescricao(it) }
+        fun esperava(g: Gasto) = g.importadoMs > 0 && g.categoria.isEmpty() && g.especie == Especie.OUTRO && PlanoExtrato.ehCofrinhoSoPelaDescricao(g)
         // O script contava estas linhas como gasto ou entrada: ele precisa saber.
-        meus.forEach { gastos[it.id] = mudou(it.copy(categoria = Categorias.E_MEU, origem = Origem.APP)) }
+        fun meu(g: Gasto) = mudou(g.copy(categoria = Categorias.E_MEU, origem = Origem.APP))
+        val meus = gastos.values.filter { esperava(it) }
+        meus.forEach { gastos[it.id] = meu(it) }
+        // A cópia de um apagamento ainda pode voltar pelo Desfazer.
+        apagamentos.forEach { a -> a.gastos.replaceAll { if (esperava(it)) meu(it) else it } }
         return meus.size
     }
 

@@ -12,7 +12,8 @@ Segue o formato Keep a Changelog e versões SemVer.
 
 ### Corrigido (app 0.15.1)
 - **Dinheiro do cofrinho contado como gasto.** Quando o extrato traz "cofrinhos" só na descrição ("DINHEIRO GUARDADO", por exemplo), a linha agora
-  vira "É meu" sozinha. Com outra palavra junto, ou num pagamento ou tarifa, o app continua perguntando.
+  vira "É meu" sozinha. Vale para guardar, retirar e transferir. Com outra palavra junto, ou num
+  rendimento, imposto, pagamento ou tarifa, o app continua perguntando.
 - As linhas assim que já esperavam categoria viram "É meu" uma vez, ao abrir o app. O que você escolheu não muda.
 - **O botão Atualizar tem o nome escrito** embaixo do desenho, na primeira tela. Os avisos mandavam tocar em "Atualizar", e só havia o desenho.
 

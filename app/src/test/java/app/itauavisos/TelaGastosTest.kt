@@ -194,9 +194,11 @@ class TelaGastosTest {
         assertEquals(0, chamadas)
     }
 
-    @Test fun `o botao Atualizar tem o nome escrito, e cabe inteiro`() = nomeDoAtualizar()
+    // Sem o desenho nativo, cada letra mede 1 ponto e o nome caberia sempre.
+    @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun `o botao Atualizar tem o nome escrito, e cabe inteiro`() = nomeDoAtualizar()
 
-    @Test @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+    @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
     fun `o nome Atualizar tambem cabe no celular estreito com a maior letra`() = nomeDoAtualizar()
 
     private fun nomeDoAtualizar() {
@@ -210,6 +212,7 @@ class TelaGastosTest {
         val b = atualizar(tela) as android.widget.TextView
         assertEquals("Atualizar", b.text.toString())
         assertEquals("numa linha só", 1, b.lineCount)
+        assertTrue("a letra foi medida de verdade", b.layout.getLineWidth(0) > 40 * m.density)
         assertTrue("sem cortar a palavra", b.layout.getLineWidth(0) <= b.width - b.compoundPaddingLeft - b.compoundPaddingRight)
         assertTrue("sem cortar a altura", b.layout.height + b.compoundPaddingTop + b.compoundPaddingBottom <= b.height)
         assertTrue("toque de 48 dp", minOf(b.width, b.height) >= 48 * m.density)

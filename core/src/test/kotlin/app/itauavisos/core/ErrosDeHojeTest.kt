@@ -131,7 +131,24 @@ class ErrosDeHojeTest {
         assertEquals("", de("DINHEIRO GUARDADO: COFRINHOS").categoria)
     }
 
-    @Test fun `o cofrinho que ele ja respondeu, ou devolveu para os cards, nao muda`() {
+    @Test fun `desfazer um apagamento feito na versao antiga tambem traz o cofrinho como E meu, e so dessa vez`() {
+        importar(l("2026-12-10", "DINHEIRO GUARDADO", "COFRINHOS", -16280), l("2026-12-11", "COMPRA DÉBITO", "LOJA EXEMPLO", -1000))
+        comoNa0150("DINHEIRO GUARDADO: COFRINHOS", "LOJA EXEMPLO")
+        livro.apagar(tudo = false, agoraMs = agora)
+        livro.reverRegras()
+        assertEquals(2, livro.desfazerApagar(agora))
+        val g = de("DINHEIRO GUARDADO: COFRINHOS")
+        assertEquals(Categorias.E_MEU, g.categoria)
+        assertTrue(g.id in livro.paraEnviar(50).map { it.id })
+        assertEquals(listOf("LOJA EXEMPLO"), livro.pendentes.map { it.quem })
+        // Depois disso, o que ele devolve continua devolvido, mesmo apagando e desfazendo.
+        livro.devolver(g.id)
+        livro.apagar(tudo = false, agoraMs = agora)
+        livro.desfazerApagar(agora)
+        assertEquals("", de("DINHEIRO GUARDADO: COFRINHOS").categoria)
+    }
+
+    @Test fun `o cofrinho que ele ja respondeu nao muda, nem a linha de resgate que ele devolveu`() {
         importar(l("2026-12-10", "DINHEIRO GUARDADO", "COFRINHOS", -16280), l("2026-12-11", "RESGATE", "COFRINHOS", 5000))
         comoNa0150("DINHEIRO GUARDADO: COFRINHOS", "RESGATE: COFRINHOS")
         livro.escolher(de("DINHEIRO GUARDADO: COFRINHOS").id, "Casa")

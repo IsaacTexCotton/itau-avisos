@@ -128,7 +128,7 @@ class TelaLista : TelaDeTextos() {
 
     /** Fica no alto da tela até vencer o prazo: apagar centenas de gastos não pode depender de uma mensagem que some. */
     private fun mostrarDesfazer(d: PodeDesfazer) {
-        val quantos = if (d.quantos == 0) "Você apagou o valor do Guardado." else if (d.quantos == 1) "Você apagou 1 gasto." else "Você apagou ${d.quantos} gastos."
+        val quantos = if (d.quantos == 0) "Você apagou o que tinha digitado." else if (d.quantos == 1) "Você apagou 1 gasto." else "Você apagou ${d.quantos} gastos."
         val frase = p.recado("$quantos Dá para desfazer até ${diaEHora(d.ateMs)}.").apply { isFocusable = true }
         por(frase, 8)
         if (contarQueApagou) {
@@ -141,7 +141,7 @@ class TelaLista : TelaDeTextos() {
                 val antes = Livro.ler(this)
                 val n = Livro.desfazerApagar(this, agora)
                 if (antes.podeDesfazer(agora) == null) "O prazo para desfazer acabou."
-                else if (n == 0) (if (antes.guardado(agora).valor == null) "O valor do Guardado voltou." else "O valor que você digitou depois continua valendo.")
+                else if (n == 0) (if (antes.guardado(agora).valor == null && antes.livre(agora).digitado == null) "O que você tinha digitado voltou." else "O que você digitou depois continua valendo.")
                 else if (n == 1) "1 gasto voltou." else "$n gastos voltaram."
             } catch (e: IOException) { Livro.SEM_GRAVAR })
             desenhar()
@@ -152,7 +152,7 @@ class TelaLista : TelaDeTextos() {
     private fun confirmarDeVez() {
         AlertDialog.Builder(this)
             .setTitle("Apagar a cópia do Desfazer?")
-            .setMessage(if (Livro.ler(this).podeDesfazer(TelaGastos.agora())?.quantos == 0) "O valor do Guardado que você apagou não volta mais." else "Os gastos que você apagou não voltam mais.")
+            .setMessage(if (Livro.ler(this).podeDesfazer(TelaGastos.agora())?.quantos == 0) "O saldo, as faturas e o valor do Guardado que você apagou não voltam mais." else "Os gastos que você apagou não voltam mais.")
             .setPositiveButton("Apagar de vez") { _, _ ->
                 aviso(try { Livro.apagarDeVez(this, TelaGastos.agora()); "Apagado de vez." } catch (e: IOException) { Livro.SEM_GRAVAR })
                 desenhar()

@@ -3,6 +3,7 @@ package app.itauavisos.core
 import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import kotlin.math.abs
 
 /** O que o app acha de cada linha do extrato, antes de qualquer coisa entrar. */
 enum class SituacaoItem {
@@ -31,6 +32,8 @@ class PlanoExtrato private constructor(
     val itens: List<ItemExtrato>, val conferido: ConferenciaExtrato.Conferido, val futuros: Int, val naoLidas: Int,
     /** Os dias que este extrato cobre, para a conta do Guardado. */
     val cobertura: CoberturaExtrato,
+    /** O que ele diz para o Livre para gastar. */
+    val paraSaldo: ExtratoParaSaldo,
 ) {
 
     companion object {
@@ -38,6 +41,7 @@ class PlanoExtrato private constructor(
         private const val TAMANHO_QUEM = 60
         /** O que acontece num fim de semana ou feriado pode cair no extrato só no próximo dia útil. */
         private const val DIAS_DE_FOLGA = 4L
+        private const val DIAS_DO_JA_PAGUEI = 5L
         private const val LETRAS_DE_UM_NOME = 5
         private const val LETRAS_NA_CHAVE = 10
         private val reMeu = Regex("cofrinho|^(saida|entrada)?aplic(acao|aut|$)|^resgate|cdb$|^invest")
@@ -57,12 +61,12 @@ class PlanoExtrato private constructor(
             val hoje = Horas.dia(agoraMs)
             // A linha com data de amanhã ainda pode mudar: vem no próximo extrato.
             val (deHoje, futuras) = extrato.linhas.partition { it.dia <= hoje }
-            val gastos = deHoje.map { livro.lembrarCofrinho(gasto(it, agoraMs, vezes)) }
+            val gastos = deHoje.map { livro.semFaturaDuvidosa(livro.lembrarCofrinho(gasto(it, agoraMs, vezes))) }
             val conferido = ConferenciaExtrato.conferir(extrato)
             val deOutroJeito = lidasDeOutroJeito(gastos, livro)
             // A linha que já entrou continua dona do aviso dela; só a que virou gasto próprio não tem aviso.
             // O Itaú não avisa o cofrinho: a linha dele não é o Pix de mesmo valor. Um Pix que ele disse ser do cofrinho ainda tem o aviso dele.
-            val pares = casar(gastos.filter { (it.cofrinho != Cofrinho.SIM || it.especie != Especie.OUTRO) && !livro.temGasto(it.id) && deOutroJeito.getOrDefault(it.id, it) != null }, livro.avisosParaCasar())
+            val pares = casar(gastos.filter { (it.cofrinho != Cofrinho.SIM || it.especie != Especie.OUTRO) && !livro.temGasto(it.id) && deOutroJeito.getOrDefault(it.id, it) != null }, livro.avisosParaCasar(), livro.pagosPorForaParaCasar())
             val itens = deHoje.zip(gastos) { l, g ->
                 val marca = livro.marcaDoExtrato(g.id)
                 val (situacao, par) = when {
@@ -81,7 +85,19 @@ class PlanoExtrato private constructor(
                 }
                 ItemExtrato(g, situacao, par, fecha)
             }
-            return PlanoExtrato(itens, conferido, extrato.futuros + futuras.size, extrato.naoLidas, CoberturaExtrato.de(extrato, conferido, hoje))
+            return PlanoExtrato(itens, conferido, extrato.futuros + futuras.size, extrato.naoLidas, CoberturaExtrato.de(extrato, conferido, hoje), paraSaldo(extrato, conferido, deHoje, gastos, pares))
+        }
+
+        private fun paraSaldo(
+            e: Extrato, conferido: ConferenciaExtrato.Conferido, linhas: List<LinhaExtrato>, gastos: List<Gasto>, pares: Map<String, Pair<SituacaoItem, Gasto>>,
+        ): ExtratoParaSaldo {
+            val dias = gastos.associate { it.id to Horas.dia(it.ms) }
+            val (certos, parecem) = pares.entries.partition { it.value.first == SituacaoItem.JA_AVISADO }
+            return ExtratoParaSaldo(
+                centavos = if (e.naoLidas > 0 || conferido.semCofrinho) null else conferido.base?.plus(linhas.sumOf { it.centavos }),
+                de = e.periodo?.first ?: linhas.minOfOrNull { it.dia } ?: "", ate = linhas.maxOfOrNull { it.dia } ?: "", certos = certos.associate { it.value.second.id to dias.getValue(it.key) },
+                parecem = parecem.associate { it.value.second.id to ParecidoNoExtrato(it.key, dias.getValue(it.key)) },
+            )
         }
 
         /**
@@ -139,7 +155,7 @@ class PlanoExtrato private constructor(
             val quem = if (especie == Especie.OUTRO) listOf(l.tipo, l.descricao).filter { it.isNotEmpty() }.joinToString(": ") else l.descricao
             return Gasto(
                 id = sha256("extrato|$chave|$vez"), ms = minOf(Horas.inicioDoDia(l.dia) + MEIO_DIA_MS, agoraMs), especie = especie,
-                sinal = if (saiu) ResumoAviso.Sinal.SAIDA else ResumoAviso.Sinal.ENTRADA, centavos = kotlin.math.abs(l.centavos),
+                sinal = if (saiu) ResumoAviso.Sinal.SAIDA else ResumoAviso.Sinal.ENTRADA, centavos = abs(l.centavos),
                 quem = quem.take(TAMANHO_QUEM), categoria = categoria, origem = if (categoria.isEmpty()) Origem.NINGUEM else Origem.APP,
                 importadoMs = agoraMs, cofrinho = cofrinho,
             )
@@ -166,6 +182,12 @@ class PlanoExtrato private constructor(
             !reMeu.containsMatchIn(junto(tipo)) && soODaDescricaoEhCofrinho(tipo, g.quem.substringAfter(": ", ""))
         }
 
+        /** O pagamento da fatura do cartão do Itaú, numa linha que já está no caderno. */
+        internal fun ehFaturaDoItau(g: Gasto) = g.sinal == ResumoAviso.Sinal.SAIDA && ehFaturaDoItau(g.quem.substringBefore(": "), g.quem.substringAfter(": ", ""))
+
+        /** A linha diz que a fatura é do Itaú. Sem isso, pode ser a de outro cartão. */
+        internal fun dizItau(g: Gasto) = "itau" in junto(g.quem)
+
         /** O cartão de uma loja ou de outro banco é gasto: as compras dele não chegam por aviso. Uma palavra que não seja da fatura, e o app pergunta. */
         private fun ehFaturaDoItau(tipo: String, descricao: String): Boolean {
             if (!reFatura.containsMatchIn(junto(tipo))) return false
@@ -185,13 +207,13 @@ class PlanoExtrato private constructor(
 
         private fun junto(t: String) = LeituraAviso.normalizar(t).replace(" ", "")
 
-        private fun sha256(t: String) =
+        internal fun sha256(t: String) =
             MessageDigest.getInstance("SHA-256").digest(t.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
         // ---------- extrato e avisos ----------
 
         /** Cada aviso casa com uma linha só. Primeiro os do mesmo dia, depois os de 1 dia antes, e assim por diante; por fim, os parecidos. */
-        private fun casar(linhas: List<Gasto>, avisos: List<Gasto>): Map<String, Pair<SituacaoItem, Gasto>> {
+        private fun casar(linhas: List<Gasto>, avisos: List<Gasto>, porFora: Map<Gasto, String>): Map<String, Pair<SituacaoItem, Gasto>> {
             val usados = HashSet<String>()
             val pares = HashMap<String, Pair<SituacaoItem, Gasto>>()
             for (certo in listOf(true, false)) for (dias in 0..DIAS_DE_FOLGA) for (l in linhas) {
@@ -200,6 +222,10 @@ class PlanoExtrato private constructor(
                 usados.add(a.id)
                 pares[l.id] = (if (certo) SituacaoItem.JA_AVISADO else SituacaoItem.PARECE) to a
             }
+            // O dia do "Já paguei" é o que ele lembra: a linha pode ser de antes ou de depois. A que ele disse ser outra não volta.
+            for ((p, outra) in porFora) linhas.filter {
+                it.id !in pares && it.id != outra && it.sinal == ResumoAviso.Sinal.SAIDA && it.especie != Especie.COMPRA && it.centavos == p.centavos && abs(diasAntes(p, it)) <= DIAS_DO_JA_PAGUEI
+            }.minByOrNull { abs(diasAntes(p, it)) }?.let { pares[it.id] = SituacaoItem.PARECE to p }
             return pares
         }
 

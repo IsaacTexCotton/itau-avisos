@@ -8,6 +8,25 @@ Segue o formato Keep a Changelog e versões SemVer.
 - **O GitHub publica o script sozinho** quando a mudança entra na main, no mesmo endereço, sem copiar e colar. Confere antes e depois, e volta à
   versão anterior se algo falhar. A autorização é feita uma vez (`docs/publicar-script.md`).
 
+## [0.17.0] - 2026-12-28
+
+### Adicionado (app 0.17.0, Livre para gastar)
+- **Quanto está livre para gastar**, no alto da primeira tela: o que há na conta menos as faturas dos cartões. Você digita o saldo e as faturas;
+  daí em diante o app desconta o que sai, soma o que entra, e o extrato confere. Se a conta está no limite, o número aparece negativo.
+- **Conferir com o Itaú**: digitar o saldo de novo troca a conta de antes, sem virar gasto nem recebimento. Um erro nunca passa para a frente.
+- **A fatura do cartão de outro banco**: você digita uma vez por mês, com o nome que quiser para o cartão. Ela conta como gasto no mês em que
+  vence, na categoria que você escolher. Dá para mudar o total, o vencimento, a categoria e o nome a qualquer hora, e ter mais de um cartão.
+- **O lugar Fatura**, ao lado de É meu: arraste o Pix que pagou a fatura. Ele só dá baixa nela, sem contar duas vezes. Pode ser em partes: o
+  lugar mostra quanto já foi, como "29 de 359".
+- **A tela Livre para gastar mostra de onde vem o número**, e pergunta quando não sabe se um aviso já está no saldo do extrato.
+- O saldo, o nome do cartão e as faturas do Itaú ficam só no celular. Para a planilha vai só a linha do gasto da outra fatura, sem o nome do cartão.
+
+### Alterado (app 0.17.0)
+- Saem "Sobra" e "Ainda vence", que não eram o que havia na conta. No Ritmo do mês entra a frase "Recebi R$ X a mais do que gastei", ou o contrário.
+- Depois de digitar o saldo, Recebi e a comparação com o mês passado descem para o Ritmo do mês.
+- "Apagar tudo" apaga também o saldo e as faturas, e o Desfazer devolve.
+- Um extrato sem nada novo também pode ser marcado como conferido para o saldo.
+
 ## [0.16.0] - 2026-12-28
 
 ### Adicionado (app 0.16.0, Guardado)

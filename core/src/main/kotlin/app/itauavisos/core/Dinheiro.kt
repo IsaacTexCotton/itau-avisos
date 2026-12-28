@@ -15,4 +15,10 @@ object Dinheiro {
         if (inteiros > MAXIMO) return null
         return inteiros * 100 + m.groupValues[2].padEnd(2, '0').toLong()
     }
+
+    /** O saldo da conta, que pode estar negativo: "-120,00". */
+    fun lerComSinal(texto: String): Long? {
+        val t = texto.trim()
+        return if (t.startsWith("-")) lerComZero(t.drop(1))?.let { -it } else lerComZero(t)
+    }
 }

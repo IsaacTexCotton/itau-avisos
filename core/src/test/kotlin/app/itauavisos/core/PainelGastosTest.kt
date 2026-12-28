@@ -93,24 +93,24 @@ class PainelGastosTest {
         assertEquals("Igual a dezembro até o mesmo dia.", painel(igual).frase)
     }
 
-    @Test fun `parcela que ainda vence nao entra na comparacao e aparece a parte`() {
+    @Test fun `parcela que ainda vence nao entra na comparacao`() {
         val g = gastos().let { it.copy(meses = listOf(it.meses[0].copy(gastei = 85500, sobrou = 334500), it.meses[1])) }
         val p = painel(g)
         assertEquals("R$ 755,00", p.gastei)
         assertEquals("R$ 505,00 a mais que em dezembro até o mesmo dia.", p.frase)
-        assertEquals("R$ 100,00", p.aindaVence)
-        assertEquals("R$ 3.345,00", p.sobra)
-        assertNull(painel().aindaVence)
+        assertEquals("Recebi R$ 3.445,00 a mais do que gastei.", p.contraRecebi)
     }
 
-    @Test fun `sem entrada no mes nao mostra a sobra e diz por que`() {
+    @Test fun `sem entrada no mes nao compara com o que recebeu, e diz`() {
         val g = gastos().let { it.copy(meses = listOf(it.meses[0].copy(recebi = 0, salario = 0, outras = 0, sobrou = -75500), it.meses[1])) }
         val p = painel(g)
         assertNull(p.recebi)
-        assertNull(p.sobra)
-        assertEquals("Nenhuma entrada registrada neste mês ainda. Por isso não mostro a sobra.", p.semEntrada)
+        assertNull(p.contraRecebi)
+        assertEquals("Nenhuma entrada registrada neste mês ainda.", p.semEntrada)
         assertEquals("R$ 4.200,00", painel().recebi)
-        assertEquals("R$ 3.445,00", painel().sobra)
+        assertEquals("Recebi R$ 3.445,00 a mais do que gastei." to Sentido.A_MENOS, painel().let { it.contraRecebi to it.sentidoRecebi })
+        val gastouMais = painel(gastos().let { it.copy(meses = listOf(it.meses[0].copy(recebi = 70000), it.meses[1])) })
+        assertEquals("Gastei R$ 55,00 a mais do que recebi." to Sentido.A_MAIS, gastouMais.let { it.contraRecebi to it.sentidoRecebi })
         assertNull(painel().semEntrada)
     }
 
@@ -189,7 +189,6 @@ class PainelGastosTest {
         // Uma compra parcelada recém-chegada: R$ 40 de hoje e R$ 40 que vencem depois de hoje, as duas sem categoria.
         val g = gastos().let { it.copy(meses = listOf(it.meses[0].copy(gastei = 79500, sobrou = 340500, semCategoria = 10500), it.meses[1])) }
         val p = painel(g)
-        assertEquals("R$ 40,00", p.aindaVence)
         assertEquals(6500L, p.categorias.last { it.semCategoria }.valor)
         assertEquals(75500L, p.categorias.sumOf { it.valor }, "as barras somam o gastei até hoje")
         // Só há parcela futura sem categoria: a barra some.
@@ -274,7 +273,6 @@ class PainelGastosTest {
         assertEquals("Gastei no mês", p.rotuloGastei)
         assertEquals("R$ 755,00", p.gastei)
         assertNull(p.ritmo)
-        assertNull(p.aindaVence)
         assertNotNull(p.avisoDiasCortados)
     }
 
@@ -354,7 +352,6 @@ class PainelGastosTest {
         val p = painel(g)
         assertEquals("Gastei até hoje", p.rotuloGastei)
         assertEquals("R$ 5.000,00", p.gastei)
-        assertEquals("R$ 100,00", p.aindaVence)
         assertNull(p.ritmo)
         assertEquals(listOf(48000L, 21000L), p.categorias.filter { !it.semCategoria }.map { it.valor })
         assertNotNull(p.avisoDiasCortados)

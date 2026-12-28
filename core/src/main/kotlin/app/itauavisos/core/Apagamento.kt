@@ -1,7 +1,7 @@
 package app.itauavisos.core
 
 /** O que [LivroCategorias.apagar] tirou, para a tela contar antes de ele confirmar. */
-data class ResumoApagar(val quantos: Int, val temSalario: Boolean, val temParcelas: Boolean, /** Sai também o valor digitado do Guardado. */ val temGuardado: Boolean = false)
+data class ResumoApagar(val quantos: Int, val temSalario: Boolean, val temParcelas: Boolean, /** Sai também o valor digitado do Guardado. */ val temGuardado: Boolean = false, /** E o saldo ou as faturas. */ val temSaldo: Boolean = false)
 
 /** O último apagamento que ainda dá para desfazer, e até quando. */
 data class PodeDesfazer(val quantos: Int, val tudo: Boolean, val ateMs: Long)
@@ -26,6 +26,8 @@ internal class Apagamento(val emMs: Long, val tudo: Boolean) {
     val lugares = ArrayList<Lugar>()
     /** A conta do Guardado como estava. */
     var guardado = EstadoGuardado()
+    /** O saldo e as faturas como estavam. */
+    var saldo = EstadoSaldo()
 
     val quantos: Int get() = gastos.size + saidos.count { it.temCodigo }
     val ateMs: Long get() = emMs + LivroCategorias.DIAS_PARA_DESFAZER * 86_400_000L

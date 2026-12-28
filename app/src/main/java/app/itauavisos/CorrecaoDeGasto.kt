@@ -23,7 +23,7 @@ internal class CorrecaoDeGasto(
 ) {
     fun abrir(g: Gasto) {
         if (Livro.ler(tela).ehRepetido(g.id)) return explicarRepetido(g)
-        val opcoes = opcoesPara(g)
+        val opcoes = opcoesPara(g).filter { it != Categorias.FATURA || Livro.ler(tela).podePagarFatura(listOf(g.id)) }
         val devolver = if (g.categoria.isNotEmpty() && !g.manual) listOf("Voltar para os cards, sem categoria") else emptyList()
         AlertDialog.Builder(tela)
             .setTitle(TextosGastos.reais(g.centavos) + " · " + g.resumo)
@@ -32,6 +32,7 @@ internal class CorrecaoDeGasto(
                 when {
                     c == null -> mudar({ "Voltou para os cards." }) { it.devolver(g.id) }
                     c == Categorias.REEMBOLSO -> escolherReembolso(g)
+                    c == Categorias.FATURA -> PagarFatura(tela).perguntar(listOf(g)) { codigo -> mudar({ PagarFatura.frase(tela, listOf(g), codigo) }) { it.pagarFatura(listOf(g.id), codigo) } }
                     c == Categorias.E_MEU && g.sinal == ResumoAviso.Sinal.NENHUM -> perguntarSentido(g)
                     else -> escolherAlcance(g, c)
                 }
@@ -101,6 +102,7 @@ internal class CorrecaoDeGasto(
             Categorias.E_MEU -> "É meu (entre contas minhas)"
             Categorias.IGNORAR -> "Ignorar (não conta)"
             Categorias.REEMBOLSO -> "Reembolso (desconta de um gasto)"
+            Categorias.FATURA -> "Fatura (pagou outro cartão)"
             else -> c
         }
     }

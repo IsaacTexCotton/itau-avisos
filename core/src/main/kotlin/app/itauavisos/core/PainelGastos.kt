@@ -102,14 +102,12 @@ data class PainelGastos(
     val sentido: Sentido?,
     val ritmo: Ritmo?,
     val mesmoPonto: List<BarraMes>,
-    /** Null (os dois) quando não há entrada no mês; [semEntrada] diz por quê. */
+    /** Null (os três) quando não há entrada no mês; [semEntrada] diz. */
     val recebi: String?,
-    val sobra: String?,
-    /** A sobra já desconta o que ainda vence: quando há, o nome diz. */
-    val rotuloSobra: String,
+    /** O que gastei até hoje contra o que recebi, em palavras. Não é o saldo: ele está no alto ([PainelLivre]). */
+    val contraRecebi: String?,
+    val sentidoRecebi: Sentido?,
     val semEntrada: String?,
-    /** O que já está lançado para depois de hoje neste mês (parcelas); null se nada. */
-    val aindaVence: String?,
     val categorias: List<LinhaCategoria>,
     /** A barra de "Onde foi" é feita de quadradinhos: quanto cada um vale, em centavos, e quantos cabem na maior barra. */
     val valorDoQuadrado: Long,
@@ -180,10 +178,14 @@ object ConstrutorPainel {
             ritmo = ritmo,
             mesmoPonto = if (ritmo != null || atual == null || anterior == null) emptyList() else mesmoPonto(g, atual, ateHoje),
             recebi = if (recebi > 0) TextosGastos.reais(recebi) else null,
-            sobra = if (recebi > 0) TextosGastos.reais(recebi - gastei) else null,
-            rotuloSobra = if (gastei > ateHoje) "Sobra, já sem o que vence" else "Sobra até agora",
-            semEntrada = if (recebi > 0) null else "Nenhuma entrada registrada neste mês ainda. Por isso não mostro a sobra.",
-            aindaVence = (gastei - ateHoje).takeIf { it > 0 }?.let { TextosGastos.reais(it) },
+            contraRecebi = when {
+                recebi <= 0 -> null
+                ateHoje > recebi -> "Gastei ${TextosGastos.reais(ateHoje - recebi)} a mais do que recebi."
+                ateHoje < recebi -> "Recebi ${TextosGastos.reais(recebi - ateHoje)} a mais do que gastei."
+                else -> "Gastei o mesmo que recebi."
+            },
+            sentidoRecebi = if (recebi <= 0 || ateHoje == recebi) null else if (ateHoje > recebi) Sentido.A_MAIS else Sentido.A_MENOS,
+            semEntrada = if (recebi > 0) null else "Nenhuma entrada registrada neste mês ainda.",
             categorias = categorias,
             valorDoQuadrado = vale,
             quadradosNaMaior = maior.toFloat() / vale,

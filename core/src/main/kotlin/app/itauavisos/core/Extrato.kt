@@ -373,6 +373,11 @@ object ConferenciaExtrato {
     data class Conferido(
         val fecham: Set<String>, val naoFecham: List<Trecho>, val semSaldo: Set<String>, val juntados: Int = 0, val semCofrinho: Boolean = false,
         val faltaCofrinho: List<Trecho> = emptyList(),
+        /**
+         * O saldo de antes da primeira linha, pelo último dia que fecha: com todas as linhas, dá o saldo de agora. O saldo mostrado no último dia
+         * não serve sozinho, porque pode não trazer o que caiu à noite. Null se o fim do extrato não bate.
+         */
+        val base: Long? = null,
     )
 
     fun conferir(e: Extrato): Conferido = conferir(e, SALDOS_JUNTOS)
@@ -430,7 +435,12 @@ object ConferenciaExtrato {
         }
         val vistos = if (datas.isEmpty()) emptySet() else dias.filter { it > limites.first() && it <= limites.last() }.toSet()
         val juntados = (0 until datas.lastIndex).count { !abertos[it] && sobra[it] != sobra[it + 1] }
-        return Conferido(fecham, naoFecham, dias - vistos, juntados)
+        return Conferido(fecham, naoFecham, dias - vistos, juntados, base = base(sobra, abertos, juntos))
+    }
+
+    private fun base(sobra: List<Long>, abertos: BooleanArray, juntos: Int): Long? {
+        val i = (sobra.lastIndex downTo 1).firstOrNull { i -> (maxOf(0, i - juntos) until i).any { j -> sobra[j] == sobra[i] && (j until i).none { abertos[it] } } } ?: return null
+        return sobra[i].takeIf { sobra.lastIndex - i <= DIAS_DA_PONTA }
     }
 
     /**

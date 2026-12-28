@@ -28,6 +28,11 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
   veio depois no extrato. O app nunca soma nem deixa de fora calado: na dúvida pergunta, e o que falta conferir aparece na primeira tela. Só fica
   no caderno do celular. `GuardadoSorteioTest` sorteia histórias e exige zero erro sem aviso (`-Dhistorias=25000 -Dsemente=11` para mais);
   mudança na regra precisa passar nele (`docs/superpowers/specs/2026-12-28-guardado-design.md`).
+  Livre para gastar (`TelaLivre`, `TelaConferirConta`, `TelaFaturas`, `TelaDigitarFatura`; regras em `core`, `Saldo.kt` e `Livre.kt`): na conta menos o que falta das
+  faturas. Nenhum total é guardado: tudo é refeito dos lançamentos, e conferir troca o ponto de partida, nunca ajusta. Categoria nenhuma muda o
+  saldo. Na dúvida o número fica baixo e o app pergunta. O que paga a fatura de outro cartão vai para a categoria Fatura, só por `pagarFatura`.
+  `LivreSorteioTest` sorteia histórias e exige que o Livre nunca fique alto por erro do app (`-Dhistorias=3000 -Dsemente=11`); mudança na regra
+  precisa passar nele (`docs/superpowers/specs/2026-12-28-livre-para-gastar-design.md`).
   Tela Gastos (`TelaGastos`), a única dos gastos: números, cards para organizar (`BlocoOrganizar`) e gráficos
   (`docs/superpowers/specs/2026-12-23-tela-unica-gastos-design.md`). Abre com a última cópia (`GuardaGastos`, `filesDir/gastos.json`), busca o resumo no script
   (`BuscaGastos`, consulta `gastos` com a mesma chave, `docs/contrato.md`) e mostra o ritmo do mês, categorias, calendário e meses (desenho em

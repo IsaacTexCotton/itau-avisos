@@ -39,10 +39,13 @@ data class LeituraAviso(
         private val reNumeroLongo = Regex("""\d{6,}""")
         private val reEspacos = Regex("""\s+""")
 
+        /** "Entrou no Limite da Conta": não traz valor, mas prova que a conta está negativa. */
+        fun ehLimiteDaConta(titulo: String, texto: String): Boolean = "entrou no limite da conta" in normalizar("$titulo / $texto")
+
         /** null quando o aviso não é um movimento com valor (sem valor, valor zero, compra negada, Limite da Conta). */
         fun de(titulo: String, texto: String): LeituraAviso? {
             val n = normalizar("$titulo / $texto")
-            if ("entrou no limite da conta" in n) return null
+            if (ehLimiteDaConta(titulo, texto)) return null
             if (reNegado.containsMatchIn(n)) return null
             val noTexto = reValor.find(texto)
             val valor = noTexto ?: reValor.find(titulo) ?: return null

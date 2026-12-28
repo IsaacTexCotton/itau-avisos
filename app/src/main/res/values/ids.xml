@@ -4,4 +4,11 @@
     <item name="rolagem_gastos" type="id" />
     <!-- O valor digitado continua no campo ao girar o celular. -->
     <item name="valor_guardado" type="id" />
+    <item name="campo_saldo" type="id" />
+    <item name="campo_negativo" type="id" />
+    <item name="campo_fechada" type="id" />
+    <item name="campo_aberta" type="id" />
+    <item name="campo_dia" type="id" />
+    <item name="campo_total" type="id" />
+    <item name="campo_cartao" type="id" />
 </resources>

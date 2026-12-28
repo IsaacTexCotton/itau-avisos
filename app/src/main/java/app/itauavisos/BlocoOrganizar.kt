@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.os.SystemClock
 import android.text.TextUtils
@@ -11,14 +12,17 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import app.itauavisos.Pecas.Companion.MATCH
 import app.itauavisos.Pecas.Companion.WRAP
 import app.itauavisos.core.CardDeGastos
 import app.itauavisos.core.Categorias
+import app.itauavisos.core.Especie
 import app.itauavisos.core.Gasto
 import app.itauavisos.core.Horas
 import app.itauavisos.core.LivroCategorias
@@ -26,6 +30,7 @@ import app.itauavisos.core.Mudanca
 import app.itauavisos.core.ResumoAviso
 import app.itauavisos.core.TextosDosCards
 import app.itauavisos.core.TextosGastos
+import app.itauavisos.core.TextosLivre
 import kotlin.math.hypot
 
 /**
@@ -278,7 +283,7 @@ internal class BlocoOrganizar(
                 emLinhas(Categorias.SAIDA.map { alvo(it) })
                 val semSinal = (g?.let { listOf(it) } ?: esperam.take(CARDS_NA_TELA).map { it.primeiro }).any { it.sinal == ResumoAviso.Sinal.NENHUM }
                 emLinhas(listOfNotNull(
-                    alvo(Categorias.E_MEU, "minhas contas"), alvo(Categorias.IGNORAR, "não conta"),
+                    alvo(Categorias.E_MEU, "minhas contas"), alvoFatura(), alvo(Categorias.IGNORAR, "não conta"),
                     if (semSinal) alvo(ENTROU, "salário e outros") else null, depoisSeServe(),
                 ))
             }
@@ -299,8 +304,25 @@ internal class BlocoOrganizar(
     /** Com um card só, não há fila. */
     private fun depoisSeServe(): View? = if (esperam.size > 1) alvo(DEPOIS, "fim da fila") else null
 
-    /** Três por linha; com letra muito grande, duas, para o nome caber inteiro. */
-    private fun emLinhas(itens: List<View>) = itens.chunked(if (tela.resources.configuration.fontScale > 1.5f) 2 else 3).forEach { tres ->
+    /**
+     * Três por linha; com letra muito grande, duas, para o nome caber inteiro. As quatro de baixo (É meu, Fatura, Ignorar e Depois) vão numa linha só
+     * quando cabem: com mais uma linha, o total do mês sairia da tela.
+     */
+    private fun porLinha(quantos: Int): Int = tela.resources.configuration.let {
+        if (it.fontScale > 1.5f) 2 else if (quantos == 4 && it.fontScale <= 1.15f && it.screenWidthDp >= 360) 4 else 3
+    }
+
+    /** Com a altura que ela já teria, para a linha de quatro e a de três ficarem iguais. */
+    private fun numaLinhaSo(legenda: TextView) {
+        legenda.maxLines = 1
+        legenda.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        legenda.layoutParams = LinearLayout.LayoutParams(MATCH, legenda.measuredHeight)
+        p.encolher(legenda, 10, 13)
+    }
+
+    private fun emLinhas(itens: List<View>) = itens.chunked(porLinha(itens.size)).forEach { tres ->
+        // Na linha de quatro a legenda encolhe um pouco, em vez de quebrar.
+        if (tres.size == 4) tres.forEach { v -> (v as ViewGroup).findViewWithTag<TextView>(LEGENDA)?.let(::numaLinhaSo) }
         val l = p.linha().apply { clipChildren = false }        // a categoria cresce um pouco com o card em cima
         tres.forEachIndexed { i, v -> l.addView(v, LinearLayout.LayoutParams(0, MATCH, 1f).apply { if (i > 0) marginStart = p.dp(8) }) }
         baixo.addView(l, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = p.dp(8) })
@@ -313,7 +335,7 @@ internal class BlocoOrganizar(
         isFocusable = true
         VisualDaCategoria.de(nome)?.let { addView(p.desenho(it.desenho, 20)) }
         addView(p.rotulo(Categorias.rotulo(nome), 14f, forte = true).apply { gravity = Gravity.CENTER; maxLines = 1; p.encolher(this, 9, 14) }, LinearLayout.LayoutParams(MATCH, p.sp(20f)))
-        if (legenda.isNotEmpty()) addView(p.rotulo(legenda, 13f, Cores.TINTA_CLARA).apply { gravity = Gravity.CENTER; maxLines = 2 })
+        if (legenda.isNotEmpty()) addView(p.rotulo(legenda, 13f, Cores.TINTA_CLARA).apply { gravity = Gravity.CENTER; maxLines = 2; tag = LEGENDA })
         for (i in 0 until childCount) getChildAt(i).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         contentDescription = Categorias.rotulo(nome) + (if (legenda.isEmpty()) "" else ", $legenda")
         accessibilityDelegate = comoBotao
@@ -321,6 +343,16 @@ internal class BlocoOrganizar(
         p.comFoco(this)
         pintarAlvo(this, nome, false)
         alvos.add(this to nome)
+    }
+
+    /** O lugar Fatura mostra o progresso da que está aberta. O espaço da barra fica sempre: a linha não muda de altura. */
+    private fun alvoFatura(): View {
+        val faturas = livro.faturas()
+        val (legenda, fracao) = TextosLivre.lugar(faturas)
+        return (alvo(Categorias.FATURA, legenda) as LinearLayout).apply {
+            addView(BarraDaFatura(tela, fracao, 6), LinearLayout.LayoutParams(MATCH, p.dp(6)).apply { topMargin = p.dp(3); marginStart = p.dp(8); marginEnd = p.dp(8) })
+            contentDescription = TextosLivre.lugarFalado(faturas)
+        }
     }
 
     private fun pintarAlvo(v: View, nome: String, sobre: Boolean) {
@@ -354,6 +386,7 @@ internal class BlocoOrganizar(
             nome == CANCELAR -> { reembolsoId = null; desenhar() }
             c != null -> soltarEm(c, nome)
             nome == ENTROU || nome == FOI_GASTO || nome == DEPOIS -> dizer("Toque primeiro no card.")
+            nome == Categorias.FATURA -> tela.startActivity(if (livro.faturas().isEmpty()) TelaDigitarFatura.nova(tela) else Intent(tela, TelaFaturas::class.java))
             else -> aoAbrir(nome)
         }
     }
@@ -368,8 +401,21 @@ internal class BlocoOrganizar(
             nome == Categorias.REEMBOLSO -> { reembolsoId = g.id; pedirDetalhe(c, Grade.REEMBOLSO, "Reembolso de quê? Escolha a categoria que ele desconta.") }
             nome == ENTROU -> { entrouId = g.id; pedirDetalhe(c, Grade.ENTRADA, "O que é este dinheiro?") }
             nome == FOI_GASTO -> { entrouId = null; pedirDetalhe(c, Grade.SAIDA, "Agora toque na categoria.") }
+            nome == Categorias.FATURA -> pagarNaFatura(c)
             c.quantos > 1 && nome in Categorias.SISTEMA -> { marcar(c); confirmarQueSai(c, nome) }
             else -> guardarEscolha(c, nome, "")
+        }
+    }
+
+    /** Só o que saiu da conta paga fatura. Com o card marcado, ele diz qual fatura, se há mais de uma, e o app abre a tela de digitar se não há nenhuma. */
+    private fun pagarNaFatura(c: CardDeGastos) {
+        if (!livro.podePagarFatura(c.ids)) {
+            marcar(c)
+            return dizer(if (c.primeiro.especie == Especie.COMPRA) "Compra no cartão não paga fatura. Escolha a categoria dela." else "Só o que saiu da conta paga fatura.")
+        }
+        marcar(c)
+        PagarFatura(tela).perguntar(c.gastos) { codigo ->
+            if (guardar({ it.pagarFatura(c.ids, codigo) }) { PagarFatura.frase(tela, c.gastos, codigo) }) focarPrimeiroCard()
         }
     }
 
@@ -692,6 +738,7 @@ internal class BlocoOrganizar(
     }
 
     companion object {
+        private const val LEGENDA = "legenda"
         private const val CARDS_NA_TELA = 4
         /** O card na mão fica acima do dedo o bastante para não tapar o nome da categoria. */
         private const val SOBE_DP = 74

@@ -24,6 +24,7 @@ import app.itauavisos.core.BuscaGastos
 import app.itauavisos.core.Categorias
 import app.itauavisos.core.ConstrutorPainel
 import app.itauavisos.core.Escolhas
+import app.itauavisos.core.FaltaFatura
 import app.itauavisos.core.Gastos
 import app.itauavisos.core.GuardaGastos
 import app.itauavisos.core.Horas
@@ -32,10 +33,12 @@ import app.itauavisos.core.LivroCategorias
 import app.itauavisos.core.Mudanca
 import app.itauavisos.core.PainelGastos
 import app.itauavisos.core.PainelGuardado
+import app.itauavisos.core.PainelLivre
 import app.itauavisos.core.PainelWidget
 import app.itauavisos.core.SemanaCalendario
 import app.itauavisos.core.Sentido
 import app.itauavisos.core.TextosGastos
+import app.itauavisos.core.TextosLivre
 import app.itauavisos.core.TransporteOkHttp
 import java.io.File
 
@@ -55,6 +58,7 @@ class TelaGastos : Activity() {
     private lateinit var situacao: TextView
     private lateinit var avisos: LinearLayout
     private lateinit var numeros: LinearLayout
+    private lateinit var convite: LinearLayout
     private lateinit var guardado: LinearLayout
     private lateinit var organizar: BlocoOrganizar
     private lateinit var painel: LinearLayout
@@ -69,6 +73,7 @@ class TelaGastos : Activity() {
     private var painelNaTela: PainelGastos? = null
     private var guardadoNaTela: PainelGuardado? = null
     private var esperavam = 0
+    private var comLivre = false
     private lateinit var espera: TextView
     /** Quem abriu a tela pediu o bloco de organizar (notificação, lembrete, fim do extrato). */
     private var irParaOrganizar = false
@@ -80,6 +85,7 @@ class TelaGastos : Activity() {
         p = Pecas(this)
         topo = montarTopo()
         painel = p.coluna()
+        convite = p.coluna()
         guardado = p.coluna()
         val conteudo = p.coluna().apply {
             clipChildren = false
@@ -101,6 +107,7 @@ class TelaGastos : Activity() {
         conteudo.addView(topo)
         conteudo.addView(organizar.vista, naMargem().apply { topMargin = p.dp(12) })
         // Depois dos cards: o total do mês, os cards e as categorias precisam caber juntos na tela, e nada aqui tira as categorias do lugar.
+        conteudo.addView(convite, naMargem())
         conteudo.addView(guardado, naMargem().apply { topMargin = p.dp(12) })
         conteudo.addView(painel, naMargem())
         setContentView(rolagem)
@@ -254,9 +261,70 @@ class TelaGastos : Activity() {
         situacao.mudar(if (buscando) "Atualizando..." else dados?.atualizadoEm ?: "Sem números ainda")
         desenharAvisos(listOfNotNull(if (dados == null) null else avisoApagando(livro), dados?.avisoVelho, problema, explicarErroEscolhas(livro.erro), dados?.avisoSalario))
         numeros.removeAllViews()
-        numeros.desenharTotal(dados)
+        val livre = livro.livre(agora())
+        if (livre.digitado == null) numeros.desenharTotal(dados) else numeros.desenharLivre(livre, dados)
+        desenharConvite(livre)
         desenharGuardado(livro)
-        desenharPainelSeMudou(dados, esperam)
+        desenharPainelSeMudou(dados, esperam, temLivre = livre.digitado != null)
+    }
+
+    /** O alto quando ele já digitou o saldo: o que está livre, e embaixo a conta, as faturas e o que gastou. */
+    private fun LinearLayout.desenharLivre(l: PainelLivre, d: PainelGastos?) {
+        val (nome, valor, frase) = TextosLivre.topo(l, Horas.dia(agora()))
+        fun conta() = startActivity(Intent(this@TelaGastos, TelaLivre::class.java))
+        por(p.coluna().apply {
+            addView(p.rotulo(nome, 15f))
+            addView(p.rotulo(valor, 38f, forte = true).apply { maxLines = 1; p.encolher(this, 18, 38) }, LinearLayout.LayoutParams(MATCH, p.sp(48f)))
+            addView(p.rotulo(frase, 15f))
+            tocar("$nome: $valor. $frase", "ver de onde vem") { conta() }
+        }, topo = 0)
+        val tres = listOfNotNull(
+            if (l.livre == null) null else Triple(TextosLivre.NA_CONTA, TextosLivre.valor(l.naConta), ::conta),
+            Triple("Faturas", if (l.itau == null && l.outras == 0L) "Digitar" else TextosLivre.valor(l.faturas)) { startActivity(Intent(this@TelaGastos, TelaFaturas::class.java)) },
+            d?.let { Triple("Gastei em " + it.cabecalho.substringBefore(',').lowercase(), it.gastei, null) },
+        )
+        val embaixo = letraGrande()
+        por((if (embaixo) p.coluna() else p.linha()).apply {
+            tres.forEachIndexed { i, (quem, quanto, abre) ->
+                addView(if (embaixo) par(quem, quanto).apply { minimumHeight = p.dp(Pecas.TOQUE_DP); if (abre != null) tocar("$quem: $quanto", "abrir", abre) } else p.coluna().apply {
+                    minimumHeight = p.dp(Pecas.TOQUE_DP)
+                    addView(p.rotulo(quanto, 15f, forte = true).apply { maxLines = 1; p.encolher(this, 10, 15) }, LinearLayout.LayoutParams(MATCH, p.sp(20f)))
+                    addView(p.rotulo(quem, 13f))
+                    if (abre != null) tocar("$quem: $quanto", "abrir", abre) else numaParadaSo("$quem: $quanto")
+                }, if (embaixo) LinearLayout.LayoutParams(MATCH, WRAP) else LinearLayout.LayoutParams(0, WRAP, 1f).apply { if (i > 0) marginStart = p.dp(10) })
+            }
+        }, topo = 8)
+        if (d == null && !buscando) texto("O que você gastou aparece quando os números chegarem.", tamanho = 13f, topo = 8)
+    }
+
+    private fun View.tocar(falado: String, acao: String, aoTocar: () -> Unit) {
+        contentDescription = falado
+        if (this is ViewGroup) for (i in 0 until childCount) getChildAt(i).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        isFocusable = true
+        background = p.tocavel(null)
+        p.comFoco(this)
+        accessibilityDelegate = Pecas.comoBotao(acao)
+        setOnClickListener { aoTocar() }
+    }
+
+    /** Embaixo dos cards, para não tirar as categorias do lugar: o convite para digitar, ou a fatura que falta. */
+    private fun desenharConvite(l: PainelLivre) {
+        val (titulo, frase) = when {
+            l.digitado == null -> "Quer ver quanto está livre para gastar?" to "Digite o saldo da conta e as faturas dos cartões."
+            l.falta == FaltaFatura.OUTRA_NOVA -> "Fatura nova do ${l.cartao}" to "Digite o total e o vencimento."
+            l.falta != null -> "Confira a fatura do Itaú" to "Olhe no app do Itaú e digite o saldo e a fatura."
+            else -> "" to ""
+        }
+        if (convite.tag == titulo) return
+        convite.tag = titulo
+        convite.removeAllViews()
+        if (titulo.isEmpty()) return
+        convite.por(p.titulo(titulo), topo = 16)
+        convite.por(p.rotulo(frase, 15f), topo = 4)
+        convite.por(p.botao("Digitar", Cores.TINTA) {
+            val agora = Livro.ler(this).livre(agora())
+            startActivity(if (agora.falta == FaltaFatura.OUTRA_NOVA) TelaDigitarFatura.nova(this, agora.cartao) else Intent(this, TelaConferirConta::class.java))
+        }, topo = 10)
     }
 
     private fun desenharGuardado(livro: LivroCategorias) {
@@ -329,18 +397,13 @@ class TelaGastos : Activity() {
         texto(d.cabecalho + ". " + d.rotuloGastei + ":", topo = 0)
         por(p.rotulo(d.gastei, 38f, forte = true).apply { maxLines = 1; p.encolher(this, 18, 38) }, topo = 0, altura = p.sp(48f))
         if (d.sentido == null) texto(d.frase, topo = 2) else por(comparacao(d.frase, d.sentido!!), topo = 4)
-        val tres = listOfNotNull(d.recebi?.let { "Recebi" to it }, d.aindaVence?.let { "Ainda vence" to it }, d.sobra?.let { d.rotuloSobra to it })
-        // Lado a lado, o valor em cima: os nomes podem ter duas linhas sem desalinhar os números. Com letra grande, um embaixo do outro.
-        if (letraGrande()) tres.forEach { (nome, valor) -> por(par(nome, valor), topo = 6) }
-        else if (tres.isNotEmpty()) por(p.linha().apply {
-            tres.forEachIndexed { i, (nome, valor) ->
-                addView(p.coluna().apply {
-                    addView(p.rotulo(valor, 15f, forte = true))
-                    addView(p.rotulo(nome, 13f))
-                    numaParadaSo("$nome: $valor")
-                }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { if (i > 0) marginStart = p.dp(10) })
-            }
-        }, topo = 10)
+        d.recebi?.let { valor ->
+            if (letraGrande()) por(par("Recebi", valor), topo = 6) else por(p.coluna().apply {
+                addView(p.rotulo(valor, 15f, forte = true))
+                addView(p.rotulo("Recebi", 13f))
+                numaParadaSo("Recebi: $valor")
+            }, topo = 10)
+        }
         d.semEntrada?.let { texto(it, tamanho = 13f, topo = 8) }
     }
 
@@ -356,15 +419,16 @@ class TelaGastos : Activity() {
     }
 
     /** Numa escolha de categoria só a frase da espera muda: os gráficos ficam como estão. */
-    private fun desenharPainelSeMudou(d: PainelGastos?, esperam: Int) {
+    private fun desenharPainelSeMudou(d: PainelGastos?, esperam: Int, temLivre: Boolean) {
         val antes = painelNaTela
-        val igual = painel.childCount > 0 && (esperam > 0) == (esperavam > 0) &&
+        val igual = painel.childCount > 0 && temLivre == comLivre && (esperam > 0) == (esperavam > 0) &&
             d?.copy(esperamCategoria = null) == antes?.copy(esperamCategoria = null)
         painelNaTela = d
         esperavam = esperam
+        comLivre = temLivre
         if (!igual) {
             painel.removeAllViews()
-            if (d != null) painel.desenharPainel(d, esperam)
+            if (d != null) painel.desenharPainel(d, esperam, temLivre)
             painel.desenharAtalhos()
         }
         if (d == null) return
@@ -375,8 +439,16 @@ class TelaGastos : Activity() {
     private fun TextView.mudar(t: String) { if (text.toString() != t) text = t }
 
     /** Uma pergunta por bloco. */
-    private fun LinearLayout.desenharPainel(d: PainelGastos, esperam: Int) {
-        if (d.ritmo != null || d.mesmoPonto.isNotEmpty()) secao("Ritmo do mês", null)
+    private fun LinearLayout.desenharPainel(d: PainelGastos, esperam: Int, temLivre: Boolean) {
+        if (temLivre || d.ritmo != null || d.mesmoPonto.isNotEmpty()) secao("Ritmo do mês", null)
+        // Com o Livre no alto, o que recebeu e a comparação com o mês passado descem para cá.
+        if (temLivre) {
+            d.recebi?.let { por(par("Recebi", it), topo = 8) }
+            por(par(d.rotuloGastei, d.gastei), topo = 4)
+            d.contraRecebi?.let { t -> d.sentidoRecebi.let { s -> if (s == null) texto(t, topo = 6) else por(comparacao(t, s), topo = 6) } }
+            d.semEntrada?.let { texto(it, tamanho = 13f, cor = Cores.TINTA_CLARA, topo = 6) }
+            texto(d.frase, topo = 6)
+        }
         d.ritmo?.let {
             por(GraficoRitmo(context, it), topo = 8)
             // O ponto é o mesmo do gráfico: a legenda não depende só da cor.
@@ -452,11 +524,13 @@ class TelaGastos : Activity() {
     private fun abrirCategoria(nome: String) {
         val livro = Livro.ler(this)
         val desde = inicioDoMes()
-        val dela = livro.daCategoria(nome, desde)
+        // A fatura que só vence depois deste mês conta no mês dela.
+        val ate = java.time.LocalDate.parse(Horas.dia(desde)).plusMonths(1).toString()
+        val dela = livro.daCategoria(nome, desde, ate)
         val explica = when {
             nome !in Categorias.SAIDA -> if (dela.isEmpty()) "Nada chegou neste mês por aviso ou extrato." else "Toque num para trocar a categoria."
             dela.isEmpty() -> "Nenhuma compra deste mês chegou por aviso ou extrato neste celular. Parcela de compra de outro mês conta na barra, mas não aparece aqui."
-            else -> TextosGastos.reais(livro.totais(desde)[nome] ?: 0L) + " no que chegou por aviso ou extrato neste celular, sem as parcelas de " +
+            else -> TextosGastos.reais(livro.totais(desde, ate)[nome] ?: 0L) + " no que chegou por aviso ou extrato neste celular, sem as parcelas de " +
                 "compras de outros meses. Toque num gasto para trocar a categoria."
         }
         val cabeca = p.coluna().apply {
@@ -470,7 +544,9 @@ class TelaGastos : Activity() {
                 // De uma compra parcelada, a soma conta uma parcela.
                 val valor = if (g.parcelas > 1) TextosGastos.reais(g.total / g.parcelas) + " por mês" else TextosGastos.reais(g.centavos)
                 (if (g.entrou) "+ " else "") + valor + " · " + g.resumo + " · " + Horas.nomeDoDia(g.ms, agora())
-            }.toTypedArray()) { _, i -> correcao.abrir(dela[i]) }
+            }.toTypedArray()) { _, i ->
+                if (livro.ehFatura(dela[i].id)) startActivity(Intent(this, TelaFaturas::class.java)) else correcao.abrir(dela[i])
+            }
             .setNegativeButton("Fechar", null)
             .show()
     }

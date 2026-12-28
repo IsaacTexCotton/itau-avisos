@@ -201,3 +201,17 @@ O script não muda.
 | Comparar | Toque na linha e compare com o Itaú | Só o rendimento de diferença. Se faltar um movimento, olhe com que palavras ele aparece no extrato |
 | Corrigir | "Corrigir o valor", com o total do Itaú | A diferença aparece antes de confirmar, e não entra em Gastei nem em Recebi |
 | Letra | Olhe a linha e a tela com a letra que você usa | Nada cortado |
+
+## 13. Livre para gastar e faturas (app 0.17.0)
+
+| Caso | O que fazer | Esperado |
+|---|---|---|
+| Antes | Instale por cima e abra o app | A primeira tela é a de antes, sem "Sobra", com "Quer ver quanto está livre para gastar?" embaixo das categorias |
+| Digitar | Toque em "Digitar" e copie do Itaú o saldo, a fatura fechada, a aberta e o dia em que vence | O app segue para Faturas; o alto passa a mostrar "Livre para gastar" |
+| Outro cartão | "Digitar a fatura de outro cartão": nome, total, vencimento e categoria | O Livre baixa pelo total. Em Gastei, ela entra no mês em que vence, depois de até 5 minutos |
+| Em partes | Pague uma parte por Pix e arraste o card para Fatura | O lugar Fatura mostra "29 de 359", com a barra; o Livre não baixa duas vezes |
+| Desfazer | Toque em "Desfazer" logo depois | O card e o progresso voltam |
+| Mudar o total | Faturas → "Mudar o total" | Os pagamentos ficam; só o que falta muda |
+| Extrato | Uns dias depois, coloque um extrato novo | "Na conta" fica igual ao saldo do Itaú. Se o app perguntar de um Pix, responda |
+| Comparar | Abra o Itaú e compare o saldo com "Na conta" | Igual. Se não for, veja se houve boleto, débito automático ou tarifa sem aviso, e toque em "Conferir com o Itaú" |
+| Letra e arraste | Arraste até Fatura com a letra que você usa | O lugar não muda de tamanho, e nada sai cortado |

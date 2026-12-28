@@ -252,7 +252,7 @@ class TelaGastosTest {
         val t = textos(tela)
         assertTrue(t.toString(), "R$ 485,00 a mais que em dezembro até o mesmo dia." in t)
         assertTrue(t.toString(), "Mercado foi o que mais subiu: R$ 330,00 a mais que em dezembro." in t)
-        assertTrue(t.toString(), listOf("Onde foi", "Em que dias", "Meses", "Recebi", "Sobra, já sem o que vence", "Sem categoria").all { it in t })
+        assertTrue(t.toString(), listOf("Onde foi", "Em que dias", "Meses", "Recebi", "Sem categoria").all { it in t })
         assertTrue(t.toString(), "sobrou R$ 2.780,00" in t && "Gastei R$ 720,00 · Recebi R$ 3.500,00" in t)
         assertEquals(1, vistas(tela).filterIsInstance<GraficoRitmo>().size)
         assertTrue("o leitor de tela lê nome e valor juntos", vistas(tela).any { it.contentDescription == "Recebi: R$ 4.200,00" })
@@ -287,7 +287,7 @@ class TelaGastosTest {
         val t = textos(abrir())
         assertTrue(t.toString(), t.any { it.startsWith("Este é o primeiro mês") })
         assertTrue(t.toString(), t.any { it.startsWith("Nenhuma entrada registrada") })
-        assertFalse("Meses" in t || "Sobra até agora" in t)
+        assertFalse("Meses" in t || t.any { it.startsWith("Sobra") })
     }
 
     @Test fun `as vistas se desenham em tela estreita e com valores extremos`() {

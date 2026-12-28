@@ -27,7 +27,11 @@ data class ItemExtrato(val gasto: Gasto, val situacao: SituacaoItem, val parecid
  * O extrato comparado com o que o caderno já tem. Só lê: nada entra até [LivroCategorias.importar]. As regras de repetição estão em
  * docs/superpowers/specs/2026-12-22-extrato-pdf-design.md.
  */
-class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferido: ConferenciaExtrato.Conferido, val futuros: Int, val naoLidas: Int) {
+class PlanoExtrato private constructor(
+    val itens: List<ItemExtrato>, val conferido: ConferenciaExtrato.Conferido, val futuros: Int, val naoLidas: Int,
+    /** Os dias que este extrato cobre, para a conta do Guardado. */
+    val cobertura: CoberturaExtrato,
+) {
 
     companion object {
         private const val MEIO_DIA_MS = 12 * 3_600_000L
@@ -41,9 +45,9 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
         private val reFatura = Regex("itaucard|cartao(de)?credito|(fatura|pagto|pagamento|pag).*(cartao|cart$)")
 
         /** O que só muda o dinheiro de lugar. */
-        private val MUDA_DE_LUGAR = setOf("guardado", "guardada", "guardar", "retirado", "retirada", "retirar", "transf", "transferencia", "aplic", "aplicacao", "movimentacao")
+        internal val MUDA_DE_LUGAR = setOf("guardado", "guardada", "guardar", "retirado", "retirada", "retirar", "transf", "transferencia", "aplic", "aplicacao", "movimentacao")
         /** As outras palavras que esses tipos podem ter. Com qualquer uma fora daqui (IR, tarifa, rendimento, ou o que ninguém viu ainda), o app pergunta. */
-        private val JUNTO_DE_MUDAR = setOf(
+        internal val JUNTO_DE_MUDAR = setOf(
             "dinheiro", "valor", "aut", "autom", "automat", "automatica", "automatico", "programada", "agendada", "enviada", "recebida", "interna", "entre", "contas", "conta", "para",
             "do", "da", "de", "no", "na",
         )
@@ -53,11 +57,12 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
             val hoje = Horas.dia(agoraMs)
             // A linha com data de amanhã ainda pode mudar: vem no próximo extrato.
             val (deHoje, futuras) = extrato.linhas.partition { it.dia <= hoje }
-            val gastos = deHoje.map { gasto(it, agoraMs, vezes) }
+            val gastos = deHoje.map { livro.lembrarCofrinho(gasto(it, agoraMs, vezes)) }
             val conferido = ConferenciaExtrato.conferir(extrato)
             val deOutroJeito = lidasDeOutroJeito(gastos, livro)
             // A linha que já entrou continua dona do aviso dela; só a que virou gasto próprio não tem aviso.
-            val pares = casar(gastos.filter { !livro.temGasto(it.id) && deOutroJeito.getOrDefault(it.id, it) != null }, livro.avisosParaCasar())
+            // O Itaú não avisa o cofrinho: a linha dele não é o Pix de mesmo valor.
+            val pares = casar(gastos.filter { it.cofrinho != Cofrinho.SIM && !livro.temGasto(it.id) && deOutroJeito.getOrDefault(it.id, it) != null }, livro.avisosParaCasar())
             val itens = deHoje.zip(gastos) { l, g ->
                 val marca = livro.marcaDoExtrato(g.id)
                 val (situacao, par) = when {
@@ -76,7 +81,7 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
                 }
                 ItemExtrato(g, situacao, par, fecha)
             }
-            return PlanoExtrato(itens, conferido, extrato.futuros + futuras.size, extrato.naoLidas)
+            return PlanoExtrato(itens, conferido, extrato.futuros + futuras.size, extrato.naoLidas, CoberturaExtrato.de(extrato, conferido, hoje))
         }
 
         /**
@@ -118,7 +123,9 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
                 "compra" in tipo && saiu -> Especie.COMPRA
                 else -> Especie.OUTRO
             }
+            val cofrinho = MarcaDoCofrinho.de(l.tipo, l.descricao, especie, fatura = saiu && ehFaturaDoItau(l.tipo, l.descricao))
             val categoria = when {
+                cofrinho == Cofrinho.SIM -> Categorias.E_MEU
                 especie != Especie.OUTRO -> ""
                 tipo.startsWith("rend") && !saiu -> Categorias.OUTRAS_ENTRADAS
                 ehPassagem(l.tipo, l.descricao, saiu) -> Categorias.E_MEU
@@ -134,7 +141,7 @@ class PlanoExtrato private constructor(val itens: List<ItemExtrato>, val conferi
                 id = sha256("extrato|$chave|$vez"), ms = minOf(Horas.inicioDoDia(l.dia) + MEIO_DIA_MS, agoraMs), especie = especie,
                 sinal = if (saiu) ResumoAviso.Sinal.SAIDA else ResumoAviso.Sinal.ENTRADA, centavos = kotlin.math.abs(l.centavos),
                 quem = quem.take(TAMANHO_QUEM), categoria = categoria, origem = if (categoria.isEmpty()) Origem.NINGUEM else Origem.APP,
-                importadoMs = agoraMs,
+                importadoMs = agoraMs, cofrinho = cofrinho,
             )
         }
 

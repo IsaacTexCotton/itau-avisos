@@ -276,6 +276,37 @@ class TelaExtratoTest {
         assertNull(Livro.ler(app).podeDesfazer(agora))
     }
 
+    // ---------- o Guardado (28/12/2026) ----------
+
+    @Test fun `extrato sem nada novo ainda confere o periodo do Guardado`() {
+        val t = comExtrato()
+        tocar(t, "Guardar ")
+        assertFalse("sem valor digitado, o extrato não fala do Guardado", textos(t).any { "Guardado" in it })
+        Livro.guarda(app).mudar { it.digitarGuardado(100000, Horas.paraMs("2026-12-01T12:00:00-03:00")) }
+
+        tocar(t, "Colocar outro PDF"); tocar(t, "Escolher o PDF"); escolher(t, inventado())
+        assertTrue(botao(t, "Marcar o período como conferido").isEnabled)
+        val antes = Livro.ler(app).todos.size
+        tocar(t, "Marcar o período como conferido")
+        assertEquals(antes, Livro.ler(app).todos.size)
+        val fim = textos(t)
+        assertTrue(fim.toString(), "Período conferido. Nenhum lançamento novo entrou." in fim)
+        assertFalse(fim.toString(), fim.any { it.startsWith("Eles ficam na lista") || it.startsWith("Todos já têm") })
+        assertTrue(fim.toString(), fim.any { it.startsWith("Guardado: R$ ") })
+        foto("49-extrato-conferido", t)
+        tocar(t, "Ver o Guardado")
+        assertEquals(TelaGuardado::class.java.name, shadowOf(t).nextStartedActivity.component?.className)
+    }
+
+    @Test fun `quem apagou so o valor do Guardado le isso ao guardar o extrato`() {
+        Livro.guarda(app).mudar { it.digitarGuardado(100000, agora) }
+        Livro.apagar(app, tudo = true, lugares = false, System.currentTimeMillis())
+        val t = comExtrato()
+        tocar(t, "Guardar ")
+        val m = shadowOf(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()).message.toString()
+        assertTrue(m, m.startsWith("Você apagou o valor do Guardado e ainda pode desfazer."))
+    }
+
     @Test @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi", fontScale = 1.5f)
     fun `foto em celular estreito com letra grande`() { foto("18-extrato-letra-grande", comExtrato()) }
 

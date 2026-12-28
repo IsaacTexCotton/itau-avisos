@@ -1,0 +1,298 @@
+package app.itauavisos.core
+
+import java.time.LocalDate
+
+/**
+ * Quanto está guardado nos cofrinhos do Itaú (docs/superpowers/specs/2026-12-28-guardado-design.md). O Itaú não avisa o cofrinho, e o extrato
+ * traz o dinheiro indo e voltando, mas não o saldo dele: a conta parte do valor que o Isaac digitou e soma o que veio depois. O rendimento só
+ * entra quando ele corrige o valor. Na dúvida, o app pergunta; nada soma nem fica de fora calado.
+ */
+
+/** O que uma linha do extrato tem a ver com o cofrinho. [NAO]: ele respondeu que não é. */
+enum class Cofrinho { FORA, TALVEZ, SIM, NAO }
+
+object MarcaDoCofrinho {
+    private const val COFRINHO = "cofrinho"
+    /** O que só muda o dinheiro de lugar. */
+    private val MUDA = PlanoExtrato.MUDA_DE_LUGAR + "resgate"
+    /** Uma palavra fora daqui (IR, tarifa, rendimento, um nome), e o app pergunta. */
+    private val PERMITIDAS = MUDA + PlanoExtrato.JUNTO_DE_MUDAR + setOf("saida", "entrada")
+    private val reGuardar = Regex("guardad|guardar|retirad|retirar|aplic|resgat|invest|cdb")
+
+    fun de(tipo: String, descricao: String, especie: Especie, fatura: Boolean): Cofrinho {
+        val tudo = letras("$tipo $descricao")
+        return when {
+            fatura || especie == Especie.COMPRA || "compra" in letras(tipo) -> Cofrinho.FORA
+            COFRINHO in tudo -> if (soMuda(tudo.replaceFirst(Regex("${COFRINHO}s?"), ""))) Cofrinho.SIM else Cofrinho.TALVEZ
+            especie == Especie.OUTRO && letras(tipo).let { reGuardar.containsMatchIn(it) && !it.startsWith("rend") } -> Cofrinho.TALVEZ
+            else -> Cofrinho.FORA
+        }
+    }
+
+    private fun letras(t: String) = LeituraAviso.normalizar(t).filter { it.isLetter() }
+
+    /** [t] é feito só de palavras permitidas, com uma de mudar de lugar. As palavras podem vir coladas no PDF. */
+    private fun soMuda(t: String): Boolean {
+        // Para cada tamanho do começo: null não dá para formar; true se já usou uma palavra de mudar de lugar.
+        val ate = arrayOfNulls<Boolean>(t.length + 1).also { it[0] = false }
+        for (i in t.indices) {
+            val antes = ate[i] ?: continue
+            for (p in PERMITIDAS) if (t.startsWith(p, i)) ate[i + p.length] = antes || p in MUDA || ate[i + p.length] == true
+        }
+        return ate[t.length] == true
+    }
+}
+
+/** O total que ele viu no Itaú, e quando digitou. */
+data class ValorGuardado(val centavos: Long, val ms: Long) {
+    val dia: String get() = Horas.dia(ms)
+}
+
+/** O que os extratos dizem de um dia. [FORA]: ele deixou de fora uma linha que pode ser do cofrinho. */
+enum class DiaDoExtrato { CONFERIDO, NAO_BATE, FORA }
+
+/**
+ * Os dias que um extrato cobre: de [de] a [ate], os dois inclusive. O dia em que ele foi tirado fica fora, porque ainda pode haver movimento.
+ * [semConferencia]: o saldo do extrato não prova que nenhuma linha do cofrinho faltou.
+ */
+data class CoberturaExtrato(val de: String, val ate: String, val abertos: Set<String>, val naoLidas: Boolean, val semConferencia: Boolean) {
+    internal fun dias(): Sequence<String> = LocalDate.parse(ate).let { fim -> generateSequence(LocalDate.parse(de)) { it.plusDays(1) }.takeWhile { it <= fim }.map { it.toString() } }
+
+    companion object {
+        internal fun de(e: Extrato, conferido: ConferenciaExtrato.Conferido, hoje: String): CoberturaExtrato {
+            val lidos = e.linhas.map { it.dia }
+            val de = e.periodo?.first ?: lidos.min()
+            val ate = e.periodo?.second ?: lidos.max()
+            fun vespera(d: String) = LocalDate.parse(d).minusDays(1).toString()
+            val completo = minOf(vespera(hoje), if (e.emissao != null && e.periodo != null) minOf(ate, vespera(e.emissao)) else vespera(ate))
+            val abertos = conferido.naoFecham.flatMap { t -> CoberturaExtrato(t.de, t.ate, emptySet(), false, false).dias().toList() }.toSet()
+            return CoberturaExtrato(de, completo, abertos, e.naoLidas > 0, conferido.semCofrinho || conferido.fecham.isEmpty())
+        }
+    }
+}
+
+/** O que o caderno guarda para a conta. Nunca muda por dentro: cada ação troca por outro, e a cópia do Desfazer é o próprio objeto. */
+data class EstadoGuardado(
+    val valor: ValorGuardado? = null,
+    /** Só do dia digitado em diante. */
+    val dias: Map<String, DiaDoExtrato> = emptyMap(),
+    /** Começo do código da linha: ela já estava no [valor] digitado? Só vale para ele. */
+    val datas: Map<String, Boolean> = emptyMap(),
+    /** Nome da linha, como [chaveDoNome]: é de cofrinho? */
+    val nomes: Map<String, Boolean> = emptyMap(),
+    val naoLidas: Boolean = false,
+    val semConferencia: Boolean = false,
+) {
+    fun digitar(v: ValorGuardado) = EstadoGuardado(valor = v, nomes = nomes)
+
+    /** [deixados]: os dias em que uma linha que pode ser do cofrinho ficou fora do caderno. */
+    internal fun conferir(c: CoberturaExtrato, deixados: Set<String>): EstadoGuardado {
+        val v = valor ?: return this
+        val novos = LinkedHashMap(dias)
+        for (d in c.dias().filter { it >= v.dia }) {
+            if (d !in c.abertos) novos[d] = DiaDoExtrato.CONFERIDO
+            else if (novos[d] != DiaDoExtrato.CONFERIDO) novos[d] = DiaDoExtrato.NAO_BATE
+        }
+        deixados.filter { it >= v.dia }.forEach { novos[it] = DiaDoExtrato.FORA }
+        return copy(dias = novos, naoLidas = naoLidas || c.naoLidas, semConferencia = semConferencia || c.semConferencia)
+    }
+
+    /** O dia do extrato apagado já não vale; as respostas e o valor ficam. */
+    internal fun semExtrato() = copy(dias = emptyMap(), naoLidas = false, semConferencia = false)
+
+    /** Depois do Desfazer: [antes] é o de antes do apagamento. O valor digitado depois dele é o que fica. */
+    internal fun devolver(antes: EstadoGuardado): EstadoGuardado {
+        val v = valor
+        if (v == null) return antes.copy(nomes = antes.nomes + nomes)
+        return copy(
+            dias = antes.dias.filterKeys { it >= v.dia } + dias, datas = (if (antes.valor == v) antes.datas else emptyMap()) + datas, nomes = antes.nomes + nomes,
+            naoLidas = naoLidas || antes.naoLidas, semConferencia = semConferencia || antes.semConferencia,
+        )
+    }
+
+    companion object {
+        /** Depois do dia digitado, por quantos dias uma linha pode ser de algo feito antes: noite, fim de semana e feriado somam até cinco. */
+        const val DIAS_DE_DUVIDA = 5L
+
+        internal fun chaveDoNome(g: Gasto) = g.especie.name.lowercase() + ":" + LeituraAviso.normalizar(g.quem)
+    }
+}
+
+/** Um movimento que entrou na conta. Positivo: guardou. */
+data class MovimentoGuardado(val id: String, val dia: String, val centavos: Long)
+
+sealed class PerguntaGuardado {
+    abstract val dia: String
+    abstract val centavos: Long
+
+    /** É de um cofrinho? Uma pergunta por nome. */
+    data class Nome(val ids: List<String>, val quem: String, val especie: Especie, override val dia: String, override val centavos: Long) : PerguntaGuardado()
+    /** Já estava no valor que ele digitou? */
+    data class Data(val id: String, override val dia: String, override val centavos: Long) : PerguntaGuardado()
+}
+
+enum class MotivoDaFalta { EXTRATO, NAO_BATE, FORA }
+
+/** Um pedaço sem conferir, com dia conferido depois dele. */
+data class FaltaGuardado(val de: String, val ate: String, val motivo: MotivoDaFalta)
+
+/** Tudo o que a linha da primeira tela e a tela Guardado mostram, ainda sem texto ([TextosGuardado]). */
+data class PainelGuardado(
+    val valor: ValorGuardado? = null,
+    /** Null sem valor digitado. */
+    val total: Long? = null,
+    /** Do mais antigo ao mais novo. */
+    val movimentos: List<MovimentoGuardado> = emptyList(),
+    /** Do mais novo ao mais antigo. */
+    val perguntas: List<PerguntaGuardado> = emptyList(),
+    /** O último dia conferido sem falta no caminho. Null se nenhum extrato passou do dia digitado. */
+    val ate: String? = null,
+    /** Quantos movimentos da conta são de depois de [ate]. */
+    val depois: Int = 0,
+    val falta: FaltaGuardado? = null,
+    /** Dias em que ele deixou de fora uma linha que pode ser do cofrinho. */
+    val deixados: List<String> = emptyList(),
+    /** Movimentos do cofrinho que ele pôs noutra categoria. */
+    val emOutraCategoria: Int = 0,
+    /** Nomes que ele disse que não são de cofrinho. */
+    val naoSao: Int = 0,
+    val soRetiradas: Boolean = false,
+    val linhasNaoLidas: Boolean = false,
+    val semConferencia: Boolean = false,
+    /** O dia digitado ainda não chegou: o relógio do celular mudou. */
+    val noFuturo: Boolean = false,
+) {
+    val abaixoDeZero: Boolean get() = total != null && total < 0
+    /** O número pode estar errado, e a primeira tela diz. */
+    val confira: Boolean get() = abaixoDeZero || noFuturo || falta != null || perguntas.isNotEmpty() || deixados.isNotEmpty() || emOutraCategoria > 0
+}
+
+internal object ContaGuardado {
+    /** [linhas]: as do extrato que estão no caderno, inclusive as que a lista já esqueceu. */
+    fun montar(e: EstadoGuardado, linhas: List<Gasto>, hoje: String): PainelGuardado {
+        val naoSao = e.nomes.count { !it.value }
+        val v = e.valor ?: return PainelGuardado(naoSao = naoSao)
+        val limite = LocalDate.parse(v.dia).plusDays(EstadoGuardado.DIAS_DE_DUVIDA).toString()
+        val desde = linhas.filter { it.importadoMs > 0 && Horas.dia(it.ms) >= v.dia }.sortedBy { it.ms }
+
+        val nomes = desde.filter { podeSer(it) }.groupBy { EstadoGuardado.chaveDoNome(it) }.values
+            .map { g -> PerguntaGuardado.Nome(g.map { it.id }, g.last().quem, g.last().especie, Horas.dia(g.last().ms), g.sumOf { emReais(it) }) }
+        val datas = ArrayList<PerguntaGuardado>()
+        val movimentos = ArrayList<MovimentoGuardado>()
+        val doCofrinho = desde.filter { it.cofrinho == Cofrinho.SIM }
+        for (g in doCofrinho.filter { it.categoria == Categorias.E_MEU }) {
+            val dia = Horas.dia(g.ms)
+            // O que já estava no app quando ele digitou está no valor que ele viu.
+            val duvida = g.importadoMs > v.ms && dia <= limite
+            val resposta = e.datas[g.id.take(LivroCategorias.TAMANHO_MARCA)]
+            if (duvida && resposta == null) datas.add(PerguntaGuardado.Data(g.id, dia, emReais(g)))
+            val jaEstava = if (duvida) resposta ?: (dia == v.dia) else g.importadoMs <= v.ms
+            if (!jaEstava) movimentos.add(MovimentoGuardado(g.id, dia, emReais(g)))
+        }
+
+        val conferidos = e.dias.filterValues { it == DiaDoExtrato.CONFERIDO }.keys
+        val ultimo = conferidos.filter { it > v.dia }.maxOrNull()
+        // O próprio dia digitado também precisa estar num extrato: o que ele fez mais tarde naquele dia não estava no valor.
+        val buraco = if (ultimo == null) null else CoberturaExtrato(v.dia, ultimo, emptySet(), false, false).dias().firstOrNull { it !in conferidos }
+        val falta = buraco?.let { b ->
+            val motivo = motivoDe(e.dias[b])
+            val dias = CoberturaExtrato(b, ultimo!!, emptySet(), false, false).dias().takeWhile { it !in conferidos && motivoDe(e.dias[it]) == motivo }
+            FaltaGuardado(b, dias.last(), motivo)
+        }
+        val ate = if (buraco == null) ultimo else LocalDate.parse(buraco).minusDays(1).toString().takeIf { it > v.dia }
+        return PainelGuardado(
+            valor = v, total = v.centavos + movimentos.sumOf { it.centavos }, movimentos = movimentos,
+            perguntas = (nomes + datas).sortedByDescending { it.dia }, ate = ate, depois = movimentos.count { it.dia > (ate ?: v.dia) }, falta = falta,
+            deixados = e.dias.filterValues { it == DiaDoExtrato.FORA }.keys.sorted(), emOutraCategoria = doCofrinho.count { it.categoria != Categorias.E_MEU },
+            naoSao = naoSao, soRetiradas = movimentos.isNotEmpty() && movimentos.all { it.centavos < 0 }, linhasNaoLidas = e.naoLidas, semConferencia = e.semConferencia,
+            noFuturo = v.dia > hoje,
+        )
+    }
+
+    /** Falta ele dizer se é de cofrinho: a linha que fala de guardar, ou a que o app não conhece e ele disse que é dele. */
+    fun podeSer(g: Gasto): Boolean = g.importadoMs > 0 && g.quem.isNotEmpty() && (g.cofrinho == Cofrinho.TALVEZ ||
+        (g.cofrinho == Cofrinho.FORA && g.especie == Especie.OUTRO && g.categoria == Categorias.E_MEU && g.eleEscolheu))
+
+    private fun motivoDe(d: DiaDoExtrato?) = when (d) {
+        DiaDoExtrato.NAO_BATE -> MotivoDaFalta.NAO_BATE
+        DiaDoExtrato.FORA -> MotivoDaFalta.FORA
+        else -> MotivoDaFalta.EXTRATO
+    }
+
+    private fun emReais(g: Gasto) = if (g.sinal == ResumoAviso.Sinal.SAIDA) g.centavos else -g.centavos
+}
+
+/** O que uma resposta mudou, para o Desfazer da tela Guardado. */
+class RespostaGuardado internal constructor(internal val gastos: Map<String, Gasto>, internal val depois: Map<String, Gasto>, internal val antes: EstadoGuardado, internal val estadoDepois: EstadoGuardado)
+
+/** As frases da linha da primeira tela e da tela Guardado. */
+object TextosGuardado {
+    /** O valor (ou a ação) e o apoio embaixo do nome. */
+    fun linha(p: PainelGuardado): Pair<String, String> {
+        val v = p.valor ?: return "Digitar" to "quanto você tem nos cofrinhos"
+        val apoio = when {
+            p.abaixoDeZero -> "confira: deu menos que zero"
+            p.noFuturo -> "confira: a data do celular mudou"
+            p.falta?.motivo == MotivoDaFalta.EXTRATO -> "confira: falta extrato"
+            p.falta?.motivo == MotivoDaFalta.NAO_BATE -> "confira: um dia não bate"
+            p.perguntas.isNotEmpty() -> "${p.perguntas.size} para conferir"
+            p.confira -> "confira: ficou movimento de fora"
+            else -> "nos cofrinhos, " + ateQuando(p, v)
+        }
+        return (if (p.abaixoDeZero) "Corrigir" else TextosGastos.reais(p.total!!)) to apoio
+    }
+
+    fun ateQuando(p: PainelGuardado, v: ValorGuardado): String =
+        (p.ate?.let { "até " + curto(it) } ?: ("digitado em " + curto(v.dia))) + if (p.depois > 0) ", mais ${p.depois} depois" else ""
+
+    /** O que pode deixar o número errado, na ordem do que mais pesa. As perguntas têm lugar próprio. */
+    fun avisos(p: PainelGuardado): List<String> = listOfNotNull(
+        if (p.abaixoDeZero) "A conta deu menos que zero: falta algum movimento. Corrija o valor." else null,
+        if (p.noFuturo) "O valor foi digitado num dia que ainda não chegou. Confira a data do celular e corrija o valor." else null,
+        p.falta?.let { f ->
+            val dias = if (f.de == f.ate) curto(f.de) else curto(f.de) + " a " + curto(f.ate)
+            val plural = f.de != f.ate
+            when (f.motivo) {
+                MotivoDaFalta.EXTRATO -> "Falta o extrato de $dias. O que você guardou ou retirou ${if (plural) "nesses dias" else "nesse dia"} não está na conta. Coloque o extrato ou corrija o valor."
+                MotivoDaFalta.NAO_BATE -> (if (plural) "Os dias $dias não batem" else "O dia $dias não bate") + " com o saldo do extrato. Pode faltar ali um movimento do cofrinho. Corrija o valor."
+                MotivoDaFalta.FORA -> null      // a frase de baixo diz
+            }
+        },
+        if (p.deixados.isEmpty()) null else "No extrato, você deixou de fora um movimento do cofrinho em " + p.deixados.joinToString(", ") { curto(it) } + ". Coloque o extrato de novo e marque a linha, ou corrija o valor.",
+        when (p.emOutraCategoria) {
+            0 -> null
+            1 -> "1 movimento do cofrinho não está em É meu, por isso ficou fora da conta. Troque na Lista de gastos."
+            else -> "${p.emOutraCategoria} movimentos do cofrinho não estão em É meu, por isso ficaram fora da conta. Troque na Lista de gastos."
+        },
+    )
+
+    /** O que ele precisa saber, sem que o número esteja errado. */
+    fun observacoes(p: PainelGuardado): List<String> = listOfNotNull(
+        if (p.soRetiradas) "Só achei retiradas no extrato. Se você guardou dinheiro, o app pode não ter reconhecido o nome: procure na Lista de gastos e escolha É meu, ou corrija o valor." else null,
+        if (p.linhasNaoLidas) "O extrato tinha linhas que o app não conseguiu ler. Elas não estão na conta." else null,
+        if (p.semConferencia) "O saldo do extrato não confere as linhas do cofrinho. De vez em quando, compare o total com o do Itaú." else null,
+    )
+
+    fun pergunta(q: PerguntaGuardado, p: PainelGuardado): String = when (q) {
+        is PerguntaGuardado.Nome -> {
+            val vezes = if (q.ids.size == 1) " em ${curto(q.dia)}" else ", em ${q.ids.size} vezes, a última em ${curto(q.dia)}"
+            comSinal(q.centavos) + vezes + ": \"" + NomeDoLugar.bonito(q.quem) + "\". É de um cofrinho? Ainda não está na conta."
+        }
+        is PerguntaGuardado.Data -> "${comSinal(q.centavos)} em ${curto(q.dia)}. Já estava no valor que você digitou em ${curto(p.valor!!.dia)}?"
+    }
+
+    fun movimento(m: MovimentoGuardado): Pair<String, String> = (curto(m.dia) + " · " + if (m.centavos < 0) "Retirou" else "Guardou") to comSinal(m.centavos)
+
+    /** O que o valor novo tem a mais ou a menos. Null na primeira vez. */
+    fun diferenca(p: PainelGuardado, novo: Long): String? = p.total?.let { if (novo == it) "nenhuma" else comSinal(novo - it) }
+
+    /** Rendimento só explica dinheiro a mais. */
+    fun porQueDifere(p: PainelGuardado, novo: Long): String = when {
+        novo == p.total -> "Igual ao que o app calculava."
+        novo > (p.total ?: 0) -> "Pode ser rendimento, ou algo que ainda não veio no extrato. Não entra em Gastei nem em Recebi."
+        else -> "Pode ser algo que ainda não veio no extrato, ou uma linha que não era do cofrinho. Não entra em Gastei nem em Recebi."
+    }
+
+    fun comSinal(c: Long) = (if (c < 0) "- " else "+ ") + TextosGastos.reais(kotlin.math.abs(c))
+    fun curto(dia: String) = dia.substring(8, 10) + "/" + dia.substring(5, 7)
+}

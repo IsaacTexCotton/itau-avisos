@@ -9,8 +9,14 @@ data class Letra(val texto: String, val pagina: Int, val x: Float, val y: Float,
 /** Um lançamento do extrato. [dia] é "AAAA-MM-DD"; [centavos] é negativo quando o dinheiro saiu. */
 data class LinhaExtrato(val dia: String, val tipo: String, val descricao: String, val centavos: Long)
 
-/** [futuros]: quantos lançamentos futuros foram deixados de fora. [naoLidas]: linhas com valor que o app não entendeu, ou sem data. */
-data class Extrato(val linhas: List<LinhaExtrato>, val saldos: Map<String, Long>, val futuros: Int, val naoLidas: Int = 0)
+/**
+ * [futuros]: quantos lançamentos futuros foram deixados de fora. [naoLidas]: linhas com valor que o app não entendeu, ou sem data.
+ * [periodo] (primeiro e último dia) e [emissao]: o que o topo da primeira página diz, "AAAA-MM-DD"; null se ele não diz ou não combina com as linhas.
+ */
+data class Extrato(
+    val linhas: List<LinhaExtrato>, val saldos: Map<String, Long>, val futuros: Int, val naoLidas: Int = 0,
+    val periodo: Pair<String, String>? = null, val emissao: String? = null,
+)
 
 /**
  * Lê o extrato da conta do Itaú em PDF (docs/superpowers/specs/2026-12-22-extrato-pdf-design.md). O texto do PDF sai letra a letra e
@@ -28,6 +34,8 @@ object LeitorExtrato {
     private val reData = Regex("""^(\d{2})/(\d{2})/(\d{4})$""")
     private val reValor = Regex("""^([-−–]?)(?:R\$)?(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})([-−–]?)$""")
     private val reMenos = Regex("^[-−–]$")
+    private val reDataSolta = Regex("""\d{2}/\d{2}/\d{4}""")
+    private val reHora = Regex("""\d{1,2}[:h]\d{2}""")
     /** O título da parte, sozinho na linha: uma frase de rodapé sobre lançamentos futuros não esconde o que vem depois. */
     private val reFuturos = Regex("^(lancamentos|saidas|entradas)futur[ao]s.{0,12}$")
 
@@ -103,7 +111,20 @@ object LeitorExtrato {
             linhas.add(LinhaExtrato(a.dia.toString(), esconder(tipo), esconder(descricao), a.valor))
         }
         if (linhas.isEmpty()) return Resultado.Erro(Motivo.VAZIO)
-        return Resultado.Lido(Extrato(linhas, saldos, achadas.count { it.futura && it.valor != null }, naoLidas))
+        val (periodo, emissao) = lerTopo(filas, linhas)
+        return Resultado.Lido(Extrato(linhas, saldos, achadas.count { it.futura && it.valor != null }, naoLidas, periodo, emissao))
+    }
+
+    /** O período e o dia da emissão, escritos antes da primeira linha com data. Uma data que as linhas desmentem não vale. */
+    private fun lerTopo(filas: List<Fila>, linhas: List<LinhaExtrato>): Pair<Pair<String, String>?, String?> {
+        val topo = filas.takeWhile { f -> f.pagina == filas.first().pagina && data(f.palavras.first().texto) == null }
+        fun datas(f: Fila) = reDataSolta.findAll(f.junto).mapNotNull { data(it.value)?.toString() }.toList()
+        val primeiro = linhas.minOf { it.dia }
+        val ultimo = linhas.maxOf { it.dia }
+        val periodo = topo.firstOrNull { "periodo" in it.junto }?.let { datas(it) }?.takeIf { it.size >= 2 && it[0] <= primeiro && it[1] >= ultimo }?.let { it[0] to it[1] }
+        val emissao = topo.firstOrNull { "periodo" !in it.junto && ("emiss" in it.junto || "emitid" in it.junto || reHora.containsMatchIn(it.junto)) && datas(it).isNotEmpty() }
+            ?.let { datas(it).first() }?.takeIf { it >= ultimo }
+        return periodo to emissao
     }
 
     /** Data no começo e dinheiro no fim. Null se a linha é outra coisa. */

@@ -24,6 +24,10 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
   A conferência com o saldo junta dias vizinhos: o saldo de um dia pode não trazer o que foi feito à noite (`ConferenciaExtrato`).
   Apagar o histórico (`TelaApagar`, `Apagamento.kt`): a cópia do Desfazer, as ordens ao script (Ignorar) e os avisos que não voltam ficam no
   próprio caderno, numa gravação só (`docs/superpowers/specs/2026-12-24-apagar-historico-design.md`).
+  Guardado (`TelaGuardado`, `TelaCorrigirGuardado`; regras em `core`, `Guardado.kt`): o total dos cofrinhos é o valor que ele digitou, mais e menos o que
+  veio depois no extrato. O app nunca soma nem deixa de fora calado: na dúvida pergunta, e o que falta conferir aparece na primeira tela. Só fica
+  no caderno do celular. `GuardadoSorteioTest` sorteia histórias e exige zero erro sem aviso (`-Dhistorias=25000 -Dsemente=11` para mais);
+  mudança na regra precisa passar nele (`docs/superpowers/specs/2026-12-28-guardado-design.md`).
   Tela Gastos (`TelaGastos`), a única dos gastos: números, cards para organizar (`BlocoOrganizar`) e gráficos
   (`docs/superpowers/specs/2026-12-23-tela-unica-gastos-design.md`). Abre com a última cópia (`GuardaGastos`, `filesDir/gastos.json`), busca o resumo no script
   (`BuscaGastos`, consulta `gastos` com a mesma chave, `docs/contrato.md`) e mostra o ritmo do mês, categorias, calendário e meses (desenho em

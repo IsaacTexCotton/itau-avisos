@@ -31,6 +31,7 @@ import app.itauavisos.core.LinhaCategoria
 import app.itauavisos.core.LivroCategorias
 import app.itauavisos.core.Mudanca
 import app.itauavisos.core.PainelGastos
+import app.itauavisos.core.PainelGuardado
 import app.itauavisos.core.PainelWidget
 import app.itauavisos.core.SemanaCalendario
 import app.itauavisos.core.Sentido
@@ -54,6 +55,7 @@ class TelaGastos : Activity() {
     private lateinit var situacao: TextView
     private lateinit var avisos: LinearLayout
     private lateinit var numeros: LinearLayout
+    private lateinit var guardado: LinearLayout
     private lateinit var organizar: BlocoOrganizar
     private lateinit var painel: LinearLayout
     private val correcao = CorrecaoDeGasto(this, mudar = ::corrigir)
@@ -65,6 +67,7 @@ class TelaGastos : Activity() {
     /** O que está desenhado: uma escolha de categoria não precisa refazer os gráficos. */
     private var avisosNaTela: Pair<AlertaGastos?, List<String>>? = null
     private var painelNaTela: PainelGastos? = null
+    private var guardadoNaTela: PainelGuardado? = null
     private var esperavam = 0
     private lateinit var espera: TextView
     /** Quem abriu a tela pediu o bloco de organizar (notificação, lembrete, fim do extrato). */
@@ -77,6 +80,7 @@ class TelaGastos : Activity() {
         p = Pecas(this)
         topo = montarTopo()
         painel = p.coluna()
+        guardado = p.coluna()
         val conteudo = p.coluna().apply {
             clipChildren = false
             clipToPadding = false
@@ -95,6 +99,7 @@ class TelaGastos : Activity() {
         }
         organizar = BlocoOrganizar(this, rolagem, ::inicioDoMes, ::abrirCategoria, ::desenharNumeros)
         conteudo.addView(topo)
+        conteudo.addView(guardado, naMargem().apply { topMargin = p.dp(8) })
         conteudo.addView(organizar.vista, naMargem().apply { topMargin = p.dp(12) })
         conteudo.addView(painel, naMargem())
         setContentView(rolagem)
@@ -249,7 +254,19 @@ class TelaGastos : Activity() {
         desenharAvisos(listOfNotNull(if (dados == null) null else avisoApagando(livro), dados?.avisoVelho, problema, explicarErroEscolhas(livro.erro), dados?.avisoSalario))
         numeros.removeAllViews()
         numeros.desenharTotal(dados)
+        desenharGuardado(livro)
         desenharPainelSeMudou(dados, esperam)
+    }
+
+    /** Uma linha só, de altura quase fixa. Com um card marcado ela espera: as categorias não podem sair do lugar. */
+    private fun desenharGuardado(livro: LivroCategorias) {
+        val g = livro.guardado(agora())
+        if (g == guardadoNaTela || (guardadoNaTela != null && organizar.escolhido != null)) return
+        guardadoNaTela = g
+        guardado.removeAllViews()
+        guardado.addView(p.linhaDoGuardado(g, letraGrande()) {
+            startActivity(Intent(this, if (g.valor == null) TelaCorrigirGuardado::class.java else TelaGuardado::class.java))
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
     /** O script tira os apagados aos poucos: até lá, o total ainda os conta. */

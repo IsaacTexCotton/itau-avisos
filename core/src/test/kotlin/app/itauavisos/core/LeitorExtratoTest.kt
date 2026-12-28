@@ -192,4 +192,24 @@ class LeitorExtratoTest {
         assertEquals(LeitorExtrato.Motivo.NAO_E_EXTRATO, erro(ExtratoFalso().apply { repeat(5) { titulo("Uma carta qualquer, sem coluna nenhuma.") } }.letras))
         assertEquals(LeitorExtrato.Motivo.VAZIO, erro(ExtratoFalso.simples { }))
     }
+
+    // ---------- período e emissão (0.16.0) ----------
+
+    private fun topo(espaco: Float = 0f, vararg titulos: String) = lido(ExtratoFalso(espaco).apply {
+        titulo("extrato conta corrente"); titulos.forEach { titulo(it) }; titulo("Lançamentos"); cabecalho(); linha("05/12/2026", "COMPRA DÉBITO", "PADARIA EXEMPLO", "-10,00")
+    }.letras)
+
+    @Test fun `le o periodo e o dia da emissao, no topo`() {
+        for (e in listOf(0f, 1.6f)) {
+            val x = topo(e, "período de visualização: 01/12/2026 até 15/12/2026", "emitido em: 16/12/2026 às 18:00:00")
+            assertEquals(("2026-12-01" to "2026-12-15") to "2026-12-16", x.periodo to x.emissao)
+            assertEquals(1, x.linhas.size)
+        }
+    }
+
+    @Test fun `sem periodo, ou com um que nao serve, fica sem`() {
+        assertEquals(null to null, topo().let { it.periodo to it.emissao })
+        assertEquals(null, topo(0f, "período de visualização: 15/12/2026 até 01/12/2026").periodo)
+        assertEquals(null, topo(0f, "período de visualização: 01/01/2026 até 31/01/2026").periodo, "o lançamento está fora dele")
+    }
 }

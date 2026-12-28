@@ -128,7 +128,7 @@ class TelaLista : TelaDeTextos() {
 
     /** Fica no alto da tela até vencer o prazo: apagar centenas de gastos não pode depender de uma mensagem que some. */
     private fun mostrarDesfazer(d: PodeDesfazer) {
-        val quantos = if (d.quantos == 1) "Você apagou 1 gasto." else "Você apagou ${d.quantos} gastos."
+        val quantos = if (d.quantos == 0) "Você apagou o valor do Guardado." else if (d.quantos == 1) "Você apagou 1 gasto." else "Você apagou ${d.quantos} gastos."
         val frase = p.recado("$quantos Dá para desfazer até ${diaEHora(d.ateMs)}.").apply { isFocusable = true }
         por(frase, 8)
         if (contarQueApagou) {
@@ -138,7 +138,7 @@ class TelaLista : TelaDeTextos() {
         botao("Desfazer", principal = true) {
             aviso(try {
                 val n = Livro.desfazerApagar(this, TelaGastos.agora())
-                if (n == 0) "O prazo para desfazer acabou." else if (n == 1) "1 gasto voltou." else "$n gastos voltaram."
+                if (n == 0) (if (Livro.ler(this).guardado(TelaGastos.agora()).valor != null && d.quantos == 0) "O valor do Guardado voltou." else "O prazo para desfazer acabou.") else if (n == 1) "1 gasto voltou." else "$n gastos voltaram."
             } catch (e: IOException) { Livro.SEM_GRAVAR })
             desenhar()
         }

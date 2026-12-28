@@ -59,6 +59,8 @@ data class Gasto(
     val importadoMs: Long = 0,
     /** A escolha foi dele, num card que valia para vários do mesmo lugar. A origem fica APP: uma correção do lugar troca todos eles. */
     val grupo: Boolean = false,
+    /** Numa linha do extrato: se entra na conta do Guardado. Fica só no celular. */
+    val cofrinho: Cofrinho = Cofrinho.FORA,
 ) {
     /** Foi ele quem disse a categoria, neste gasto ou no card do lugar. */
     val eleEscolheu: Boolean get() = categoria.isNotEmpty() && (origem == Origem.VOCE || grupo)
@@ -166,6 +168,7 @@ class LivroCategorias {
     private var regras = REGRAS
     /** Quando o script confirmou a última ordem. */
     private var ordemMs = 0L
+    private var guardado = EstadoGuardado()
 
     /** Só os testes trocam. */
     internal var relogio: () -> Long = { System.currentTimeMillis() }
@@ -307,9 +310,9 @@ class LivroCategorias {
      * Põe no caderno as linhas que o Isaac deixou marcadas e anota as outras, para o próximo extrato não perguntar de novo.
      * Devolve quantas entraram. Passagem posta pelo app não vai ao script: não é gasto, e o cofrinho lá entra pela conferência.
      * A linha de um dia que não bate com o saldo não entra, marcada ou não, nem fica anotada: numa leitura certa ela é nova. A não ser que
-     * ele tenha liberado o dia, depois de ver a diferença ([liberados], AAAA-MM-DD).
+     * ele tenha liberado o dia, depois de ver a diferença ([liberados], AAAA-MM-DD). [cobertura]: os dias do extrato, para a conta do Guardado.
      */
-    fun importar(itens: List<ItemExtrato>, marcados: Set<String>, agoraMs: Long, liberados: Set<String> = emptySet()): Int {
+    fun importar(itens: List<ItemExtrato>, marcados: Set<String>, agoraMs: Long, liberados: Set<String> = emptySet(), cobertura: CoberturaExtrato? = null): Int {
         var entraram = 0
         val aceitos = itens.filter { it.fecha != false || Horas.dia(it.gasto.ms) in liberados }
         // O estorno procura a compra dele, que precisa ter entrado antes.
@@ -327,6 +330,7 @@ class LivroCategorias {
             val marca = i.gasto.id.take(TAMANHO_MARCA)
             doExtrato[marca] = doExtrato[marca] == true || i.gasto.id in gastos || i.situacao == SituacaoItem.JA_AVISADO || i.situacao == SituacaoItem.JA_ENTROU
         }
+        if (cobertura != null) guardado = guardado.conferir(cobertura, itens.filter { ficouSemCofrinho(it) }.map { Horas.dia(it.gasto.ms) }.toSet())
         return entraram
     }
 
@@ -371,7 +375,7 @@ class LivroCategorias {
     private fun devolverOQueHojeNaoPoria(): Int {
         val voltam = gastos.values.filter { it.importadoMs > 0 && it.origem != Origem.VOCE && !it.grupo }.filter { g ->
             if (g.segue.isNotEmpty()) g.segue in gastos && compraDoEstornoNoExtrato(g)?.id != g.segue
-            else g.categoria == Categorias.E_MEU && g.especie == Especie.OUTRO && !PlanoExtrato.ehPassagem(g)
+            else g.categoria == Categorias.E_MEU && g.especie == Especie.OUTRO && g.cofrinho != Cofrinho.SIM && !PlanoExtrato.ehPassagem(g)
         }
         voltam.forEach { gastos[it.id] = mudou(it.copy(categoria = "", reembolsoDe = "", origem = Origem.NINGUEM, segue = "")) }
         return voltam.size
@@ -389,7 +393,10 @@ class LivroCategorias {
         val a = Apagamento(agoraMs, tudo)
         a.gastos += gastos.values.filter { tudo || it.importadoMs > 0 }
         a.saidos += esquecidos.filter { tudo || it.importadoMs > 0 }
-        if (a.quantos == 0) return null
+        val temGuardado = tudo && guardado != EstadoGuardado()
+        if (a.quantos == 0 && !temGuardado) return null
+        a.guardado = guardado
+        guardado = if (tudo) EstadoGuardado() else guardado.semExtrato()
         a.marcas += doExtrato
         doExtrato.clear()
         val saem = (a.gastos + a.saidos).map { it.id }.toSet()
@@ -408,7 +415,7 @@ class LivroCategorias {
         if (lugares) { a.lugares += memoria.values; memoria.clear() }
         apagamentos.add(a)
         val todosOsQueSaem = a.gastos + a.saidos
-        return ResumoApagar(a.quantos, todosOsQueSaem.any { it.categoria == Categorias.SALARIO }, todosOsQueSaem.any { it.parcelas > 1 })
+        return ResumoApagar(a.quantos, todosOsQueSaem.any { it.categoria == Categorias.SALARIO }, todosOsQueSaem.any { it.parcelas > 1 }, temGuardado)
     }
 
     /** Na lista, ou entre os que ela já esqueceu. */
@@ -450,6 +457,7 @@ class LivroCategorias {
         a.gastos.map { it.segue }.filter { it.isNotEmpty() }.distinct().forEach { seguirCompra(it) }
         if (ordens.isEmpty()) ordemMs = 0
         a.lugares.forEach { memoria.putIfAbsent(it.chave, it) }
+        guardado = guardado.devolver(a.guardado)
         // A cópia pode ser de antes de uma regra ficar mais exigente.
         devolverOQueHojeNaoPoria()
         return a.quantos
@@ -678,6 +686,78 @@ class LivroCategorias {
         return true
     }
 
+    // ---------- guardado nos cofrinhos ----------
+
+    /** Só o que veio do extrato conta: o Itaú não avisa o cofrinho. */
+    fun guardado(agoraMs: Long): PainelGuardado = ContaGuardado.montar(guardado, importados(), Horas.dia(agoraMs))
+
+    /** O total que ele viu no Itaú. A conta recomeça daqui. */
+    fun digitarGuardado(centavos: Long, agoraMs: Long) { guardado = guardado.digitar(ValorGuardado(centavos, agoraMs)) }
+
+    /** A linha recém-lida com a resposta que ele já deu para o mesmo nome. */
+    internal fun lembrarCofrinho(g: Gasto): Gasto {
+        if (g.cofrinho == Cofrinho.SIM) return g
+        val sim = guardado.nomes[EstadoGuardado.chaveDoNome(g)] ?: return g
+        return if (sim) g.copy(cofrinho = Cofrinho.SIM, categoria = Categorias.E_MEU, origem = Origem.APP) else g.copy(cofrinho = Cofrinho.NAO)
+    }
+
+    /** Uma linha que pode ser do cofrinho não está no caderno, nem lida de outro jeito. */
+    private fun ficouSemCofrinho(i: ItemExtrato): Boolean {
+        val g = i.gasto
+        return (g.cofrinho == Cofrinho.SIM || g.cofrinho == Cofrinho.TALVEZ) && !temGasto(g.id) &&
+            importados().none { it.cofrinho != Cofrinho.FORA && it.centavos == g.centavos && it.sinal == g.sinal && Horas.dia(it.ms) == Horas.dia(g.ms) }
+    }
+
+    /** O Guardado pergunta sobre ela, ou ela é do cofrinho e está sem categoria: sem o nome, ele não teria como responder. */
+    private fun esperaNoGuardado(g: Gasto): Boolean = guardado.valor?.let { Horas.dia(g.ms) >= it.dia } == true &&
+        (ContaGuardado.podeSer(g) || (g.cofrinho == Cofrinho.SIM && g.categoria.isEmpty()))
+
+    /**
+     * É de um cofrinho? Vale para [ids], que têm o mesmo nome, e para as próximas linhas com ele. Sim também põe em É meu, e sai dos gastos. Null se
+     * a pergunta já não está de pé.
+     */
+    fun responderNome(ids: List<String>, ehCofrinho: Boolean): RespostaGuardado? {
+        val dele = ids.map { id -> gastos[id]?.takeIf { ContaGuardado.podeSer(it) } ?: return null }
+        if (dele.isEmpty()) return null
+        return responder(guardado.copy(nomes = guardado.nomes + (EstadoGuardado.chaveDoNome(dele[0]) to ehCofrinho))) {
+            dele.forEach { g ->
+                gastos[g.id] = when {
+                    !ehCofrinho -> g.copy(cofrinho = Cofrinho.NAO)
+                    g.categoria == Categorias.E_MEU -> g.copy(cofrinho = Cofrinho.SIM)
+                    else -> mudou(g.copy(cofrinho = Cofrinho.SIM, categoria = Categorias.E_MEU, reembolsoDe = "", origem = Origem.VOCE, segue = "", grupo = false))
+                }
+            }
+        }
+    }
+
+    /** O movimento já estava no valor que ele digitou? Null se a linha não existe mais. */
+    fun responderData(id: String, jaEstava: Boolean): RespostaGuardado? =
+        if (guardado.valor == null || importados().none { it.id == id }) null
+        else responder(guardado.copy(datas = guardado.datas + (id.take(TAMANHO_MARCA) to jaEstava))) {}
+
+    private fun responder(novo: EstadoGuardado, mudar: () -> Unit): RespostaGuardado {
+        val antes = LinkedHashMap(gastos)
+        val estado = guardado
+        guardado = novo
+        mudar()
+        val mudaram = antes.filter { (id, g) -> gastos[id] != g }
+        return RespostaGuardado(mudaram, mudaram.mapValues { gastos.getValue(it.key) }, estado, novo)
+    }
+
+    /** False se algo mudou depois da resposta: aí nada volta. */
+    fun desfazerResposta(r: RespostaGuardado): Boolean {
+        if (guardado != r.estadoDepois || r.depois.any { (id, g) -> gastos[id]?.copy(enviada = g.enviada) != g }) return false
+        guardado = r.antes
+        r.gastos.forEach { (id, g) -> gastos[id] = if (g.categoria == r.depois.getValue(id).categoria) g.copy(enviada = gastos.getValue(id).enviada) else mudou(g) }
+        return true
+    }
+
+    /** Esquece os "não é de cofrinho": o app volta a perguntar. */
+    fun reverNomes() {
+        guardado = guardado.copy(nomes = guardado.nomes.filterValues { it })
+        gastos.values.filter { it.cofrinho == Cofrinho.NAO }.forEach { gastos[it.id] = it.copy(cofrinho = Cofrinho.TALVEZ) }
+    }
+
     // ---------- envio e limpeza ----------
 
     fun paraEnviar(maximo: Int): List<Gasto> =
@@ -696,11 +776,11 @@ class LivroCategorias {
 
     /**
      * Tira do celular o que passou de [DIAS_NO_CELULAR] dias; o que veio de um extrato conta do dia em que entrou. Uma escolha que
-     * ainda não chegou ao script nunca some, e o aviso repetido fica enquanto a linha do extrato estiver aqui. O prazo do Desfazer também vence aqui.
+     * ainda não chegou ao script nunca some, nem a linha sobre a qual o Guardado pergunta, e o aviso repetido fica enquanto a linha do extrato estiver aqui. O prazo do Desfazer também vence aqui.
      */
     fun limpar(agoraMs: Long) {
         val corte = agoraMs - DIAS_NO_CELULAR * DIA_MS
-        gastos.values.filter { maxOf(it.ms, it.importadoMs) < corte && it.enviada && repetidos[it.id] !in gastos }.forEach { g ->
+        gastos.values.filter { maxOf(it.ms, it.importadoMs) < corte && it.enviada && repetidos[it.id] !in gastos && !esperaNoGuardado(it) }.forEach { g ->
             gastos.remove(g.id)
             esquecidos.add(g.copy(quem = "", cartao = "", segue = ""))
         }
@@ -718,7 +798,16 @@ class LivroCategorias {
         fun gasto(nome: String, g: Gasto) = linha(
             nome, g.id, g.ms, g.especie, g.sinal, g.centavos, b64(g.quem), g.parcelas, g.total, b64(g.cartao),
             b64(g.categoria), b64(g.reembolsoDe), g.origem, g.enviada, g.segue, g.manual, g.disse, g.vez, g.importadoMs, g.grupo,
+            // A coluna do cofrinho só existe em quem pode ser dele.
+            *(if (g.cofrinho == Cofrinho.FORA) emptyArray() else arrayOf<Any>(g.cofrinho)),
         )
+        fun guardado(prefixo: String, e: EstadoGuardado) {
+            e.valor?.let { linha(prefixo + "guardado", it.centavos, it.ms) }
+            e.dias.forEach { (dia, como) -> linha(prefixo + "guardado-dia", dia, como) }
+            e.datas.forEach { (marca, jaEstava) -> linha(prefixo + "guardado-data", marca, jaEstava) }
+            e.nomes.forEach { (nome, sim) -> linha(prefixo + "guardado-nome", b64(nome), sim) }
+            if (e.naoLidas || e.semConferencia) linha(prefixo + "guardado-leitura", e.naoLidas, e.semConferencia)
+        }
         fun saido(prefixo: String, g: Gasto) =
             if (g.temCodigo) gasto(prefixo + "saido", g) else linha(prefixo + "esquecido", g.ms, g.especie, g.sinal, g.centavos)
         linha("livro", 1)
@@ -737,6 +826,7 @@ class LivroCategorias {
         naoVoltam.forEach { (id, ms) -> linha("nao-volta", id, ms) }
         escolhidas.forEach { (marca, e) -> linha("escolhida", marca, b64(e.categoria), b64(e.reembolsoDe), e.grupo) }
         paraDepois.forEach { linha("depois", b64(it)) }
+        guardado("", guardado)
         // Cada "apagamento" abre uma cópia; as linhas "ap-" seguintes são dela.
         apagamentos.forEach { a ->
             linha("apagamento", a.emMs, a.tudo)
@@ -745,6 +835,7 @@ class LivroCategorias {
             a.marcas.forEach { (marca, entrou) -> linha("ap-extrato", marca, entrou) }
             a.repetidos.forEach { (aviso, linha) -> linha("ap-repetido", aviso, linha) }
             a.lugares.forEach { lugar("ap-lugar", it) }
+            guardado("ap-", a.guardado)
         }
     }
 
@@ -764,7 +855,7 @@ class LivroCategorias {
         private const val DIA_MS = 86_400_000L
         private const val TAMANHO_QUEM = 60
         /** 16 letras do código bastam para não confundir duas linhas, e o arquivo fica pequeno. */
-        private const val TAMANHO_MARCA = 16
+        internal const val TAMANHO_MARCA = 16
         /** O script também compara só os 32 primeiros. */
         private const val TAMANHO_CODIGO = 32
         private val LEMBRAVEIS = setOf(Especie.COMPRA, Especie.PIX_ENVIADO, Especie.PIX_RECEBIDO)
@@ -791,10 +882,20 @@ class LivroCategorias {
             c[1], c[2].toLong(), Especie.valueOf(c[3]), ResumoAviso.Sinal.valueOf(c[4]), c[5].toLong(), de64(c[6]), c[7].toInt(),
             c[8].toLong(), de64(c[9]), de64(c[10]), de64(c[11]), Origem.valueOf(c[12]), c[13].toBooleanStrict(), c[14], c[15].toBooleanStrict(),
             ResumoAviso.Sinal.valueOf(c[16]), c[17].toLong(), c.getOrNull(18)?.toLong() ?: 0L, c.getOrNull(19) == "true",
+            c.getOrNull(20)?.let { Cofrinho.valueOf(it) } ?: Cofrinho.FORA,
         )
         private fun lerLugar(c: List<String>) = Lugar(de64(c[1]), de64(c[2]), de64(c[3]), c[4].toBooleanStrict())
         private fun lerEsquecido(n: Int, c: List<String>) =
             esquecido(n, c[1].toLong(), Especie.valueOf(c[2]), ResumoAviso.Sinal.valueOf(c[3]), c[4].toLong())
+
+        private fun lerGuardado(e: EstadoGuardado, nome: String, c: List<String>): EstadoGuardado = when (nome) {
+            "guardado" -> e.copy(valor = ValorGuardado(c[1].toLong(), c[2].toLong()))
+            "guardado-dia" -> e.copy(dias = e.dias + (c[1] to DiaDoExtrato.valueOf(c[2])))
+            "guardado-data" -> e.copy(datas = e.datas + (c[1] to c[2].toBooleanStrict()))
+            "guardado-nome" -> e.copy(nomes = e.nomes + (de64(c[1]) to c[2].toBooleanStrict()))
+            "guardado-leitura" -> e.copy(naoLidas = c[1].toBooleanStrict(), semConferencia = c[2].toBooleanStrict())
+            else -> e
+        }
 
         /** Uma linha estragada é ignorada sozinha; o resto do caderno continua valendo. */
         fun deTexto(texto: String): LivroCategorias = LivroCategorias().apply {
@@ -828,7 +929,7 @@ class LivroCategorias {
                 "ap-extrato" -> apagamentos.last().marcas[c[1]] = c[2].toBooleanStrict()
                 "ap-repetido" -> apagamentos.last().repetidos[c[1]] = c[2]
                 "ap-lugar" -> apagamentos.last().lugares.add(lerLugar(c))
-                else -> Unit
+                else -> if (c[0].startsWith("ap-guardado")) apagamentos.last().let { it.guardado = lerGuardado(it.guardado, c[0].removePrefix("ap-"), c) } else guardado = lerGuardado(guardado, c[0], c)
             }
         }
     }

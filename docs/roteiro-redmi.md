@@ -190,3 +190,14 @@ O script não muda.
 | Depois | Num nome que você não reconhece, toque em "Depois" | O card vai para o fim e outro toma o lugar |
 | Já importado | Procure um pagamento de cartão de loja, se houver | Voltou para os cards |
 | Notificação | Responda um gasto novo de um lugar com gastos antigos | Só ele muda, e a frase diz quantos esperam |
+
+## 12. Guardado (app 0.16.0)
+
+| Caso | O que fazer | Esperado |
+|---|---|---|
+| Linha | Instale por cima e abra o app | Embaixo da parte laranja aparece "Guardado", com "Digitar" |
+| Digitar | Some no Itaú o valor guardado de todos os cofrinhos, toque na linha e digite | A linha mostra o total |
+| Extrato novo | Uns dias depois, com dinheiro guardado ou retirado, coloque um extrato novo | O total muda sozinho, ou o app pergunta "É de um cofrinho?" |
+| Comparar | Toque na linha e compare com o Itaú | Só o rendimento de diferença. Se faltar um movimento, olhe com que palavras ele aparece no extrato |
+| Corrigir | "Corrigir o valor", com o total do Itaú | A diferença aparece antes de confirmar, e não entra em Gastei nem em Recebi |
+| Letra | Olhe a linha e a tela com a letra que você usa | Nada cortado |

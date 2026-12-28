@@ -368,7 +368,7 @@ class GuardadoTest {
 
     @Test fun `responder de novo desfaz um sim errado, mas nao o É meu que ele pos a mao`() {
         digitar("2027-01-05", 200000)
-        importar("2027-01-20", "2027-01-01", l("2027-01-13", "RESGATE", "CDB EXEMPLO", 900), l("2027-01-14", "CREDITO ESTRANHO", "", 500))
+        importar("2027-01-20", "2027-01-01", l("2027-01-13", "DINHEIRO GUARDADO", "VIAGEM", 900), l("2027-01-14", "CREDITO ESTRANHO", "", 500))
         val estranho = livro.todos.single { "ESTRANHO" in it.quem }.id
         livro.corrigir(estranho, Categorias.E_MEU, "", Alcance.SO_ESTE)
         painel().perguntas.filterIsInstance<PerguntaGuardado.Nome>().forEach { livro.responderNome(it.ids, true) }

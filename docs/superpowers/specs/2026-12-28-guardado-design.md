@@ -23,7 +23,8 @@ O total nunca sai errado sem aviso, fora o que está em "O que o app não vê". 
 - **TALVEZ:** tem "cofrinho" com outra palavra, ou o tipo fala em guardar, retirar, aplicar, resgatar, investir ou CDB. Pergunta "É de um cofrinho?".
 - **FORA:** o resto. Se for de um tipo que o app não conhece e ele puser em É meu, também pergunta.
 - Compra e fatura nunca são. A resposta vale para o mesmo nome (`chaveDoNome`) e fica depois de apagar o extrato. Uma data no fim do nome não conta.
-- "Rever as respostas" esquece todas e pergunta de novo; o É meu que veio de um "É do cofrinho" sai junto. A linha respondida não sai da lista
+- "Rever as respostas" esquece todas e pergunta de novo; o É meu que veio de um "É do cofrinho" sai junto (o que ele pôs à mão, ou
+  que o app põe em toda aplicação e resgate, fica). A linha respondida não sai da lista
   depois de 60 dias, para isso continuar possível.
 
 ### Antes ou depois do valor digitado
@@ -37,9 +38,11 @@ O total nunca sai errado sem aviso, fora o que está em "O que o app não vê". 
   só até a véspera da última linha lida. Na dúvida entre duas datas de emissão, a mais antiga.
 - Dia que bateu com o saldo uma vez continua valendo. Dia que só estava no extrato, sem saldo para comparar, perde para um extrato que mostre que não
   bate, venha ele antes ou depois.
-- Se a soma só fecha sem as linhas do cofrinho, e essas linhas não explicam a diferença, o dia não bate: falta uma linha de valor contrário.
+- Se a soma só fecha sem as linhas do cofrinho, mas o saldo mudou no dia de uma delas pelo valor dela e voltou depois, falta uma linha de valor contrário:
+  os dias da volta não batem. Se o saldo não traz mesmo o cofrinho, isso quase nunca acontece (só com valores redondos que coincidem).
 - Dia que não bate com o saldo não vale, nem quando ele o libera. Buraco entre dias conferidos vira "Falta o extrato de...".
-- Linha que pode ser do cofrinho e não entrou: o dia fica escrito até ela entrar. Conta por dia, valor e sentido: duas iguais são dois movimentos.
+- Linha que pode ser do cofrinho e não entrou: o dia fica escrito até ela entrar. Duas linhas iguais são dois movimentos. Marcar a linha não faz bater um
+  dia que não bate: são duas coisas.
 
 ## Telas
 - **Primeira tela:** uma linha embaixo da parte laranja. Com um card marcado ela não se redesenha, para as categorias não saírem do lugar.
@@ -48,7 +51,7 @@ O total nunca sai errado sem aviso, fora o que está em "O que o app não vê". 
 - **Extrato:** sem linha nova, e se os dias dele ajudam a conta, dá para "Marcar o período como conferido". No fim aparece o total do Guardado.
 
 ## Onde fica
-No caderno (`LivroCategorias`), linhas `guardado`, `guardado-dia`, `guardado-data`, `guardado-nome` e `guardado-leitura`, e a coluna 20 do gasto só em
+No caderno (`LivroCategorias`), linhas `guardado`, `guardado-dia`, `guardado-fora`, `guardado-data`, `guardado-nome` e `guardado-leitura`, e a coluna 20 do gasto só em
 linha que pode ser do cofrinho. A versão anterior ignora as linhas novas. Nada disso vai ao script; só a categoria, quando ele a escolhe, como antes.
 
 ## O que o app não vê
@@ -57,5 +60,5 @@ linha que pode ser do cofrinho. A versão anterior ignora as linhas novas. Nada 
 - O saldo do extrato pode não trazer o cofrinho, ou o extrato vir sem saldo. Aí uma linha não lida não aparece, e a tela diz que o saldo não confere essas linhas.
 
 ## Provas
-`GuardadoTest`, `GuardadoTextosTest`, `GuardadoRevisaoTest` (o que a revisão independente achou), `TelaGuardadoTest` e `GuardadoSorteioTest`: histórias sorteadas, com noite, fim de semana, feriado, extrato faltando,
+`GuardadoTest`, `GuardadoTextosTest`, `GuardadoRevisaoTest` (o que a revisão independente achou), `TelaGuardadoTest` e `GuardadoSorteioTest`: histórias sorteadas, com noite, fim de semana, feriado, extrato faltando, saldo sem o cofrinho,
 linha desmarcada, valores repetidos, PDF antigo, topo não lido, apagar e desfazer, comparadas com a verdade. Nenhum total errado sem aviso.

@@ -50,9 +50,14 @@ data class ValorGuardado(val centavos: Long, val ms: Long) {
 
 /**
  * O que os extratos dizem de um dia. [CONFERIDO]: bate com o saldo. [COBERTO]: está no extrato, sem saldo para comparar; vale até outro extrato
- * mostrar que não bate. [FORA]: uma linha que pode ser do cofrinho não entrou.
+ * mostrar que não bate.
  */
-enum class DiaDoExtrato { CONFERIDO, COBERTO, NAO_BATE, FORA }
+enum class DiaDoExtrato {
+    CONFERIDO, NAO_BATE, COBERTO;
+
+    /** Bateu com o saldo uma vez, vale; se não, a prova de que não bate vence quem só estava no extrato. Não importa quem veio antes. */
+    internal fun com(outro: DiaDoExtrato?) = if (outro == null) this else minOf(this, outro)
+}
 
 /**
  * Os dias que um extrato cobre: de [de] a [ate], os dois inclusive. O dia em que ele foi tirado fica fora, porque ainda pode haver movimento.
@@ -89,6 +94,8 @@ data class EstadoGuardado(
     val valor: ValorGuardado? = null,
     /** Só do dia digitado em diante. */
     val dias: Map<String, DiaDoExtrato> = emptyMap(),
+    /** Os dias em que uma linha que pode ser do cofrinho estava no extrato e não entrou. */
+    val fora: Set<String> = emptySet(),
     /** Começo do código da linha: ela já estava no [valor] digitado? Só vale para ele. */
     val datas: Map<String, Boolean> = emptyMap(),
     /** Nome da linha, como [chaveDoNome]: é de cofrinho? */
@@ -98,28 +105,20 @@ data class EstadoGuardado(
 ) {
     fun digitar(v: ValorGuardado) = EstadoGuardado(valor = v, nomes = nomes)
 
-    /**
-     * [deixados]: os dias em que uma linha que pode ser do cofrinho ficou fora do caderno. O dia que bateu com o saldo uma vez continua valendo; o
-     * que só estava no extrato perde para a prova contrária, venha ela antes ou depois.
-     */
-    internal fun conferir(c: CoberturaExtrato, deixados: Set<String>): EstadoGuardado {
+    /** [comLinha]: os dias em que este extrato tem linha que pode ser do cofrinho. [deixados]: aqueles em que alguma não está no caderno. */
+    internal fun conferir(c: CoberturaExtrato, comLinha: Set<String>, deixados: Set<String>): EstadoGuardado {
         val v = valor ?: return this
         val novos = LinkedHashMap(dias)
         for (d in c.dias().filter { it >= v.dia }) {
-            val antes = novos[d]
-            novos[d] = when {
-                d !in c.abertos && c.provados != null && d in c.provados -> DiaDoExtrato.CONFERIDO
-                antes == DiaDoExtrato.CONFERIDO -> antes
-                d in c.abertos || antes == DiaDoExtrato.NAO_BATE -> DiaDoExtrato.NAO_BATE
-                else -> DiaDoExtrato.COBERTO
-            }
+            novos[d] = (if (d in c.abertos) DiaDoExtrato.NAO_BATE else if (c.provados != null && d in c.provados) DiaDoExtrato.CONFERIDO else DiaDoExtrato.COBERTO).com(novos[d])
         }
-        deixados.filter { it >= v.dia }.forEach { novos[it] = DiaDoExtrato.FORA }
-        return copy(dias = novos, naoLidas = naoLidas || c.naoLidas, semConferencia = semConferencia || c.semConferencia)
+        // Este extrato mostrou a linha de novo e nada faltou, ou cobre o dia inteiro e ela não existe: o aviso sai.
+        val resolvidos = comLinha + c.dias().filter { it !in c.abertos }
+        return copy(dias = novos, fora = fora - resolvidos + deixados.filter { it >= v.dia }, naoLidas = naoLidas || c.naoLidas, semConferencia = semConferencia || c.semConferencia)
     }
 
     /** O dia do extrato apagado já não vale; as respostas e o valor ficam. */
-    internal fun semExtrato() = copy(dias = emptyMap(), naoLidas = false, semConferencia = false)
+    internal fun semExtrato() = copy(dias = emptyMap(), fora = emptySet(), naoLidas = false, semConferencia = false)
 
     /** Depois do Desfazer: [antes] é o de antes do apagamento. O valor digitado depois dele é o que fica. */
     internal fun devolver(antes: EstadoGuardado): EstadoGuardado {
@@ -128,7 +127,7 @@ data class EstadoGuardado(
         // As linhas de antes voltaram: o que ficou de fora de um extrato depois de apagar já está no caderno.
         val deAntes = antes.dias.filterKeys { it >= v.dia }
         return copy(
-            dias = deAntes + dias.filter { (dia, como) -> como != DiaDoExtrato.FORA || dia !in deAntes }, datas = (if (antes.valor == v) antes.datas else emptyMap()) + datas, nomes = antes.nomes + nomes,
+            dias = deAntes + dias.mapValues { (d, como) -> como.com(deAntes[d]) }, fora = antes.fora.filter { it >= v.dia }.toSet() + fora.filter { it !in deAntes }, datas = (if (antes.valor == v) antes.datas else emptyMap()) + datas, nomes = antes.nomes + nomes,
             naoLidas = naoLidas || antes.naoLidas, semConferencia = semConferencia || antes.semConferencia,
         )
     }
@@ -157,7 +156,7 @@ sealed class PerguntaGuardado {
     data class Data(val id: String, override val dia: String, override val centavos: Long) : PerguntaGuardado()
 }
 
-enum class MotivoDaFalta { EXTRATO, NAO_BATE, FORA }
+enum class MotivoDaFalta { EXTRATO, NAO_BATE }
 
 /** Um pedaço sem conferir, com dia conferido depois dele. */
 data class FaltaGuardado(val de: String, val ate: String, val motivo: MotivoDaFalta)
@@ -215,7 +214,7 @@ internal object ContaGuardado {
             if (!jaEstava) movimentos.add(MovimentoGuardado(g.id, dia, emReais(g)))
         }
 
-        val conferidos = e.dias.filterValues { it == DiaDoExtrato.CONFERIDO || it == DiaDoExtrato.COBERTO }.keys
+        val conferidos = e.dias.filterValues { it != DiaDoExtrato.NAO_BATE }.keys
         val ultimo = conferidos.filter { it > v.dia }.maxOrNull()
         // O próprio dia digitado também precisa estar num extrato: o que ele fez mais tarde naquele dia não estava no valor.
         val buraco = if (ultimo == null) null else CoberturaExtrato(v.dia, ultimo).dias().firstOrNull { it !in conferidos }
@@ -228,7 +227,7 @@ internal object ContaGuardado {
         return PainelGuardado(
             valor = v, total = v.centavos + movimentos.sumOf { it.centavos }, movimentos = movimentos,
             perguntas = (nomes + datas).sortedByDescending { it.dia }, ate = ate, depois = movimentos.count { it.dia > (ate ?: v.dia) }, falta = falta,
-            deixados = e.dias.filterValues { it == DiaDoExtrato.FORA }.keys.sorted(), emOutraCategoria = doCofrinho.count { it.categoria != Categorias.E_MEU },
+            deixados = e.fora.sorted(), emOutraCategoria = doCofrinho.count { it.categoria != Categorias.E_MEU },
             respostas = e.nomes.size + e.datas.size, soRetiradas = movimentos.isNotEmpty() && movimentos.all { it.centavos < 0 }, linhasNaoLidas = e.naoLidas, semConferencia = e.semConferencia,
             noFuturo = v.dia > hoje,
         )
@@ -238,11 +237,7 @@ internal object ContaGuardado {
     fun podeSer(g: Gasto): Boolean = g.importadoMs > 0 && g.quem.isNotEmpty() && (g.cofrinho == Cofrinho.TALVEZ ||
         (g.cofrinho == Cofrinho.FORA && g.especie == Especie.OUTRO && g.categoria == Categorias.E_MEU && g.eleEscolheu))
 
-    private fun motivoDe(d: DiaDoExtrato?) = when (d) {
-        DiaDoExtrato.NAO_BATE -> MotivoDaFalta.NAO_BATE
-        DiaDoExtrato.FORA -> MotivoDaFalta.FORA
-        else -> MotivoDaFalta.EXTRATO
-    }
+    private fun motivoDe(d: DiaDoExtrato?) = if (d == DiaDoExtrato.NAO_BATE) MotivoDaFalta.NAO_BATE else MotivoDaFalta.EXTRATO
 
     private fun emReais(g: Gasto) = if (g.sinal == ResumoAviso.Sinal.SAIDA) g.centavos else -g.centavos
 }
@@ -281,8 +276,7 @@ object TextosGuardado {
             val plural = f.de != f.ate
             when (f.motivo) {
                 MotivoDaFalta.EXTRATO -> "Falta o extrato de $dias. O que você guardou ou retirou ${if (plural) "nesses dias" else "nesse dia"} pode não estar na conta. Coloque o extrato ou corrija o valor."
-                MotivoDaFalta.NAO_BATE -> (if (plural) "Os dias $dias não batem" else "O dia $dias não bate") + " com o saldo do extrato. Pode faltar ali um movimento do cofrinho. Corrija o valor."
-                MotivoDaFalta.FORA -> null      // a frase de baixo diz
+                MotivoDaFalta.NAO_BATE -> (if (plural) "Os dias $dias não batem" else "O dia $dias não bate") + " com o saldo do extrato. Pode faltar ali um movimento do cofrinho. Coloque um extrato que comece antes e termine depois, ou corrija o valor."
             }
         },
         if (p.deixados.isEmpty()) null else "Um movimento que pode ser do cofrinho ficou fora do extrato em " + p.deixados.joinToString(", ") { curto(it) } +

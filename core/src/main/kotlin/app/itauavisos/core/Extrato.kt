@@ -122,7 +122,7 @@ object LeitorExtrato {
         val primeiro = linhas.minOf { it.dia }
         val ultimo = linhas.maxOf { it.dia }
         /** As datas na mesma linha ou, se ela não tem nenhuma, na de baixo. */
-        fun aqui(i: Int, t: String) = datas(t).ifEmpty { topo.getOrNull(i + 1)?.let { datas(it) }.orEmpty() }
+        fun aqui(i: Int, t: String) = datas(t).ifEmpty { topo.getOrNull(i + 1)?.takeIf { "periodo" !in it }?.let { datas(it) }.orEmpty() }
         val linhaDoPeriodo = topo.indexOfFirst { "periodo" in it }
         val doPeriodo = if (linhaDoPeriodo < 0) emptyList() else aqui(linhaDoPeriodo, topo[linhaDoPeriodo].substringAfter("periodo")).take(2)
         val periodo = doPeriodo.takeIf { it.size == 2 && it[0] <= primeiro && it[1] >= ultimo }?.let { it[0] to it[1] }
@@ -368,7 +368,7 @@ object ConferenciaExtrato {
 
     /**
      * [juntados]: quantos dias com saldo só fecharam com um vizinho. [semCofrinho]: fechou deixando de fora cofrinho e aplicação.
-     * [faltaCofrinho]: nesse caso, os trechos em que as linhas do cofrinho não explicam a diferença: ela só some sem elas porque falta uma de valor contrário.
+     * [faltaCofrinho]: nesse caso, os trechos em que parece faltar uma linha do cofrinho ([linhaQueFalta]).
      */
     data class Conferido(
         val fecham: Set<String>, val naoFecham: List<Trecho>, val semSaldo: Set<String>, val juntados: Int = 0, val semCofrinho: Boolean = false,
@@ -384,19 +384,28 @@ object ConferenciaExtrato {
         val semCofrinho = e.linhas.filterNot { PlanoExtrato.ehAplicacao(it) }
         val leituras = listOf(e.linhas to false) + if (semCofrinho.size < e.linhas.size) listOf(semCofrinho to true) else emptyList()
         // Na dúvida, todas as linhas e o saldo do fim do dia: minBy fica com a primeira.
-        val feitas = leituras.flatMap { (linhas, sem) -> listOf(0L, 1L).map { conferir(e.linhas, linhas, e.saldos, it, juntos).copy(semCofrinho = sem) } }
-        val melhor = feitas.minBy { it.naoFecham.size }
-        if (!melhor.semCofrinho) return melhor
-        return melhor.copy(faltaCofrinho = semExplicacao(feitas.filter { !it.semCofrinho }.minBy { it.naoFecham.size }.naoFecham, e.linhas - semCofrinho.toSet()))
+        val feitas = leituras.flatMap { (linhas, sem) -> listOf(0L, 1L).map { it to conferir(e.linhas, linhas, e.saldos, it, juntos).copy(semCofrinho = sem) } }
+        val (recuo, melhor) = feitas.minBy { it.second.naoFecham.size }
+        return if (melhor.semCofrinho) melhor.copy(faltaCofrinho = linhaQueFalta(e, semCofrinho, recuo)) else melhor
     }
 
-    /** Se o saldo não traz o cofrinho, a diferença de um trecho (ou de vizinhos juntos) é a soma das linhas dele, ao contrário. */
-    private fun semExplicacao(abertos: List<Trecho>, doCofrinho: List<LinhaExtrato>): List<Trecho> {
-        val grupos = ArrayList<ArrayList<Trecho>>()
-        for (t in abertos.sortedBy { it.de }) {
-            if (grupos.isNotEmpty() && LocalDate.parse(grupos.last().last().ate).plusDays(1).toString() >= t.de) grupos.last().add(t) else grupos.add(arrayListOf(t))
+    /**
+     * A soma fechou sem o cofrinho. Ou o saldo não traz mesmo o cofrinho, ou traz, e uma linha que o app não leu anula uma que ele leu. No segundo
+     * caso o saldo mudou no dia da linha lida, pelo valor dela, e voltou depois: os dias dessa volta que nem com o cofrinho fecham são os da falta.
+     */
+    private fun linhaQueFalta(e: Extrato, semCofrinho: List<LinhaExtrato>, recuo: Long): List<Trecho> {
+        val comEle = conferir(e.linhas, e.linhas, e.saldos, recuo, 1).naoFecham
+        val semEle = conferir(e.linhas, semCofrinho, e.saldos, recuo, 1).naoFecham
+        val dias = (e.linhas - semCofrinho.toSet()).map { it.dia }
+        val falta = ArrayList<Trecho>()
+        val volta = ArrayList<Trecho>()
+        for (t in semEle) {
+            volta.add(t)
+            if (volta.sumOf { it.diferenca } != 0L) continue
+            if (volta.any { v -> dias.any { it in v.de..v.ate } && comEle.none { it.de == v.de } }) falta += comEle.filter { it.de in volta.first().de..volta.last().de }
+            volta.clear()
         }
-        return grupos.filter { g -> g.sumOf { it.diferenca } != -doCofrinho.filter { it.dia in g.first().de..g.last().ate }.sumOf { it.centavos } }.flatten()
+        return falta
     }
 
     /** [recuo] 0: o trecho vai do dia seguinte ao saldo de antes até o dia do saldo. 1: do dia do saldo de antes até a véspera. */

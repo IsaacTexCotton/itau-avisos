@@ -19,7 +19,6 @@ import app.itauavisos.Pecas.Companion.MATCH
 import app.itauavisos.Pecas.Companion.WRAP
 import app.itauavisos.core.Dinheiro
 import app.itauavisos.core.LivroCategorias
-import app.itauavisos.core.MotivoDaFalta
 import app.itauavisos.core.PainelGuardado
 import app.itauavisos.core.PerguntaGuardado
 import app.itauavisos.core.RespostaGuardado
@@ -90,7 +89,7 @@ class TelaGuardado : TelaDeTextos() {
         texto("Sem o rendimento desde ${TextosGuardado.curto(v.dia)}, que o extrato não mostra.", cor = Cores.TINTA_CLARA, topo = 2)
         TextosGuardado.avisos(g).forEach { por(p.recado(it), 12) }
         botao("Corrigir o valor", principal = true, topo = 12) { corrigir() }
-        if (g.falta?.motivo == MotivoDaFalta.EXTRATO || g.deixados.isNotEmpty()) botao("Colocar o extrato (PDF)") { startActivity(Intent(this, TelaExtrato::class.java)) }
+        if (g.falta != null || g.deixados.isNotEmpty()) botao("Colocar o extrato (PDF)") { startActivity(Intent(this, TelaExtrato::class.java)) }
         if (g.emOutraCategoria > 0) botao("Abrir a Lista de gastos") { startActivity(Intent(this, TelaLista::class.java)) }
 
         if (g.perguntas.isNotEmpty() || dadas.isNotEmpty()) {
@@ -149,6 +148,8 @@ class TelaGuardado : TelaDeTextos() {
     }
 
     private fun desfazer() {
+        if (SystemClock.uptimeMillis() - respondeuEm < ESPERA_MS) return
+        respondeuEm = SystemClock.uptimeMillis()
         val r = dadas.lastOrNull() ?: return
         val voltou = Livro.tentar(this) { it.desfazerResposta(r) }
         avisar(when (voltou) { null -> Livro.SEM_GRAVAR; true -> "Resposta desfeita."; false -> "Algo mudou depois da resposta. Confira de novo." })

@@ -172,4 +172,84 @@ class GuardadoRevisaoTest {
         val depois = ler("período: 01/01/2027 até 08/01/2027", "emitido em: 08/01/2027 10:00") { c(); linha("11/01/2027", "COMPRA DÉBITO", "A", "-10,00") }
         assertEquals("2027-01-07", CoberturaExtrato.de(depois, ConferenciaExtrato.conferir(depois), "2027-03-01").ate)
     }
+
+    // ---------- segunda leitura ----------
+
+    private val saldos = mapOf("2027-01-10" to 100000L, "2027-01-11" to 100000L, "2027-01-12" to 49000L, "2027-01-13" to 48000L, "2027-01-14" to 47000L)
+
+    @Test fun `o nao de outra linha do mesmo valor nao cobre a que ficou de fora`() {
+        digitar("2027-01-05", 200000)
+        val ls = arrayOf(l("2027-01-12", "RESGATE", "CDB EXEMPLO", 10000), retirou("2027-01-12", 10000), compra("2027-01-13", "A", 5))
+        plano("2027-01-20", "2027-01-01", *ls).guardar("2027-01-20", menos = { it.cofrinho == Cofrinho.SIM })
+        livro.responderNome(painel().perguntas.filterIsInstance<PerguntaGuardado.Nome>().single().ids, false)
+        assertEquals(listOf("2027-01-12"), painel().deixados)
+        plano("2027-02-10", "2027-01-10", *ls).guardar("2027-02-10"); reabrir()
+        assertEquals(listOf("2027-01-12"), painel().deixados)
+    }
+
+    @Test fun `linha de fora num dia que nao bate - marcar a linha nao faz o dia bater`() {
+        digitar("2027-01-05", 200000)
+        val ls = arrayOf(guardou("2027-01-12", 30000), compra("2027-01-12", "A", 1000), compra("2027-01-13", "B", 1000), compra("2027-01-14", "C", 1000))
+        plano("2027-01-20", "2027-01-01", *ls, saldos = saldos).guardar("2027-01-20")
+        plano("2027-02-11", "2027-01-12", *ls, saldos = saldos.filterKeys { it >= "2027-01-12" }).guardar("2027-02-11"); reabrir()
+        assertEquals(230000L, total())
+        assertEquals(MotivoDaFalta.NAO_BATE, painel().falta?.motivo)
+    }
+
+    @Test fun `marcar a linha que ficou de fora tira o aviso, mesmo no dia em que o extrato foi tirado`() {
+        digitar("2027-01-05", 200000)
+        val ls = arrayOf(guardou("2027-01-20", 30000), compra("2027-01-13", "A", 5))
+        plano("2027-01-20", "2027-01-01", *ls).guardar("2027-01-20", menos = { it.centavos == 30000L })
+        assertEquals(listOf("2027-01-20"), painel().deixados)
+        val p = plano("2027-01-20", "2027-01-01", *ls)
+        livro.importar(p.itens, p.itens.map { it.gasto.id }.toSet(), ms("2027-01-20", "19:00"), emptySet(), p.cobertura)
+        assertEquals(230000L to emptyList(), painel().let { it.total to it.deixados })
+    }
+
+    @Test fun `rever nao mexe no É meu que o app poe em todo resgate, nem no que veio antes do valor`() {
+        digitar("2027-01-05", 200000)
+        importar("2027-01-20", "2027-01-01", l("2027-01-12", "RESGATE", "CDB EXEMPLO", 10000), l("2027-01-12", "DINHEIRO GUARDADO", "VIAGEM", -7000))
+        for (g in livro.todos) livro.responderNome(listOf(g.id), true)
+        livro.reverRespostas()
+        assertEquals(mapOf("RESGATE: CDB EXEMPLO" to Categorias.E_MEU, "DINHEIRO GUARDADO: VIAGEM" to ""), livro.todos.associate { it.quem to it.categoria })
+        for (g in livro.todos) livro.responderNome(listOf(g.id), true)
+        digitar("2027-02-20", 300000)
+        livro.reverRespostas()
+        assertEquals(setOf(Categorias.E_MEU), livro.todos.map { it.categoria }.toSet())
+        assertEquals(0, livro.pendentes.size)
+    }
+
+    @Test fun `emissao por extenso em cima do periodo nao vira o primeiro dia dele`() {
+        val e = ler("emitido em 08 de janeiro de 2027", "período de visualização: 01/01/2027 até 31/01/2027") { linha("08/01/2027", "COMPRA DÉBITO", "A", "-10,00") }
+        assertEquals(null, e.emissao)
+    }
+
+    @Test fun `pix para nome parecido com cofrinho, ja avisado, nao fica como de fora`() {
+        val q = ms("2027-01-12"); livro.comecarEm(ms("2027-01-01")); digitar("2027-01-05", 200000)
+        livro.acompanhar(listOf(Aviso(Apoio.id(1), "com.itau", q, q, "Feito. Pix enviado", "Você enviou R$ 100,00 para COFRINHO BAR.")), q)
+        importar("2027-01-20", "2027-01-01", l("2027-01-12", "PIX ENVIADO", "COFRINHO BAR", -10000))
+        assertEquals(emptyList(), painel().deixados)
+    }
+
+    /** O saldo não traz o cofrinho, as compras da noite só entram no saldo do dia seguinte, e nada falta: quase nunca pode acusar. */
+    @Test fun `saldo que nao traz o cofrinho nao acusa linha que falta`() {
+        for (redondo in listOf(false, true)) {
+            val r = kotlin.random.Random(3)
+            var sem = 0
+            var acusou = 0
+            class M(val d: Int, val c: Long, val cofrinho: Boolean, val noite: Boolean)
+            fun v(maximo: Long) = if (redondo) r.nextLong(1, 11) * 5000 else r.nextLong(100, maximo)
+            repeat(1000) {
+                val movs = List(r.nextInt(5, 60)) { M(r.nextInt(30), -v(40000), false, r.nextInt(5) == 0) } + M(r.nextInt(30), 300000, false, false) +
+                    List(r.nextInt(1, 8)) { M(r.nextInt(30), (if (r.nextInt(3) == 0) 1 else -1) * v(50000), true, false) }
+                fun dia(d: Int) = java.time.LocalDate.parse("2027-01-01").plusDays(d.toLong()).toString()
+                val linhas = movs.sortedBy { it.d }.map { m -> if (!m.cofrinho) l(dia(m.d), "COMPRA DÉBITO", "L", m.c) else if (m.c < 0) guardou(dia(m.d), -m.c) else retirou(dia(m.d), m.c) }
+                val saldo = (listOf(-1) + movs.map { it.d }.distinct().sorted()).associate { d -> dia(d) to 1_000_000L + movs.filter { !it.cofrinho && (it.d < d || (it.d == d && !it.noite)) }.sumOf { it.c } }
+                val c = ConferenciaExtrato.conferir(Extrato(linhas, saldo, 0, 0))
+                if (c.semCofrinho) { sem++; if (c.faltaCofrinho.any { f -> c.naoFecham.none { it.de == f.de } }) acusou++ }
+            }
+            println("GUARDADO saldo sem cofrinho, redondo=$redondo: acusou $acusou de $sem")
+            assertTrue(sem > 500 && acusou < sem / (if (redondo) 5 else 100), "$acusou de $sem")
+        }
+    }
 }

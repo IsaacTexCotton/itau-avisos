@@ -330,7 +330,7 @@ class LivroCategorias {
             val marca = i.gasto.id.take(TAMANHO_MARCA)
             doExtrato[marca] = doExtrato[marca] == true || i.gasto.id in gastos || i.situacao == SituacaoItem.JA_AVISADO || i.situacao == SituacaoItem.JA_ENTROU
         }
-        if (cobertura != null) guardado = guardado.conferir(cobertura, diasSemCofrinho(itens))
+        if (cobertura != null) guardado = guardado.conferir(cobertura, itens.filter { it.gasto.cofrinho != Cofrinho.FORA }.map { Horas.dia(it.gasto.ms) }.toSet(), diasSemCofrinho(itens))
         return entraram
     }
 
@@ -702,14 +702,16 @@ class LivroCategorias {
     }
 
     /**
-     * Os dias em que o extrato tem mais linhas que podem ser do cofrinho do que o caderno. Conta por dia, valor e sentido, porque a mesma linha pode
-     * ter sido lida de outro jeito antes, e porque duas iguais no mesmo dia são dois movimentos.
+     * Os dias em que falta no caderno uma linha deste extrato que pode ser do cofrinho. O que não está lá com o mesmo código pode ter sido lido de
+     * outro jeito antes: vale uma linha do cofrinho que não seja deste extrato, com o mesmo dia, valor e sentido, uma para cada.
      */
     private fun diasSemCofrinho(itens: List<ItemExtrato>): Set<String> {
         fun chave(g: Gasto) = Triple(Horas.dia(g.ms), g.centavos, g.sinal)
-        val noCaderno = importados().filter { it.cofrinho != Cofrinho.FORA }.groupingBy { chave(it) }.eachCount()
-        return itens.map { it.gasto }.filter { it.cofrinho == Cofrinho.SIM || it.cofrinho == Cofrinho.TALVEZ }.groupBy { chave(it) }
-            .filter { (c, linhas) -> linhas.any { !temGasto(it.id) } && linhas.size > (noCaderno[c] ?: 0) }.keys.map { it.first }.toSet()
+        val deste = itens.map { it.gasto.id }.toSet()
+        val deOutro = importados().filter { it.cofrinho in PODEM_SER && it.id !in deste }.groupingBy { chave(it) }.eachCount()
+        // O que chegou por aviso não é cofrinho: o Itaú não avisa.
+        return itens.filter { it.gasto.cofrinho in PODEM_SER && it.situacao != SituacaoItem.JA_AVISADO && !temGasto(it.gasto.id) }.groupBy { chave(it.gasto) }
+            .filter { (c, linhas) -> linhas.size > (deOutro[c] ?: 0) }.keys.map { it.first }.toSet()
     }
 
     /**
@@ -767,12 +769,17 @@ class LivroCategorias {
         return true
     }
 
-    /** Esquece as respostas: o app volta a perguntar. O É meu que veio de um "é de cofrinho" sai junto; o que ele pôs à mão fica. */
+    /**
+     * Esquece as respostas: o app volta a perguntar o que ainda muda a conta. O É meu que veio de um "é de cofrinho" sai junto; o que ele pôs à
+     * mão, ou que o app põe em toda aplicação e resgate, fica.
+     */
     fun reverRespostas() {
         val nomes = guardado.nomes.keys
+        val v = guardado.valor
         guardado = guardado.copy(nomes = emptyMap(), datas = emptyMap())
-        gastos.values.filter { it.importadoMs > 0 && it.cofrinho in SO_RESPONDIDOS && EstadoGuardado.chaveDoNome(it) in nomes }.forEach { g ->
-            val tirar = g.cofrinho == Cofrinho.SIM && g.categoria == Categorias.E_MEU && g.origem == Origem.APP
+        gastos.values.filter { it.importadoMs > 0 && it.cofrinho in SO_RESPONDIDOS && EstadoGuardado.chaveDoNome(it) in nomes }
+            .filter { v != null && it.importadoMs > v.ms && Horas.dia(it.ms) >= v.dia }.forEach { g ->
+            val tirar = g.cofrinho == Cofrinho.SIM && g.categoria == Categorias.E_MEU && g.origem == Origem.APP && !PlanoExtrato.ehPassagem(g)
             gastos[g.id] = if (tirar) mudou(g.copy(cofrinho = Cofrinho.TALVEZ, categoria = "", origem = Origem.NINGUEM, grupo = false)) else g.copy(cofrinho = Cofrinho.TALVEZ)
         }
     }
@@ -823,6 +830,7 @@ class LivroCategorias {
         fun guardado(prefixo: String, e: EstadoGuardado) {
             e.valor?.let { linha(prefixo + "guardado", it.centavos, it.ms) }
             e.dias.forEach { (dia, como) -> linha(prefixo + "guardado-dia", dia, como) }
+            e.fora.forEach { linha(prefixo + "guardado-fora", it) }
             e.datas.forEach { (marca, jaEstava) -> linha(prefixo + "guardado-data", marca, jaEstava) }
             e.nomes.forEach { (nome, sim) -> linha(prefixo + "guardado-nome", b64(nome), sim) }
             if (e.naoLidas || e.semConferencia) linha(prefixo + "guardado-leitura", e.naoLidas, e.semConferencia)
@@ -877,6 +885,7 @@ class LivroCategorias {
         internal const val TAMANHO_MARCA = 16
         /** O script também compara só os 32 primeiros. */
         private const val TAMANHO_CODIGO = 32
+        private val PODEM_SER = setOf(Cofrinho.SIM, Cofrinho.TALVEZ)
         private val SO_RESPONDIDOS = setOf(Cofrinho.SIM, Cofrinho.NAO)
         private val LEMBRAVEIS = setOf(Especie.COMPRA, Especie.PIX_ENVIADO, Especie.PIX_RECEBIDO)
 
@@ -911,6 +920,7 @@ class LivroCategorias {
         private fun lerGuardado(e: EstadoGuardado, nome: String, c: List<String>): EstadoGuardado = when (nome) {
             "guardado" -> e.copy(valor = ValorGuardado(c[1].toLong(), c[2].toLong()))
             "guardado-dia" -> e.copy(dias = e.dias + (c[1] to DiaDoExtrato.valueOf(c[2])))
+            "guardado-fora" -> e.copy(fora = e.fora + c[1])
             "guardado-data" -> e.copy(datas = e.datas + (c[1] to c[2].toBooleanStrict()))
             "guardado-nome" -> e.copy(nomes = e.nomes + (de64(c[1]) to c[2].toBooleanStrict()))
             "guardado-leitura" -> e.copy(naoLidas = c[1].toBooleanStrict(), semConferencia = c[2].toBooleanStrict())

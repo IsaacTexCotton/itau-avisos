@@ -24,5 +24,7 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // Mais histórias nos sorteios: -Dhistorias=3000 -Dsemente=11.
+    listOf("historias", "semente").forEach { nome -> System.getProperty(nome)?.let { systemProperty(nome, it) } }
     testLogging { events("passed", "failed") }
 }

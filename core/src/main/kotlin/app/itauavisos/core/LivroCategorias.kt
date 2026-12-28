@@ -11,10 +11,12 @@ object Categorias {
     const val REEMBOLSO = "Reembolso"
     const val E_MEU = "É meu (passagem)"
     const val IGNORAR = "Ignorar (não é movimento)"
+    /** O que pagou a fatura de um cartão de outro banco. Só existe no app: o script recebe [E_MEU]. */
+    const val FATURA = "Fatura"
 
     /** As de dinheiro que entra, na ordem dos botões. */
     val ENTRADA = listOf(SALARIO, OUTRAS_ENTRADAS, REEMBOLSO)
-    val SISTEMA = listOf(E_MEU, IGNORAR)
+    val SISTEMA = listOf(E_MEU, FATURA, IGNORAR)
     val TODAS = SAIDA + ENTRADA + SISTEMA
 
     /** O nome curto que cabe num botão. */
@@ -61,6 +63,8 @@ data class Gasto(
     val grupo: Boolean = false,
     /** Numa linha do extrato: se entra na conta do Guardado. Fica só no celular. */
     val cofrinho: Cofrinho = Cofrinho.FORA,
+    /** Na categoria Fatura: o código da fatura que ele paga. Fica só no celular. */
+    val fatura: String = "",
 ) {
     /** Foi ele quem disse a categoria, neste gasto ou no card do lugar. */
     val eleEscolheu: Boolean get() = categoria.isNotEmpty() && (origem == Origem.VOCE || grupo)
@@ -161,7 +165,7 @@ class LivroCategorias {
     private val naoVoltam = LinkedHashMap<String, Long>()
     /** O que ele tinha escolhido à mão em linhas do extrato que apagou: a mesma linha, importada de novo, volta com a categoria. */
     private val escolhidas = LinkedHashMap<String, Escolhida>()
-    private data class Escolhida(val categoria: String, val reembolsoDe: String, val grupo: Boolean)
+    private data class Escolhida(val categoria: String, val reembolsoDe: String, val grupo: Boolean, val fatura: String = "")
     /** Os cards que ele deixou para depois, na ordem: vão para o fim da fila. */
     private val paraDepois = LinkedHashSet<String>()
     /** Qual revisão das regras automáticas este caderno já teve ([reverRegras]). O que nasce agora já segue as de hoje. */
@@ -169,6 +173,9 @@ class LivroCategorias {
     /** Quando o script confirmou a última ordem. */
     private var ordemMs = 0L
     private var guardado = EstadoGuardado()
+    private var saldo = EstadoSaldo()
+    /** O que o script tem de cada fatura de outro cartão ([acertarFaturas]). */
+    private val linhasDeFatura = LinkedHashMap<String, Gasto>()
 
     /** Só os testes trocam. */
     internal var relogio: () -> Long = { System.currentTimeMillis() }
@@ -238,6 +245,7 @@ class LivroCategorias {
     /** Põe no caderno os avisos que ainda não estão nele. Devolve os gastos novos, na ordem em que aconteceram. */
     fun acompanhar(avisos: List<Aviso>, agoraMs: Long): List<Gasto> {
         val corte = maxOf(inicioMs, agoraMs - DIAS_NO_CELULAR * DIA_MS)
+        avisos.filter { LeituraAviso.ehLimiteDaConta(it.titulo, it.texto) }.maxOfOrNull { it.horaItauMs }?.let { if (it > saldo.limiteMs) saldo = saldo.copy(limiteMs = it) }
         return trazer(avisos.filter { it.horaItauMs >= corte })
     }
 
@@ -274,7 +282,7 @@ class LivroCategorias {
     private fun categorizar(g: Gasto, compra: Gasto?): Gasto {
         if (compra != null) return aQueConta(compra).let { g.copy(segue = compra.id, categoria = it.categoria, reembolsoDe = it.reembolsoDe, origem = Origem.APP) }
         val lugar = memoria[chaveDe(g)]
-        return if (g.categoria.isEmpty() && lugar != null && !lugar.sempre) g.copy(categoria = lugar.categoria, origem = Origem.APP) else g
+        return if (g.categoria.isEmpty() && lugar != null && !lugar.sempre && !podePagarAlguma(g, lugar)) g.copy(categoria = lugar.categoria, origem = Origem.APP) else g
     }
 
     /** A mesma regra do script (acharCompraDoEstorno): mesmo cartão, mesmo total, até 90 dias antes, a mais recente ainda sem estorno. */
@@ -311,8 +319,9 @@ class LivroCategorias {
      * Devolve quantas entraram. Passagem posta pelo app não vai ao script: não é gasto, e o cofrinho lá entra pela conferência.
      * A linha de um dia que não bate com o saldo não entra, marcada ou não, nem fica anotada: numa leitura certa ela é nova. A não ser que
      * ele tenha liberado o dia, depois de ver a diferença ([liberados], AAAA-MM-DD). [cobertura]: os dias do extrato, para a conta do Guardado.
+     * [saldo]: o que ele diz para o Livre para gastar.
      */
-    fun importar(itens: List<ItemExtrato>, marcados: Set<String>, agoraMs: Long, liberados: Set<String> = emptySet(), cobertura: CoberturaExtrato? = null): Int {
+    fun importar(itens: List<ItemExtrato>, marcados: Set<String>, agoraMs: Long, liberados: Set<String> = emptySet(), cobertura: CoberturaExtrato? = null, saldo: ExtratoParaSaldo? = null): Int {
         var entraram = 0
         val aceitos = itens.filter { it.fecha != false || Horas.dia(it.gasto.ms) in liberados }
         // O estorno procura a compra dele, que precisa ter entrado antes.
@@ -330,13 +339,14 @@ class LivroCategorias {
             val marca = i.gasto.id.take(TAMANHO_MARCA)
             doExtrato[marca] = doExtrato[marca] == true || i.gasto.id in gastos || i.situacao == SituacaoItem.JA_AVISADO || i.situacao == SituacaoItem.JA_ENTROU
         }
+        if (saldo != null) this.saldo = this.saldo.comExtrato(saldo, marcados, agoraMs)
         if (cobertura != null) guardado = guardado.conferir(cobertura, itens.filter { it.gasto.cofrinho != Cofrinho.FORA }.map { Horas.dia(it.gasto.ms) }.toSet(), diasSemCofrinho(itens))
         return entraram
     }
 
     private fun escolhidaAntes(g: Gasto): Gasto {
-        val (categoria, reembolsoDe, grupo) = escolhidas.remove(g.id.take(TAMANHO_MARCA)) ?: return g
-        return g.copy(categoria = categoria, reembolsoDe = reembolsoDe, origem = if (grupo) Origem.APP else Origem.VOCE, grupo = grupo, segue = "")
+        val (categoria, reembolsoDe, grupo, fatura) = escolhidas.remove(g.id.take(TAMANHO_MARCA)) ?: return g
+        return semFaturaPerdida(g.copy(categoria = categoria, reembolsoDe = reembolsoDe, origem = if (grupo) Origem.APP else Origem.VOCE, grupo = grupo, segue = "", fatura = fatura))
     }
 
     /**
@@ -394,7 +404,10 @@ class LivroCategorias {
         a.gastos += gastos.values.filter { tudo || it.importadoMs > 0 }
         a.saidos += esquecidos.filter { tudo || it.importadoMs > 0 }
         val temGuardado = tudo && guardado != EstadoGuardado()
-        if (a.quantos == 0 && !temGuardado) return null
+        val temSaldo = tudo && !saldo.vazio
+        if (a.quantos == 0 && !temGuardado && !temSaldo) return null
+        a.saldo = saldo
+        saldo = if (tudo) EstadoSaldo() else saldo.semExtrato()
         a.guardado = guardado
         guardado = if (tudo) EstadoGuardado() else guardado.semExtrato()
         a.marcas += doExtrato
@@ -411,11 +424,11 @@ class LivroCategorias {
             seguirCompra(aviso)
         }
         if (tudo) escolhidas.clear()
-        if (!tudo) (a.gastos + a.saidos).filter { it.eleEscolheu && it.temCodigo }.forEach { escolhidas[it.id.take(TAMANHO_MARCA)] = Escolhida(it.categoria, it.reembolsoDe, it.grupo) }
+        if (!tudo) (a.gastos + a.saidos).filter { it.eleEscolheu && it.temCodigo }.forEach { escolhidas[it.id.take(TAMANHO_MARCA)] = Escolhida(it.categoria, it.reembolsoDe, it.grupo, it.fatura) }
         if (lugares) { a.lugares += memoria.values; memoria.clear() }
         apagamentos.add(a)
         val todosOsQueSaem = a.gastos + a.saidos
-        return ResumoApagar(a.quantos, todosOsQueSaem.any { it.categoria == Categorias.SALARIO }, todosOsQueSaem.any { it.parcelas > 1 }, temGuardado)
+        return ResumoApagar(a.quantos, todosOsQueSaem.any { it.categoria == Categorias.SALARIO }, todosOsQueSaem.any { it.parcelas > 1 }, temGuardado, temSaldo)
     }
 
     /** Na lista, ou entre os que ela já esqueceu. */
@@ -427,7 +440,7 @@ class LivroCategorias {
     /** O aviso que estava Ignorado porque o extrato já trazia o gasto: sem a linha do extrato, ele é o gasto. */
     private fun voltaAContar(aviso: Gasto): Gasto {
         if (aviso.categoria != Categorias.IGNORAR || aviso.origem != Origem.APP) return aviso
-        val limpo = aviso.copy(categoria = "", origem = Origem.NINGUEM, grupo = false)
+        val limpo = aviso.copy(categoria = "", origem = Origem.NINGUEM, grupo = false, fatura = "")
         return mudou(categorizar(limpo, if (limpo.especie == Especie.ESTORNO) compraDoEstorno(limpo) else null))
     }
 
@@ -458,6 +471,12 @@ class LivroCategorias {
         if (ordens.isEmpty()) ordemMs = 0
         a.lugares.forEach { memoria.putIfAbsent(it.chave, it) }
         guardado = guardado.devolver(a.guardado)
+        val troca = if (a.tudo) saldo.faturasRepetidas(a.saldo) else emptyMap()
+        saldo = saldo.devolver(a.saldo, a.tudo)
+        gastos.replaceAll { _, g -> troca[g.fatura]?.let { g.copy(fatura = it) } ?: g }
+        (apagamentos.flatMap { listOf(it.gastos, it.saidos) } + listOf(esquecidos)).forEach { l -> l.replaceAll { g -> troca[g.fatura]?.let { g.copy(fatura = it) } ?: g } }
+        // Uma fatura que ele apagou nesse meio-tempo.
+        gastos.replaceAll { _, g -> semFaturaPerdida(g) }
         // A cópia pode ser de antes de uma regra ficar mais exigente.
         devolverOQueHojeNaoPoria()
         return a.quantos
@@ -510,10 +529,10 @@ class LivroCategorias {
         return aplicar(g.copy(disse = disse), categoria, reembolsoDe, ensina = ate == Alcance.PROXIMOS, pergunta = ate == Alcance.SEMPRE_PERGUNTAR, outros = outros)
     }
 
-    /** Os outros que "este e os próximos" muda. O aviso que o extrato já trazia fica de fora: com categoria, ele contaria em dobro. */
+    /** Os outros que "este e os próximos" muda. O aviso que o extrato já trazia fica de fora: com categoria, ele contaria em dobro. O que pagou uma fatura também: foi ele quem disse. */
     fun osQueACorrecaoLeva(g: Gasto): List<Gasto> = chaveDe(g).let { chave ->
         if (chave.isEmpty()) emptyList()
-        else gastos.values.filter { o -> o.id != g.id && !o.manual && o.id !in repetidos && o.origem != Origem.VOCE && chaveDe(o) == chave }
+        else gastos.values.filter { o -> o.id != g.id && !o.manual && o.id !in repetidos && o.origem != Origem.VOCE && o.categoria != Categorias.FATURA && chaveDe(o) == chave }
     }
 
     /**
@@ -521,7 +540,7 @@ class LivroCategorias {
      * ("Débito automático"), igual para contas diferentes.
      */
     fun podeLembrar(g: Gasto, categoria: String): Boolean =
-        chaveDe(g).isNotEmpty() && g.especie in LEMBRAVEIS && categoria != Categorias.SALARIO && categoria != Categorias.REEMBOLSO
+        chaveDe(g).isNotEmpty() && g.especie in LEMBRAVEIS && categoria != Categorias.SALARIO && categoria != Categorias.REEMBOLSO && categoria != Categorias.FATURA
 
     /**
      * [junto]: os que foram no mesmo card. [outros]: os do lugar que uma correção arruma; a origem deles não muda, para o que ele já
@@ -529,7 +548,10 @@ class LivroCategorias {
      */
     private fun aplicar(
         g: Gasto, categoria: String, reembolsoDe: String, ensina: Boolean = false, pergunta: Boolean = false, junto: List<Gasto> = emptyList(), outros: List<Gasto> = emptyList(),
+        fatura: String = "",
     ): Mudanca? {
+        // Em Fatura só se entra por [pagarFatura], que diz qual.
+        if ((categoria == Categorias.FATURA) != fatura.isNotEmpty()) return null
         if (categoria !in Categorias.TODAS || !(junto + g).all { combina(it, categoria) }) return null
         if ((categoria == Categorias.REEMBOLSO) != (reembolsoDe in Categorias.SAIDA)) return null
         val chave = chaveDe(g)
@@ -537,7 +559,7 @@ class LivroCategorias {
         val lugarAntes = memoria[chave]
         fun por(x: Gasto, origem: Origem, grupo: Boolean) {
             antes[x.id] = gastos.getValue(x.id)
-            gastos[x.id] = mudou(x.copy(categoria = categoria, reembolsoDe = reembolsoDe, origem = origem, segue = "", grupo = grupo))
+            gastos[x.id] = mudou(x.copy(categoria = categoria, reembolsoDe = reembolsoDe, origem = origem, segue = "", grupo = grupo, fatura = fatura))
         }
         if (junto.isEmpty()) por(g, Origem.VOCE, false) else (listOf(g) + junto.map { it.copy(disse = g.disse) }).forEach { por(it, Origem.APP, true) }
         outros.forEach { por(it, Origem.APP, it.grupo) }
@@ -588,7 +610,7 @@ class LivroCategorias {
         val g = gastos[id] ?: return null
         if (g.categoria.isEmpty() || g.manual || id in repetidos) return null
         val antes = linkedMapOf(id to g)
-        gastos[id] = mudou(g.copy(categoria = "", reembolsoDe = "", origem = Origem.NINGUEM, segue = "", disse = ResumoAviso.Sinal.NENHUM, grupo = false))
+        gastos[id] = mudou(g.copy(categoria = "", reembolsoDe = "", origem = Origem.NINGUEM, segue = "", disse = ResumoAviso.Sinal.NENHUM, grupo = false, fatura = ""))
         seguirCompra(id, antes)
         val chave = chaveDe(g)
         return mudanca(antes, chave, memoria[chave], 0)
@@ -602,7 +624,7 @@ class LivroCategorias {
         fun conteudo(g: Gasto?) = g?.copy(enviada = true, vez = 0)
         val voltam = m.gastos.values.filter { antes -> antes.id in gastos && conteudo(gastos[antes.id]) == conteudo(m.depois[antes.id]) }
         if (voltam.isEmpty()) return false
-        voltam.forEach { gastos[it.id] = mudou(it) }
+        voltam.forEach { gastos[it.id] = mudou(semFaturaPerdida(it)) }
         // O estorno que chegou depois da escolha acompanha a compra de volta.
         voltam.forEach { seguirCompra(it.id) }
         if (m.chave.isNotEmpty() && m.lugar != m.lugarDepois && memoria[m.chave] == m.lugarDepois) {
@@ -642,9 +664,10 @@ class LivroCategorias {
 
     /**
      * Quanto foi para cada categoria de saída desde [desdeMs]. Estorno e reembolso descontam, e de uma compra parcelada entra uma
-     * parcela só, como na tela Gastos (que põe cada parcela na fatura dela: é ela que vale para as contas).
+     * parcela só, como na tela Gastos (que põe cada parcela na fatura dela: é ela que vale para as contas). [ate]: o primeiro dia que já não é do
+     * mês, para a fatura que só vence depois ficar de fora.
      */
-    fun totais(desdeMs: Long): Map<String, Long> {
+    fun totais(desdeMs: Long, ate: String = SEM_FIM): Map<String, Long> {
         val soma = LinkedHashMap<String, Long>()
         gastos.values.filter { it.ms >= desdeMs }.forEach { g ->
             val (nome, valor) = when {
@@ -654,18 +677,19 @@ class LivroCategorias {
             }
             if (nome in Categorias.SAIDA) soma[nome] = (soma[nome] ?: 0L) + valor
         }
+        faturasComoGasto().filter { it.ms >= desdeMs && Horas.dia(it.ms) < ate }.forEach { soma[it.categoria] = (soma[it.categoria] ?: 0L) + it.centavos }
         return soma
     }
 
     /** Os gastos de uma categoria desde [desdeMs], do mais novo ao mais velho, com os reembolsos que descontam dela. */
-    fun daCategoria(nome: String, desdeMs: Long): List<Gasto> =
-        todos.filter { it.ms >= desdeMs && (it.categoria == nome || (it.categoria == Categorias.REEMBOLSO && it.reembolsoDe == nome)) }
+    fun daCategoria(nome: String, desdeMs: Long, ate: String = SEM_FIM): List<Gasto> =
+        (todos + faturasComoGasto().filter { Horas.dia(it.ms) < ate }).filter { it.ms >= desdeMs && (it.categoria == nome || (it.categoria == Categorias.REEMBOLSO && it.reembolsoDe == nome)) }.sortedByDescending { it.ms }
 
     /**
      * Há escolha que os números do script podem ainda não ter: a que não foi mandada, ou a dos últimos minutos ([DEMORA_MS]). A hora
      * dos números não serve para saber: o script só a troca quando os totais mudam.
      */
-    fun escolhaACaminho(agoraMs: Long): Boolean = apagandoNosTotais(agoraMs) || (gastos.values + esquecidos).any { !it.enviada || (it.vez > 0 && agoraMs - it.vez < DEMORA_MS) }
+    fun escolhaACaminho(agoraMs: Long): Boolean = apagandoNosTotais(agoraMs) || (gastos.values + esquecidos + linhasDeFatura.values).any { !it.enviada || (it.vez > 0 && agoraMs - it.vez < DEMORA_MS) }
 
     /** Os números do script podem ainda contar o que foi apagado. */
     fun apagandoNosTotais(agoraMs: Long): Boolean = ordens.isNotEmpty() || (ordemMs > 0 && agoraMs - ordemMs < DEMORA_MS)
@@ -784,15 +808,249 @@ class LivroCategorias {
         }
     }
 
+    // ---------- livre para gastar ----------
+
+    private fun paraConta(): Collection<Gasto> = gastos.values + esquecidos
+
+    fun livre(agoraMs: Long): PainelLivre {
+        val faturas = faturas()
+        return ContaLivre(saldo, paraConta(), repetidos, faturas).montar(agoraMs).copy(podeSubir = podeSubir(faturas))
+    }
+
+    /** Enquanto o Pix espera, ele desconta da conta e a fatura também: o Livre está baixo. Só diz quando não há dúvida de qual Pix e de qual fatura. */
+    private fun podeSubir(faturas: List<SituacaoFatura>): Long {
+        val aberta = faturas.filter { it.aberta }.singleOrNull() ?: return 0
+        val soma = pendentes.filter { it.especie == Especie.PIX_ENVIADO && podePagarFatura(listOf(it.id)) && ehDoTempoDe(it, aberta.fatura) }
+            .groupBy { chaveDoCard(it) }.values.singleOrNull()?.sumOf { it.centavos } ?: return 0
+        return if (soma <= aberta.falta) soma else 0
+    }
+
+    /** O que ele viu no app do Itaú. Saldo e fatura juntos: conferir só um deles faria o Livre prometer a mais. A conta recomeça daqui. */
+    fun conferirConta(centavos: Long, diaQueVence: Int?, fechada: Long?, aberta: Long?, agoraMs: Long) {
+        saldo = saldo.conferir(centavos, diaQueVence?.let { FaturaItau(it, fechada, aberta, agoraMs) }, agoraMs)
+    }
+
+    /** O dia que ele já disse que a fatura do Itaú vence. */
+    val diaDaFaturaDoItau: Int? get() = saldo.itau?.diaQueVence
+
+    /** As faturas de outro cartão, da mais antiga à mais nova. */
+    fun faturas(): List<SituacaoFatura> = ContaFatura.montar(saldo, paraConta().filter { it.id !in repetidos })
+
+    /** Nas listas, a fatura aparece como gasto com o código dela: tocar nela abre as faturas, e não a troca de categoria. */
+    fun ehFatura(id: String): Boolean = saldo.faturas.any { it.codigo == id }
+
+    /** A deste cartão que vence neste dia, se já está no app. */
+    fun faturaNoDia(cartao: String, vence: String): SituacaoFatura? = codigoDoCartao(cartao)?.let { c -> faturas().firstOrNull { it.fatura.cartao == c && it.fatura.vence == vence } }
+
+    /**
+     * Guarda uma fatura nova, ou corrige a de [codigo]: os pagamentos ficam. [comResto]: o que faltou pagar da anterior está dentro dela. O código
+     * dela, ou null se um dado não serve ou se o cartão já tem outra neste dia.
+     */
+    fun guardarFatura(codigo: String?, cartao: String, vence: String, total: Long, comResto: Boolean, categoria: String, agoraMs: Long): String? {
+        val nome = nomeDoCartao(cartao)
+        if (nome.isEmpty() || total <= 0 || categoria !in Categorias.SAIDA || runCatching { java.time.LocalDate.parse(vence) }.isFailure) return null
+        val velha = if (codigo != null) saldo.faturas.firstOrNull { it.codigo == codigo } ?: return null else null
+        val doCartao = velha?.cartao ?: codigoDoCartao(nome) ?: PlanoExtrato.sha256("cartao|$nome|$agoraMs").take(TAMANHO_MARCA)
+        // A mesma fatura digitada de novo é uma correção.
+        val noDia = saldo.faturas.firstOrNull { it.cartao == doCartao && it.vence == vence }
+        if (velha != null && noDia != null && noDia.codigo != velha.codigo) return null
+        val mesma = velha ?: noDia
+        val restoDe = if (!comResto) "" else mesma?.restoDe?.ifEmpty { null } ?: (anteriorComResto(mesma?.codigo, nome, vence) ?: anteriores(mesma?.codigo, doCartao, vence).lastOrNull())?.fatura?.codigo.orEmpty()
+        val nova = FaturaOutra(mesma?.codigo ?: PlanoExtrato.sha256("fatura|$doCartao|$vence|$agoraMs").take(TAMANHO_MARCA), doCartao, vence, total, restoDe, categoria, mesma?.ms ?: agoraMs)
+        saldo = saldo.copy(
+            faturas = saldo.faturas.filter { it.codigo != nova.codigo } + nova, encerrados = if (codigo == null) saldo.encerrados - doCartao else saldo.encerrados,
+            cartoes = if (doCartao in saldo.cartoes) saldo.cartoes else saldo.cartoes + (doCartao to nome),
+        )
+        return nova.codigo
+    }
+
+    /** Ao digitar a fatura de [cartao] que vence em [vence]: a de antes, se faltou pagar um resto que pode estar dentro da nova. [codigo]: a que ele está corrigindo. */
+    fun anteriorComResto(codigo: String?, cartao: String, vence: String): SituacaoFatura? {
+        val c = codigoDoCartao(cartao) ?: return null
+        // Digitar de novo a do mesmo dia é corrigir ela.
+        val mesma = saldo.faturas.firstOrNull { if (codigo != null) it.codigo == codigo else it.cartao == c && it.vence == vence }
+        val restoDe = mesma?.restoDe.orEmpty()
+        if (restoDe.isNotEmpty()) return faturas().firstOrNull { it.fatura.codigo == restoDe && it.resto > 0 }
+        return anteriores(mesma?.codigo, c, vence).lastOrNull { it.resto > 0 && it.passouPara == null }
+    }
+
+    /** As do cartão que vencem antes e podem ter o resto dentro da de [codigo]. */
+    private fun anteriores(codigo: String?, cartao: String, vence: String): List<SituacaoFatura> =
+        faturas().filter { it.fatura.cartao == cartao && it.fatura.vence < vence && it.fatura.codigo != codigo && (codigo == null || !saldo.levaResto(it.fatura.codigo, codigo)) }
+
+    private fun nomeDoCartao(t: String) = t.trim().replace(Regex("\\s+"), " ").take(TAMANHO_CARTAO).trim()
+    /** Maiúscula e acento não fazem outro cartão. */
+    private fun codigoDoCartao(nome: String): String? = saldo.cartoes.entries.firstOrNull { LeituraAviso.normalizar(it.value) == LeituraAviso.normalizar(nome) }?.key
+
+    /** Os cartões de outros bancos, na ordem em que ele os criou. */
+    val cartoes: List<String> get() = saldo.cartoes.values.toList()
+    /** Sem os que ele disse não usar mais. */
+    val cartoesEmUso: List<String> get() = saldo.cartoes.filterKeys { it !in saldo.encerrados }.values.toList()
+
+    /** Só o nome muda: as faturas, os pagamentos e os totais ficam. False se o nome está vazio ou já é o de outro cartão. */
+    fun renomearCartao(de: String, para: String): Boolean {
+        val codigo = codigoDoCartao(de) ?: return false
+        val nome = nomeDoCartao(para)
+        if (nome.isEmpty() || (codigoDoCartao(nome) ?: codigo) != codigo) return false
+        saldo = saldo.copy(cartoes = saldo.cartoes + (codigo to nome))
+        return true
+    }
+
+    /**
+     * Digitou errado, e ela não existe: os Pix que a pagavam voltam para os cards. O "Já paguei" que saiu da conta continua descontando, sem fatura
+     * ([pagosSemFatura]), a não ser que ele diga que o dinheiro não saiu.
+     */
+    fun apagarFatura(codigo: String, saiuDaConta: Boolean = true): Boolean {
+        val apagada = saldo.faturas.firstOrNull { it.codigo == codigo } ?: return false
+        saldo = saldo.copy(faturas = saldo.faturas.filter { it.codigo != codigo }.map { if (it.restoDe == codigo) it.copy(restoDe = apagada.restoDe) else it }, porFora = saldo.porFora.mapNotNull { p -> if (p.fatura != codigo) p else if (saiuDaConta && p.saiuDaConta) p.copy(fatura = "") else null })
+        gastos.values.filter { it.fatura == codigo }.forEach { gastos[it.id] = mudou(semFaturaPerdida(it)) }
+        // O que a lista já esqueceu não tem card para onde voltar: fica fora dos gastos, como estava.
+        esquecidos.replaceAll { if (it.fatura == codigo) it.copy(categoria = Categorias.E_MEU, fatura = "") else it }
+        return true
+    }
+
+    private fun semFaturaPerdida(g: Gasto): Gasto =
+        if (g.categoria != Categorias.FATURA || saldo.faturas.any { it.codigo == g.fatura }) g
+        else g.copy(categoria = "", fatura = "", origem = Origem.NINGUEM, grupo = false)
+
+    /** Só o que saiu da conta paga fatura. Compra no cartão não: a fatura iria a zero sem nada sair. */
+    fun podePagarFatura(ids: List<String>): Boolean = ids.isNotEmpty() && ids.all { id ->
+        gastos[id]?.let { it.id !in repetidos && !it.manual && it.sinal != ResumoAviso.Sinal.ENTRADA && it.especie != Especie.COMPRA && it.especie != Especie.ESTORNO } == true
+    }
+
+    /**
+     * As que [ids] podem estar pagando: as abertas e, se algum é de antes de ele digitar a seguinte, a que passou o resto para ela.
+     */
+    fun faturasPara(ids: List<String>): List<SituacaoFatura> {
+        val primeiro = ids.mapNotNull { gastos[it]?.ms }.minOrNull() ?: return emptyList()
+        val todas = faturas()
+        return todas.filter { f ->
+            f.aberta || (f.passouPara != null && f.resto > 0 && todas.any { it.fatura.cartao == f.fatura.cartao && it.fatura.vence == f.passouPara && primeiro < it.fatura.ms })
+        }
+    }
+
+    /** Os [ids] pagaram a fatura: saem dos gastos e baixam o que falta dela. Não ensina o nome a ninguém. */
+    fun pagarFatura(ids: List<String>, codigo: String): Mudanca? {
+        if (!podePagarFatura(ids) || saldo.faturas.none { it.codigo == codigo }) return null
+        val dele = ids.distinct().map { gastos.getValue(it).let { g -> if (g.sinal == ResumoAviso.Sinal.NENHUM) g.copy(disse = ResumoAviso.Sinal.SAIDA) else g } }
+        return aplicar(dele[0], Categorias.FATURA, "", junto = dele.drop(1), fatura = codigo)
+    }
+
+    /** Pagou, e nenhum aviso chegou. O código do pagamento, ou null se um dado não serve. */
+    fun jaPaguei(codigo: String, dia: String, centavos: Long, saiuDaConta: Boolean, agoraMs: Long): String? {
+        if (centavos <= 0 || saldo.faturas.none { it.codigo == codigo } || dia > Horas.dia(agoraMs) || runCatching { java.time.LocalDate.parse(dia) }.isFailure) return null
+        val p = PagamentoPorFora(PlanoExtrato.sha256("fora|$codigo|$dia|$centavos|$agoraMs"), codigo, dia, centavos, saiuDaConta, agoraMs)
+        saldo = saldo.copy(porFora = saldo.porFora.filter { it.id != p.id } + p)
+        return p.id
+    }
+
+    /** Quanto ele disse que pagou desta fatura com dinheiro da conta, sem aviso. */
+    fun saiuPorFora(codigo: String): Long = saldo.porFora.filter { it.fatura == codigo && it.saiuDaConta }.sumOf { it.centavos }
+
+    /** Os "Já paguei" de faturas que ele apagou. [vence]: só os que podem ser da que vence nesse dia. */
+    fun pagosSemFatura(vence: String? = null): List<PagamentoPorFora> =
+        saldo.porFora.filter { it.fatura.isEmpty() && (vence == null || diasEntre(it.dia, vence) in -DIAS_ANTES_DE_VENCER..DIAS_DO_SOLTO) }
+
+    /** Este pagamento era da fatura [codigo]. */
+    fun ligarJaPaguei(id: String, codigo: String): Boolean {
+        if (saldo.faturas.none { it.codigo == codigo } || saldo.porFora.none { it.id == id && it.fatura.isEmpty() }) return false
+        saldo = saldo.copy(porFora = saldo.porFora.map { if (it.id == id) it.copy(fatura = codigo) else it })
+        return true
+    }
+
+    fun tirarJaPaguei(id: String): Boolean {
+        val ficam = saldo.porFora.filter { it.id != id }
+        if (ficam.size == saldo.porFora.size) return false
+        saldo = saldo.copy(porFora = ficam, pares = saldo.pares - id)
+        return true
+    }
+
+    /** Os que ainda podem ser uma linha do extrato, como gasto só para comparar, e o código da linha que ele disse ser outra coisa. */
+    internal fun pagosPorForaParaCasar(): Map<Gasto, String> = saldo.porFora.filter { it.saiuDaConta && saldo.pares[it.id]?.par != Par.MESMO }.associate { p ->
+        val nome = saldo.faturas.firstOrNull { it.codigo == p.fatura }?.let { "Fatura do " + saldo.cartoes[it.cartao].orEmpty() } ?: "Pagamento de fatura"
+        Gasto(p.id, Horas.inicioDoDia(p.dia) + MEIO_DIA_MS, Especie.OUTRO, ResumoAviso.Sinal.SAIDA, p.centavos, nome, categoria = Categorias.FATURA, fatura = p.fatura) to
+            saldo.pares[p.id]?.takeIf { it.par == Par.OUTRO }?.linha.orEmpty()
+    }
+
+    /** A resposta de uma pergunta de [PainelLivre.perguntas]: o aviso é a mesma coisa que está no extrato? False se ela já não está de pé. */
+    fun responderPar(idAviso: String, mesmo: Boolean, agoraMs: Long): Boolean {
+        val p = livre(agoraMs).perguntas.firstOrNull { it.id == idAviso } ?: return false
+        val antes = saldo.pares[idAviso]
+        saldo = saldo.copy(pares = saldo.pares + (idAviso to ParDoAviso(if (mesmo) Par.MESMO else Par.OUTRO, antes?.dia ?: p.dia, antes?.ms ?: saldo.extrato?.ms ?: agoraMs, antes?.linha.orEmpty())))
+        return true
+    }
+
+    /** Os nomes que já pagaram fatura. */
+    private fun quemPagaFatura(): Set<String> = saldo.nomes + gastos.values.filter { it.categoria == Categorias.FATURA }.map { chaveDe(it) }.filter { it.isNotEmpty() }
+
+    private fun ehDoTempoDe(g: Gasto, f: FaturaOutra) = g.ms >= f.ms || Horas.dia(g.ms) >= f.vence.maisDias(-DIAS_ANTES_DE_VENCER)
+
+    /**
+     * Com fatura aberta, um Pix para um nome lembrado pode ser o pagamento dela: ele pergunta, em vez de entrar sozinho em outro lugar. Vale para
+     * quem já pagou fatura, para o que está em É meu, para todos enquanto ninguém pagou, e para o valor exato que falta.
+     */
+    private fun podePagarAlguma(g: Gasto, lugar: Lugar): Boolean {
+        if (g.especie != Especie.PIX_ENVIADO || saldo.faturas.isEmpty()) return false
+        val abertas = faturas().filter { it.aberta && ehDoTempoDe(g, it.fatura) }
+        if (abertas.isEmpty()) return false
+        val nomes = quemPagaFatura()
+        return nomes.isEmpty() || chaveDe(g) in nomes || lugar.categoria == Categorias.E_MEU || abertas.any { it.falta == g.centavos }
+    }
+
+    /** Os Pix de antes de ele digitar a fatura que podem ser o pagamento dela, do mais novo ao mais velho. */
+    fun podemSerDaFatura(codigo: String): List<Gasto> {
+        val f = faturas().firstOrNull { it.fatura.codigo == codigo && it.aberta } ?: return emptyList()
+        val nomes = quemPagaFatura()
+        return todos.filter { g ->
+            g.especie == Especie.PIX_ENVIADO && g.categoria != Categorias.FATURA && podePagarFatura(listOf(g.id)) && ehDoTempoDe(g, f.fatura) &&
+                (nomes.isEmpty() || chaveDe(g) in nomes || g.categoria == Categorias.E_MEU || g.centavos == f.falta)
+        }
+    }
+
+    /** Não usa mais este cartão: o app para de pedir a fatura dele. Digitar uma nova volta a pedir. */
+    fun encerrarCartao(cartao: String) { codigoDoCartao(cartao)?.let { saldo = saldo.copy(encerrados = saldo.encerrados + it) } }
+
+    /** A linha de pagamento de fatura que não diz de que banco é, com o valor que falta na de outro cartão: ele diz qual é. */
+    internal fun semFaturaDuvidosa(g: Gasto): Gasto =
+        if (g.categoria == Categorias.E_MEU && g.origem == Origem.APP && PlanoExtrato.ehFaturaDoItau(g) && !PlanoExtrato.dizItau(g) && faturas().any { it.aberta && it.falta == g.centavos })
+            g.copy(categoria = "", origem = Origem.NINGUEM) else g
+
+    /**
+     * Deixa as linhas do script como as faturas estão agora. O script não troca o valor nem a data de uma linha que já tem: o código sai deles, e a
+     * linha que não vale mais vira Ignorar. Roda em toda gravação e em todo envio, porque o resto da anterior muda com qualquer Pix.
+     */
+    private fun acertarFaturas() {
+        if (saldo.faturas.isEmpty() && linhasDeFatura.isEmpty()) return
+        val valem = faturas().filter { it.gasto > 0 }.associate { s ->
+            val f = s.fatura
+            PlanoExtrato.sha256("fatura|${f.codigo}|${s.gasto}|${f.vence}") to (f to s.gasto)
+        }
+        linhasDeFatura.values.filter { it.id !in valem && it.categoria != Categorias.IGNORAR }.forEach { linhasDeFatura[it.id] = mudou(it.copy(categoria = Categorias.IGNORAR)) }
+        valem.forEach { (id, x) ->
+            val (f, centavos) = x
+            if (linhasDeFatura[id]?.categoria != f.categoria) linhasDeFatura[id] = mudou(
+                Gasto(id, Horas.inicioDoDia(f.vence) + MEIO_DIA_MS, Especie.OUTRO, ResumoAviso.Sinal.SAIDA, centavos, FATURA_NO_SCRIPT, categoria = f.categoria, origem = Origem.VOCE, manual = true),
+            )
+        }
+    }
+
+    /** As faturas como gastos, no dia em que vencem, para as listas do celular. O código é o da fatura. */
+    private fun faturasComoGasto(): List<Gasto> = faturas().filter { it.gasto > 0 }.map { s ->
+        Gasto(s.fatura.codigo, Horas.inicioDoDia(s.fatura.vence) + MEIO_DIA_MS, Especie.OUTRO, ResumoAviso.Sinal.SAIDA, s.gasto, "Fatura do ${s.nome}", categoria = s.fatura.categoria, origem = Origem.VOCE, manual = true)
+    }
+
     // ---------- envio e limpeza ----------
 
-    fun paraEnviar(maximo: Int): List<Gasto> =
-        ((gastos.values + esquecidos).filter { !it.enviada } + ordens.values).sortedBy { it.ms }.take(maximo)
+    fun paraEnviar(maximo: Int): List<Gasto> {
+        acertarFaturas()
+        return ((gastos.values + esquecidos + linhasDeFatura.values).filter { !it.enviada } + ordens.values).sortedBy { it.ms }.take(maximo)
+    }
 
     /** Só marca o que não mudou desde que foi mandado: uma escolha feita durante o envio continua esperando. */
     fun marcarEnviadas(mandados: List<Gasto>) {
         mandados.forEach {
             if (gastos[it.id] == it) gastos[it.id] = it.copy(enviada = true)
+            if (linhasDeFatura[it.id] == it) linhasDeFatura[it.id] = it.copy(enviada = true)
             if (ordens[it.id]?.vez == it.vez) { ordens.remove(it.id); ordemMs = relogio() }
         }
         val saidos = mandados.toSet()
@@ -808,8 +1066,14 @@ class LivroCategorias {
         val corte = agoraMs - DIAS_NO_CELULAR * DIA_MS
         gastos.values.filter { maxOf(it.ms, it.importadoMs) < corte && it.enviada && repetidos[it.id] !in gastos && !esperaNoGuardado(it) }.forEach { g ->
             gastos.remove(g.id)
-            esquecidos.add(g.copy(quem = "", cartao = "", segue = ""))
+            if (g.categoria == Categorias.FATURA && chaveDe(g).isNotEmpty()) saldo = saldo.copy(nomes = saldo.nomes + chaveDe(g))
+            // Num estorno, a compra que ele devolve ainda conta para as parcelas do Livre.
+            esquecidos.add(g.copy(quem = "", cartao = ""))
         }
+        if (saldo.pares.isNotEmpty()) (gastos.keys + esquecidos.map { it.id } + saldo.porFora.map { it.id }).let { ficam -> if (!ficam.containsAll(saldo.pares.keys)) saldo = saldo.copy(pares = saldo.pares.filterKeys { it in ficam }) }
+        // O "Já paguei" sem fatura que o saldo digitado depois já conta.
+        if (saldo.porFora.any { it.fatura.isEmpty() }) saldo = saldo.copy(porFora = saldo.porFora.filterNot { it.fatura.isEmpty() && it.dia < Horas.dia(corte) && it.ms <= (saldo.digitado?.ms ?: Long.MAX_VALUE) })
+        linhasDeFatura.values.removeAll { it.categoria == Categorias.IGNORAR && it.enviada && it.vez < corte }
         repetidos.keys.retainAll(gastos.keys + esquecidos.map { it.id })
         apagamentos.removeAll { agoraMs >= it.ateMs }
         if (paraDepois.isNotEmpty()) paraDepois.retainAll(pendentes.map { chaveDoCard(it) }.toSet())
@@ -819,13 +1083,14 @@ class LivroCategorias {
     // ---------- arquivo ----------
 
     fun paraTexto(): String = buildString {
+        acertarFaturas()
         fun linha(vararg campos: Any) = appendLine(campos.joinToString("\t"))
         fun lugar(nome: String, l: Lugar) = linha(nome, b64(l.chave), b64(l.nome), b64(l.categoria), l.sempre)
         fun gasto(nome: String, g: Gasto) = linha(
             nome, g.id, g.ms, g.especie, g.sinal, g.centavos, b64(g.quem), g.parcelas, g.total, b64(g.cartao),
             b64(g.categoria), b64(g.reembolsoDe), g.origem, g.enviada, g.segue, g.manual, g.disse, g.vez, g.importadoMs, g.grupo,
-            // A coluna do cofrinho só existe em quem pode ser dele.
-            *(if (g.cofrinho == Cofrinho.FORA) emptyArray() else arrayOf<Any>(g.cofrinho)),
+            // A do cofrinho só existe em quem pode ser dele, e a da fatura em quem pagou uma.
+            *(if (g.fatura.isNotEmpty()) arrayOf<Any>(g.cofrinho, g.fatura) else if (g.cofrinho == Cofrinho.FORA) emptyArray() else arrayOf<Any>(g.cofrinho)),
         )
         fun guardado(prefixo: String, e: EstadoGuardado) {
             e.valor?.let { linha(prefixo + "guardado", it.centavos, it.ms) }
@@ -834,6 +1099,19 @@ class LivroCategorias {
             e.datas.forEach { (marca, jaEstava) -> linha(prefixo + "guardado-data", marca, jaEstava) }
             e.nomes.forEach { (nome, sim) -> linha(prefixo + "guardado-nome", b64(nome), sim) }
             if (e.naoLidas || e.semConferencia) linha(prefixo + "guardado-leitura", e.naoLidas, e.semConferencia)
+        }
+        fun saldo(prefixo: String, e: EstadoSaldo) {
+            e.digitado?.let { linha(prefixo + "saldo", it.centavos, it.ms) }
+            e.extrato?.let { linha(prefixo + "saldo-extrato", it.centavos, it.de, it.ate, it.ms) }
+            if (e.extratoSemUso) linha(prefixo + "saldo-sem-uso")
+            if (e.limiteMs > 0) linha(prefixo + "saldo-limite", e.limiteMs)
+            e.pares.forEach { (aviso, p) -> linha(prefixo + "saldo-par", aviso, p.par, p.dia, p.ms, p.linha) }
+            e.itau?.let { linha(prefixo + "fatura-itau", it.diaQueVence, it.fechada ?: "", it.aberta ?: "", it.ms) }
+            e.cartoes.forEach { (codigo, nome) -> linha(prefixo + "fatura-cartao", codigo, b64(nome)) }
+            e.faturas.forEach { linha(prefixo + "fatura", it.codigo, it.cartao, it.vence, it.total, it.restoDe, b64(it.categoria), it.ms) }
+            e.porFora.forEach { linha(prefixo + "fatura-fora", it.id, it.fatura, it.dia, it.centavos, it.saiuDaConta, it.ms) }
+            e.nomes.forEach { linha(prefixo + "fatura-nome", b64(it)) }
+            e.encerrados.forEach { linha(prefixo + "fatura-encerrado", it) }
         }
         fun saido(prefixo: String, g: Gasto) =
             if (g.temCodigo) gasto(prefixo + "saido", g) else linha(prefixo + "esquecido", g.ms, g.especie, g.sinal, g.centavos)
@@ -851,9 +1129,11 @@ class LivroCategorias {
         if (ordemMs > 0) linha("ordem-ms", ordemMs)
         ordens.values.forEach { gasto("ordem", it) }
         naoVoltam.forEach { (id, ms) -> linha("nao-volta", id, ms) }
-        escolhidas.forEach { (marca, e) -> linha("escolhida", marca, b64(e.categoria), b64(e.reembolsoDe), e.grupo) }
+        escolhidas.forEach { (marca, e) -> linha("escolhida", marca, b64(e.categoria), b64(e.reembolsoDe), e.grupo, e.fatura) }
         paraDepois.forEach { linha("depois", b64(it)) }
         guardado("", guardado)
+        saldo("", saldo)
+        linhasDeFatura.values.forEach { gasto("fatura-linha", it) }
         // Cada "apagamento" abre uma cópia; as linhas "ap-" seguintes são dela.
         apagamentos.forEach { a ->
             linha("apagamento", a.emMs, a.tudo)
@@ -863,6 +1143,7 @@ class LivroCategorias {
             a.repetidos.forEach { (aviso, linha) -> linha("ap-repetido", aviso, linha) }
             a.lugares.forEach { lugar("ap-lugar", it) }
             guardado("ap-", a.guardado)
+            saldo("ap-", a.saldo)
         }
     }
 
@@ -879,8 +1160,18 @@ class LivroCategorias {
         private const val REGRAS = 3
         private const val REGRAS_0150 = 2
         const val SALARIO_NO_APP = "Salário lançado no app"
+        /** O que o script guarda no lugar do nome do cartão. */
+        const val FATURA_NO_SCRIPT = "Fatura de outro cartão"
+        /** Depois de qualquer dia. */
+        const val SEM_FIM = "9999-12-31"
         private const val DIA_MS = 86_400_000L
+        private const val MEIO_DIA_MS = 12 * 3_600_000L
+        /** Uma fatura fecha poucos dias antes de vencer: um Pix mais velho que isto não é dela. */
+        private const val DIAS_ANTES_DE_VENCER = 20L
+        /** Do "Já paguei" sem fatura até o vencimento da que ele pode ter pagado. */
+        private const val DIAS_DO_SOLTO = 45L
         private const val TAMANHO_QUEM = 60
+        const val TAMANHO_CARTAO = 30
         /** 16 letras do código bastam para não confundir duas linhas, e o arquivo fica pequeno. */
         internal const val TAMANHO_MARCA = 16
         /** O script também compara só os 32 primeiros. */
@@ -908,10 +1199,10 @@ class LivroCategorias {
         private fun de64(s: String): String = String(Base64.getDecoder().decode(s), Charsets.UTF_8)
 
         private fun lerGasto(c: List<String>) = Gasto(
-            c[1], c[2].toLong(), Especie.valueOf(c[3]), ResumoAviso.Sinal.valueOf(c[4]), c[5].toLong(), de64(c[6]), c[7].toInt(),
+            c[1], c[2].toLong(), Especie.valueOf(c[3]), ResumoAviso.Sinal.valueOf(c[4]), c[5].toLong(), de64(c[6]), c[7].toInt().also { require(it > 0) },
             c[8].toLong(), de64(c[9]), de64(c[10]), de64(c[11]), Origem.valueOf(c[12]), c[13].toBooleanStrict(), c[14], c[15].toBooleanStrict(),
             ResumoAviso.Sinal.valueOf(c[16]), c[17].toLong(), c.getOrNull(18)?.toLong() ?: 0L, c.getOrNull(19) == "true",
-            c.getOrNull(20)?.let { Cofrinho.valueOf(it) } ?: Cofrinho.FORA,
+            c.getOrNull(20)?.let { Cofrinho.valueOf(it) } ?: Cofrinho.FORA, c.getOrNull(21) ?: "",
         )
         private fun lerLugar(c: List<String>) = Lugar(de64(c[1]), de64(c[2]), de64(c[3]), c[4].toBooleanStrict())
         private fun lerEsquecido(n: Int, c: List<String>) =
@@ -927,11 +1218,31 @@ class LivroCategorias {
             else -> e
         }
 
+        private fun lerSaldo(e: EstadoSaldo, nome: String, c: List<String>): EstadoSaldo = when (nome) {
+            "saldo" -> e.copy(digitado = SaldoDigitado(c[1].toLong(), c[2].toLong()))
+            "saldo-extrato" -> e.copy(extrato = SaldoDoExtrato(c[1].toLong(), dia(c[2]), dia(c[3]), c[4].toLong()))
+            "saldo-sem-uso" -> e.copy(extratoSemUso = true)
+            "saldo-limite" -> e.copy(limiteMs = c[1].toLong())
+            "saldo-par" -> e.copy(pares = e.pares + (c[1] to ParDoAviso(Par.valueOf(c[2]), dia(c[3]), c[4].toLong(), c.getOrNull(5).orEmpty())))
+            "fatura-itau" -> e.copy(itau = FaturaItau(c[1].toInt().also { require(it in 1..31) }, c[2].toLongOrNull(), c[3].toLongOrNull(), c[4].toLong()))
+            "fatura-cartao" -> e.copy(cartoes = e.cartoes + (c[1] to de64(c[2])))
+            "fatura" -> e.copy(faturas = e.faturas + FaturaOutra(c[1], c[2], dia(c[3]), c[4].toLong().also { require(it > 0) }, c[5], de64(c[6]), c[7].toLong()))
+            "fatura-fora" -> e.copy(porFora = e.porFora + PagamentoPorFora(c[1], c[2], dia(c[3]), c[4].toLong(), c[5].toBooleanStrict(), c[6].toLong()))
+            "fatura-nome" -> e.copy(nomes = e.nomes + de64(c[1]))
+            "fatura-encerrado" -> e.copy(encerrados = e.encerrados + c[1])
+            else -> e
+        }
+        /** Uma data que não existe derrubaria toda conta: a linha dela é que cai ([deTexto]). */
+        private fun dia(t: String): String = java.time.LocalDate.parse(t).toString()
+        private fun ehDoSaldo(nome: String) = nome.startsWith("saldo") || nome.startsWith("fatura")
+
         /** Uma linha estragada é ignorada sozinha; o resto do caderno continua valendo. */
         fun deTexto(texto: String): LivroCategorias = LivroCategorias().apply {
             // O caderno de antes da 0.15.0 não diz que regras seguiu.
             if (texto.isNotEmpty()) regras = 1
             texto.lineSequence().forEach { linha -> runCatching { ler(linha.split('\t')) } }
+            // Se a linha de uma fatura se perdeu, o que a pagava volta para os cards.
+            gastos.replaceAll { _, g -> semFaturaPerdida(g).let { if (it === g) g else mudou(it) } }
         }
 
         private fun LivroCategorias.ler(c: List<String>) {
@@ -949,7 +1260,7 @@ class LivroCategorias {
                 "ordem-ms" -> ordemMs = c[1].toLong()
                 "ordem" -> lerGasto(c).let { ordens[it.id] = it }
                 "nao-volta" -> naoVoltam[c[1]] = c[2].toLong()
-                "escolhida" -> escolhidas[c[1]] = Escolhida(de64(c[2]), de64(c[3]), c.getOrNull(4) == "true")
+                "escolhida" -> escolhidas[c[1]] = Escolhida(de64(c[2]), de64(c[3]), c.getOrNull(4) == "true", c.getOrNull(5) ?: "")
                 "depois" -> paraDepois.add(de64(c[1]))
                 "regras" -> regras = c[1].toInt()
                 "apagamento" -> apagamentos.add(Apagamento(c[1].toLong(), c[2].toBooleanStrict()))
@@ -959,7 +1270,10 @@ class LivroCategorias {
                 "ap-extrato" -> apagamentos.last().marcas[c[1]] = c[2].toBooleanStrict()
                 "ap-repetido" -> apagamentos.last().repetidos[c[1]] = c[2]
                 "ap-lugar" -> apagamentos.last().lugares.add(lerLugar(c))
-                else -> if (c[0].startsWith("ap-guardado")) apagamentos.last().let { it.guardado = lerGuardado(it.guardado, c[0].removePrefix("ap-"), c) } else guardado = lerGuardado(guardado, c[0], c)
+                "fatura-linha" -> lerGasto(c).let { linhasDeFatura[it.id] = it }
+                else -> if (ehDoSaldo(c[0])) saldo = lerSaldo(saldo, c[0], c)
+                else if (ehDoSaldo(c[0].removePrefix("ap-"))) apagamentos.last().let { it.saldo = lerSaldo(it.saldo, c[0].removePrefix("ap-"), c) }
+                else if (c[0].startsWith("ap-guardado")) apagamentos.last().let { it.guardado = lerGuardado(it.guardado, c[0].removePrefix("ap-"), c) } else guardado = lerGuardado(guardado, c[0], c)
             }
         }
     }

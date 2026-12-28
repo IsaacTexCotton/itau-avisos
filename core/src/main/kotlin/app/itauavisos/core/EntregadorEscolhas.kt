@@ -23,7 +23,8 @@ object ContratoEscolhas {
 
     private fun escolha(g: Gasto): String = "{" + listOfNotNull(
         "\"id\":" + Json.texto(g.id),
-        "\"categoria\":" + Json.texto(g.categoria),
+        // Para o script, o que pagou a fatura de outro cartão é só dinheiro que mudou de lugar: a fatura já conta.
+        "\"categoria\":" + Json.texto(if (g.categoria == Categorias.FATURA) Categorias.E_MEU else g.categoria),
         "\"reembolso_de\":" + Json.texto(g.reembolsoDe),
         "\"sinal\":" + Json.texto(g.sinalCerto.name.lowercase()),
         "\"vez\":" + g.vez,

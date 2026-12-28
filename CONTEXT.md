@@ -33,6 +33,18 @@ _Avoid_: categoria, natureza
 O PDF da conta corrente que o Isaac baixa do Itaú e coloca no app. Cada linha confirmada vira movimento, como se tivesse chegado por aviso.
 _Avoid_: fatura (é a do cartão de crédito)
 
+**Livre para gastar**:
+O que há na conta menos o que falta pagar das faturas. Só aparece com o saldo e as faturas digitados; sem uma delas, o app mostra só "Na conta".
+_Avoid_: saldo (é o que o banco mostra), sobra, disponível
+
+**Na conta**:
+O saldo da conta corrente, do último valor digitado ou do extrato, com o que saiu e entrou depois. Não traz o cofrinho nem o limite.
+_Avoid_: livre, guardado
+
+**Fatura**:
+O que falta pagar de um cartão de crédito. A do Itaú é digitada em Conferir com o Itaú. A de outro banco tem total, vencimento e categoria, conta como gasto no mês em que vence, e é também o nome da categoria para onde vai o Pix que a paga.
+_Avoid_: boleto, extrato
+
 **Passagem**:
 Dinheiro que muda de lugar entre contas do próprio Isaac (conta, cofrinho, pagamento de fatura). Não é gasto nem entrada.
 _Avoid_: transferência

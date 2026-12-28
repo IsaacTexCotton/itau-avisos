@@ -11,6 +11,11 @@
     <string name="nome_guardado">Guardado</string>
     <string name="nome_digitar_guardado">Digitar o valor</string>
     <string name="nome_corrigir_guardado">Corrigir o valor</string>
+    <string name="nome_livre">Livre para gastar</string>
+    <string name="nome_conferir_conta">Conferir com o Itaú</string>
+    <string name="nome_faturas">Faturas</string>
+    <string name="nome_digitar_fatura">Digitar a fatura</string>
+    <string name="nome_mudar_total">Mudar o total</string>
     <string name="nome_relatorio">Relatório da leitura</string>
     <string name="widget_nome">Canhoto</string>
     <string name="widget_descricao">Mostra se a leitura dos avisos está funcionando e os 3 últimos movimentos.</string>

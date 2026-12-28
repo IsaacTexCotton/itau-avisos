@@ -26,10 +26,10 @@ import app.itauavisos.core.TextosGastos
 import app.itauavisos.core.TextosGuardado
 import app.itauavisos.core.ValorGuardado
 
-private val Context.letraGrande get() = resources.configuration.fontScale > 1.3f
+internal val Context.letraGrande get() = resources.configuration.fontScale > 1.3f
 
 /** Nome à esquerda e valor à direita (com letra grande, embaixo), numa parada só do leitor de tela. O valor nunca é cortado. */
-private fun Pecas.par(nome: String, valor: String): LinearLayout = (if (ctx.letraGrande) coluna() else linha()).apply {
+internal fun Pecas.par(nome: String, valor: String): LinearLayout = (if (ctx.letraGrande) coluna() else linha()).apply {
     if (ctx.letraGrande) addView(rotulo(nome, 15f)) else {
         gravity = Gravity.CENTER_VERTICAL
         addView(rotulo(nome, 15f), LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(10) })

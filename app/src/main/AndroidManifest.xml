@@ -77,6 +77,24 @@
             android:exported="false"
             android:label="@string/nome_guardado" />
         <activity
+            android:name=".TelaLivre"
+            android:exported="false"
+            android:label="@string/nome_livre" />
+        <activity
+            android:name=".TelaConferirConta"
+            android:exported="false"
+            android:label="@string/nome_conferir_conta"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+        <activity
+            android:name=".TelaFaturas"
+            android:exported="false"
+            android:label="@string/nome_faturas" />
+        <activity
+            android:name=".TelaDigitarFatura"
+            android:exported="false"
+            android:label="@string/nome_digitar_fatura"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+        <activity
             android:name=".TelaCorrigirGuardado"
             android:exported="false"
             android:label="@string/nome_corrigir_guardado"

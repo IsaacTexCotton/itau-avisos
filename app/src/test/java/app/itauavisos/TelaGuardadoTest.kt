@@ -275,12 +275,12 @@ class TelaGuardadoTest {
     @Test fun `quem so digitou o valor apaga, ve na lista e desfaz`() {
         digitar(200000)
         val t = abrir<TelaApagar>()
-        tocar(t, "Apagar o valor do Guardado")
+        tocar(t, "Apagar o que você digitou")
         val janela = ShadowAlertDialog.getLatestDialog() as AlertDialog
         janela.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); ShadowLooper.idleMainLooper()
         assertNull(total())
         val lista = abrir<TelaLista>()
-        assertTrue(textos(lista).any { it.startsWith("Você apagou o valor do Guardado.") })
+        assertTrue(textos(lista).any { it.startsWith("Você apagou o que tinha digitado.") })
         tocar(lista, "Desfazer")
         assertEquals(200000L, total())
     }
@@ -291,9 +291,9 @@ class TelaGuardadoTest {
         digitar(300000, "2027-03-22")
         val lista = abrir<TelaLista>()
         tocar(lista, "Apagar de vez")
-        assertEquals("O valor do Guardado que você apagou não volta mais.", shadowOf(ShadowAlertDialog.getLatestDialog() as AlertDialog).message.toString())
+        assertEquals("O saldo, as faturas e o valor do Guardado que você apagou não voltam mais.", shadowOf(ShadowAlertDialog.getLatestDialog() as AlertDialog).message.toString())
         tocar(lista, "Desfazer")
-        assertEquals("O valor que você digitou depois continua valendo.", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        assertEquals("O que você digitou depois continua valendo.", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         assertEquals(300000L, total())
     }
 

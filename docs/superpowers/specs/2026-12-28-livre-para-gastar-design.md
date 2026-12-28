@@ -50,6 +50,8 @@ com o extrato ou ao conferir, e a tela diz isso.
 No caderno (`LivroCategorias`), linhas que começam com `saldo`. A versão anterior as ignora.
 
 ## O que a prova não cobre
+Aviso de salário que chega depois de o dinheiro já estar no saldo digitado, sem ele ter lançado o salário: o app vai pela hora do aviso e soma de novo, até
+conferir ou colocar o extrato.
 Quem paga exatamente metade da fatura do Itaú num fim de semana e digita a outra metade antes de o banco lançar: o Livre fica alto até conferir de novo.
 Valores digitados errado, mais de um cartão do Itaú, feriado fora da lista e mudança no formato do extrato.
 

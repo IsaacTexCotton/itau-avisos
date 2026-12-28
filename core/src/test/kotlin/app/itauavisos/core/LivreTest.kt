@@ -1053,10 +1053,26 @@ class LivreTest {
         }
     }
 
-    @Test fun `salario e aviso depois do saldo do mesmo dia somam uma vez`() {
-        digita(100000); em("2027-03-01T12:00"); livro.lancarSalario(Apoio.id(900), 300000, agora)
-        livro.escolher(recebe("Empresa Exemplo", "3.000,00", "2027-03-01T14:00"), Categorias.SALARIO)
+    @Test fun `salario lancado no dia do saldo pode ja estar nele, e o aviso que chega depois nao soma`() {
+        // Ele digitou com o salário já na conta, e lançou porque o app não o mostrava. O aviso atrasou.
+        digita(400000); em("2027-03-01T08:05"); livro.lancarSalario(Apoio.id(900), 300000, agora)
         assertEquals(400000L, livre())
+        recebe("Empresa Exemplo", "3.000,00", "2027-03-01T14:00")
+        assertEquals(400000L, livre())
+    }
+
+    @Test fun `salario com aviso depois do saldo, lancado de novo por engano, soma uma vez`() {
+        digita(100000); recebe("Empresa Exemplo", "3.000,00", "2027-03-01T09:00")
+        em("2027-03-01T15:00"); livro.lancarSalario(Apoio.id(900), 300000, agora)
+        assertEquals(400000L, livre())
+    }
+
+    @Test fun `digitar de novo a fatura cuja anterior ja foi paga guarda de quem e o resto`() {
+        digita(1000000); val a = fatura(100000, "2027-03-10"); fatura(150000, "2027-04-10", comResto = true)
+        val p = livro.jaPaguei(a, "2027-03-01", 100000, false, agora)!!
+        fatura(150000, "2027-04-10")
+        livro.tirarJaPaguei(p)
+        assertEquals(850000L, livre())
     }
 
     @Test fun `digitar de novo a mesma fatura continua perguntando do resto`() {

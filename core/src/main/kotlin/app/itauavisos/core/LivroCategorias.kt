@@ -855,7 +855,9 @@ class LivroCategorias {
         val noDia = saldo.faturas.firstOrNull { it.cartao == doCartao && it.vence == vence }
         if (velha != null && noDia != null && noDia.codigo != velha.codigo) return null
         val mesma = velha ?: noDia
-        val restoDe = if (!comResto) "" else mesma?.restoDe?.ifEmpty { null } ?: (anteriorComResto(mesma?.codigo, nome, vence) ?: anteriores(mesma?.codigo, doCartao, vence).lastOrNull())?.fatura?.codigo.orEmpty()
+        // Digitou de novo a do mesmo dia, e não havia resto para a tela perguntar: vale a resposta de antes.
+        val semPergunta = codigo == null && mesma != null && anteriorComResto(null, nome, vence) == null
+        val restoDe = if (!comResto) (if (semPergunta) mesma.restoDe else "") else mesma?.restoDe?.ifEmpty { null } ?: (anteriorComResto(mesma?.codigo, nome, vence) ?: anteriores(mesma?.codigo, doCartao, vence).lastOrNull())?.fatura?.codigo.orEmpty()
         val nova = FaturaOutra(mesma?.codigo ?: PlanoExtrato.sha256("fatura|$doCartao|$vence|$agoraMs").take(TAMANHO_MARCA), doCartao, vence, total, restoDe, categoria, mesma?.ms ?: agoraMs)
         saldo = saldo.copy(
             faturas = saldo.faturas.filter { it.codigo != nova.codigo } + nova, encerrados = if (codigo == null) saldo.encerrados - doCartao else saldo.encerrados,

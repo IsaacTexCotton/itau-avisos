@@ -128,7 +128,7 @@ internal class ContaLivre(private val e: EstadoSaldo, todos: Collection<Gasto>, 
     private fun Gasto.soma() = entrou && especie != Especie.ESTORNO && categoria != Categorias.IGNORAR
 
     /**
-     * O salário lançado à mão que teve aviso é o mesmo dinheiro, e conta uma vez: sai o lançado e, se ele já estava no saldo digitado, o aviso também. O
+     * O salário lançado à mão que teve aviso é o mesmo dinheiro, e conta uma vez: sai o lançado e, se ele pode já estar no saldo digitado, o aviso também. O
      * aviso que ele mesmo pôs em Outras entradas é outro dinheiro; o que o app pôs sozinho pode ser o salário.
      */
     private fun salariosAvisados(todos: Collection<Gasto>): Set<String> {
@@ -138,7 +138,7 @@ internal class ContaLivre(private val e: EstadoSaldo, todos: Collection<Gasto>, 
             val par = livres.filter { it.centavos == m.centavos && diasEntre(Horas.dia(m.ms), Horas.dia(it.ms)) in -DIAS_PARA_CAIR..DIAS_PARA_CAIR }.minByOrNull { kotlin.math.abs(it.ms - m.ms) } ?: continue
             livres.remove(par)
             saem.add(m.id)
-            if (e.digitado != null && m.ms <= e.digitado.ms) saem.add(par.id)
+            if (e.digitado != null && (m.ms <= e.digitado.ms || (Horas.dia(m.ms) <= e.digitado.dia && par.ms > m.ms))) saem.add(par.id)
         }
         return saem
     }

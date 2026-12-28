@@ -195,7 +195,7 @@ O script não muda.
 
 | Caso | O que fazer | Esperado |
 |---|---|---|
-| Linha | Instale por cima e abra o app | Embaixo da parte laranja aparece "Guardado", com "Digitar" |
+| Linha | Instale por cima e abra o app | Aparece "Guardado", com "Digitar": embaixo da parte laranja ou, se há cards para organizar, logo depois das categorias |
 | Digitar | Some no Itaú o valor guardado de todos os cofrinhos, toque na linha e digite | A linha mostra o total |
 | Extrato novo | Uns dias depois, com dinheiro guardado ou retirado, coloque um extrato novo | O total muda sozinho, ou o app pergunta "É de um cofrinho?" |
 | Comparar | Toque na linha e compare com o Itaú | Só o rendimento de diferença. Se faltar um movimento, olhe com que palavras ele aparece no extrato |

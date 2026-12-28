@@ -133,6 +133,13 @@ class TelaGuardadoTest {
         assertTrue(linha(c.get()).contentDescription.startsWith("Guardado: R$ 5.000,00"))
     }
 
+    @Test fun `com cards para organizar, a linha vem depois das categorias e nao empurra nada`() {
+        extrato("2027-03-01", "2027-03-21", LinhaExtrato("2027-03-15", "PIX TRANSF", "FULANO EXEMPLO", -5000))
+        val t = abrir<TelaGastos>()
+        val ordem = vistas(raiz(t)).mapNotNull { it.contentDescription?.toString() }
+        assertTrue(ordem.toString(), ordem.indexOfFirst { it.startsWith("Guardado:") } > ordem.indexOfFirst { it.startsWith("Mercado") })
+    }
+
     @Test fun `com um card marcado, a linha tambem se refaz ao voltar`() {
         extrato("2027-03-01", "2027-03-21", LinhaExtrato("2027-03-15", "PIX TRANSF", "FULANO EXEMPLO", -5000))
         val c = Robolectric.buildActivity(TelaGastos::class.java).setup(); ShadowLooper.idleMainLooper()

@@ -45,7 +45,8 @@ O total nunca sai errado sem aviso, fora o que está em "O que o app não vê". 
   dia que não bate: são duas coisas.
 
 ## Telas
-- **Primeira tela:** uma linha embaixo da parte laranja. Com um card marcado ela não se redesenha, para as categorias não saírem do lugar.
+- **Primeira tela:** uma linha embaixo da parte laranja. Com cards para organizar, ela vem depois das categorias: total do mês, cards e categorias
+  continuam cabendo juntos, e nada sai do lugar no arraste.
 - **Guardado:** total, avisos, perguntas e de onde vem cada real. As linhas mais antigas que as 30 últimas viram uma só.
 - **Corrigir o valor:** a diferença aparece antes de confirmar.
 - **Extrato:** sem linha nova, e se os dias dele ajudam a conta, dá para "Marcar o período como conferido". No fim aparece o total do Guardado.

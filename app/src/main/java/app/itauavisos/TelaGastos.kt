@@ -99,8 +99,9 @@ class TelaGastos : Activity() {
         }
         organizar = BlocoOrganizar(this, rolagem, ::inicioDoMes, ::abrirCategoria, ::desenharNumeros)
         conteudo.addView(topo)
-        conteudo.addView(guardado, naMargem().apply { topMargin = p.dp(8) })
         conteudo.addView(organizar.vista, naMargem().apply { topMargin = p.dp(12) })
+        // Depois dos cards: o total do mês, os cards e as categorias precisam caber juntos na tela, e nada aqui tira as categorias do lugar.
+        conteudo.addView(guardado, naMargem().apply { topMargin = p.dp(12) })
         conteudo.addView(painel, naMargem())
         setContentView(rolagem)
         if (savedInstanceState == null) lerPedido(intent) else organizar.retomar(savedInstanceState.getString(ESCOLHIDO), savedInstanceState.getString(SEPARADO))
@@ -138,8 +139,6 @@ class TelaGastos : Activity() {
         super.onResume()
         Partida.aoMostrar(this)
         copia = guarda(this).ler()
-        // Ele pode ter mudado o Guardado na outra tela: aqui a linha se refaz mesmo com um card marcado.
-        guardadoNaTela = null
         organizar.recomecarVisita()
         atualizar()
         if (irParaOrganizar) organizar.porNaVista()
@@ -260,10 +259,9 @@ class TelaGastos : Activity() {
         desenharPainelSeMudou(dados, esperam)
     }
 
-    /** Uma linha só, de altura quase fixa. Com um card marcado ela espera: as categorias não podem sair do lugar. */
     private fun desenharGuardado(livro: LivroCategorias) {
         val g = livro.guardado(agora())
-        if (g == guardadoNaTela || (guardadoNaTela != null && organizar.escolhido != null)) return
+        if (g == guardadoNaTela) return
         guardadoNaTela = g
         guardado.removeAllViews()
         guardado.addView(p.linhaDoGuardado(g, letraGrande()) {

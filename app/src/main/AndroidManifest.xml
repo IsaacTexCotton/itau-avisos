@@ -73,6 +73,15 @@
             android:exported="false"
             android:label="@string/nome_apagar" />
         <activity
+            android:name=".TelaGuardado"
+            android:exported="false"
+            android:label="@string/nome_guardado" />
+        <activity
+            android:name=".TelaCorrigirGuardado"
+            android:exported="false"
+            android:label="@string/nome_corrigir_guardado"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+        <activity
             android:name=".TelaRelatorio"
             android:exported="false"
             android:label="@string/nome_relatorio" />

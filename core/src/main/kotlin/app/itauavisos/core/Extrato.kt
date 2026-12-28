@@ -9,8 +9,14 @@ data class Letra(val texto: String, val pagina: Int, val x: Float, val y: Float,
 /** Um lançamento do extrato. [dia] é "AAAA-MM-DD"; [centavos] é negativo quando o dinheiro saiu. */
 data class LinhaExtrato(val dia: String, val tipo: String, val descricao: String, val centavos: Long)
 
-/** [futuros]: quantos lançamentos futuros foram deixados de fora. [naoLidas]: linhas com valor que o app não entendeu, ou sem data. */
-data class Extrato(val linhas: List<LinhaExtrato>, val saldos: Map<String, Long>, val futuros: Int, val naoLidas: Int = 0)
+/**
+ * [futuros]: quantos lançamentos futuros foram deixados de fora. [naoLidas]: linhas com valor que o app não entendeu, ou sem data.
+ * [periodo] (primeiro e último dia) e [emissao]: o que o topo da primeira página diz, "AAAA-MM-DD"; null se ele não diz ou não combina com as linhas.
+ */
+data class Extrato(
+    val linhas: List<LinhaExtrato>, val saldos: Map<String, Long>, val futuros: Int, val naoLidas: Int = 0,
+    val periodo: Pair<String, String>? = null, val emissao: String? = null,
+)
 
 /**
  * Lê o extrato da conta do Itaú em PDF (docs/superpowers/specs/2026-12-22-extrato-pdf-design.md). O texto do PDF sai letra a letra e
@@ -28,6 +34,8 @@ object LeitorExtrato {
     private val reData = Regex("""^(\d{2})/(\d{2})/(\d{4})$""")
     private val reValor = Regex("""^([-−–]?)(?:R\$)?(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})([-−–]?)$""")
     private val reMenos = Regex("^[-−–]$")
+    private val reDataSolta = Regex("""\d{2}/\d{2}/\d{4}""")
+    private val reHora = Regex("""\d{1,2}[:h]\d{2}""")
     /** O título da parte, sozinho na linha: uma frase de rodapé sobre lançamentos futuros não esconde o que vem depois. */
     private val reFuturos = Regex("^(lancamentos|saidas|entradas)futur[ao]s.{0,12}$")
 
@@ -103,7 +111,26 @@ object LeitorExtrato {
             linhas.add(LinhaExtrato(a.dia.toString(), esconder(tipo), esconder(descricao), a.valor))
         }
         if (linhas.isEmpty()) return Resultado.Erro(Motivo.VAZIO)
-        return Resultado.Lido(Extrato(linhas, saldos, achadas.count { it.futura && it.valor != null }, naoLidas))
+        val (periodo, emissao) = lerTopo(filas, linhas)
+        return Resultado.Lido(Extrato(linhas, saldos, achadas.count { it.futura && it.valor != null }, naoLidas, periodo, emissao))
+    }
+
+    /** O período e o dia da emissão, escritos antes da primeira linha com data. Uma data que as linhas desmentem não vale. */
+    private fun lerTopo(filas: List<Fila>, linhas: List<LinhaExtrato>): Pair<Pair<String, String>?, String?> {
+        val topo = filas.takeWhile { f -> f.pagina == filas.first().pagina && (data(f.palavras.first().texto) == null || f.palavras.none { valor(it.texto) != null }) }.map { it.junto }
+        fun datas(t: String) = reDataSolta.findAll(t).mapNotNull { data(it.value)?.toString() }.toList()
+        val primeiro = linhas.minOf { it.dia }
+        val ultimo = linhas.maxOf { it.dia }
+        /** As datas na mesma linha ou, se ela não tem nenhuma, na de baixo. */
+        fun aqui(i: Int, t: String) = datas(t).ifEmpty { topo.getOrNull(i + 1)?.takeIf { "periodo" !in it }?.let { datas(it) }.orEmpty() }
+        val linhaDoPeriodo = topo.indexOfFirst { "periodo" in it }
+        val doPeriodo = if (linhaDoPeriodo < 0) emptyList() else aqui(linhaDoPeriodo, topo[linhaDoPeriodo].substringAfter("periodo")).take(2)
+        val periodo = doPeriodo.takeIf { it.size == 2 && it[0] <= primeiro && it[1] >= ultimo }?.let { it[0] to it[1] }
+        // Na dúvida, a mais antiga: vale menos dias, e nenhum dia incompleto passa por completo.
+        val emissao = topo.flatMapIndexed { i, t ->
+            if ("emiss" !in t && "emitid" !in t && !reHora.containsMatchIn(t)) emptyList() else if ("periodo" in t) datas(t) - doPeriodo.toSet() else aqui(i, t)
+        }.filter { it >= (periodo?.first ?: primeiro) }.minOrNull()
+        return periodo to emissao
     }
 
     /** Data no começo e dinheiro no fim. Null se a linha é outra coisa. */
@@ -339,8 +366,14 @@ object ConferenciaExtrato {
             internal set
     }
 
-    /** [juntados]: quantos dias com saldo só fecharam com um vizinho. [semCofrinho]: fechou deixando de fora cofrinho e aplicação. */
-    data class Conferido(val fecham: Set<String>, val naoFecham: List<Trecho>, val semSaldo: Set<String>, val juntados: Int = 0, val semCofrinho: Boolean = false)
+    /**
+     * [juntados]: quantos dias com saldo só fecharam com um vizinho. [semCofrinho]: fechou deixando de fora cofrinho e aplicação.
+     * [faltaCofrinho]: nesse caso, os trechos em que parece faltar uma linha do cofrinho ([linhaQueFalta]).
+     */
+    data class Conferido(
+        val fecham: Set<String>, val naoFecham: List<Trecho>, val semSaldo: Set<String>, val juntados: Int = 0, val semCofrinho: Boolean = false,
+        val faltaCofrinho: List<Trecho> = emptyList(),
+    )
 
     fun conferir(e: Extrato): Conferido = conferir(e, SALDOS_JUNTOS)
 
@@ -351,7 +384,28 @@ object ConferenciaExtrato {
         val semCofrinho = e.linhas.filterNot { PlanoExtrato.ehAplicacao(it) }
         val leituras = listOf(e.linhas to false) + if (semCofrinho.size < e.linhas.size) listOf(semCofrinho to true) else emptyList()
         // Na dúvida, todas as linhas e o saldo do fim do dia: minBy fica com a primeira.
-        return leituras.flatMap { (linhas, sem) -> listOf(0L, 1L).map { conferir(e.linhas, linhas, e.saldos, it, juntos).copy(semCofrinho = sem) } }.minBy { it.naoFecham.size }
+        val feitas = leituras.flatMap { (linhas, sem) -> listOf(0L, 1L).map { it to conferir(e.linhas, linhas, e.saldos, it, juntos).copy(semCofrinho = sem) } }
+        val (recuo, melhor) = feitas.minBy { it.second.naoFecham.size }
+        return if (melhor.semCofrinho) melhor.copy(faltaCofrinho = linhaQueFalta(e, semCofrinho, recuo)) else melhor
+    }
+
+    /**
+     * A soma fechou sem o cofrinho. Ou o saldo não traz mesmo o cofrinho, ou traz, e uma linha que o app não leu anula uma que ele leu. No segundo
+     * caso o saldo mudou no dia da linha lida, pelo valor dela, e voltou depois: os dias dessa volta que nem com o cofrinho fecham são os da falta.
+     */
+    private fun linhaQueFalta(e: Extrato, semCofrinho: List<LinhaExtrato>, recuo: Long): List<Trecho> {
+        val comEle = conferir(e.linhas, e.linhas, e.saldos, recuo, 1).naoFecham
+        val semEle = conferir(e.linhas, semCofrinho, e.saldos, recuo, 1).naoFecham
+        val dias = (e.linhas - semCofrinho.toSet()).map { it.dia }
+        val falta = ArrayList<Trecho>()
+        val volta = ArrayList<Trecho>()
+        for (t in semEle) {
+            volta.add(t)
+            if (volta.sumOf { it.diferenca } != 0L) continue
+            if (volta.any { v -> dias.any { it in v.de..v.ate } && comEle.none { it.de == v.de } }) falta += comEle.filter { it.de in volta.first().de..volta.last().de }
+            volta.clear()
+        }
+        return falta
     }
 
     /** [recuo] 0: o trecho vai do dia seguinte ao saldo de antes até o dia do saldo. 1: do dia do saldo de antes até a véspera. */

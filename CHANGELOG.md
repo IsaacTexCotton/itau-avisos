@@ -8,6 +8,22 @@ Segue o formato Keep a Changelog e versões SemVer.
 - **O GitHub publica o script sozinho** quando a mudança entra na main, no mesmo endereço, sem copiar e colar. Confere antes e depois, e volta à
   versão anterior se algo falhar. A autorização é feita uma vez (`docs/publicar-script.md`).
 
+## [0.16.0] - 2026-12-28
+
+### Adicionado (app 0.16.0, Guardado)
+- **Quanto você tem guardado nos cofrinhos do Itaú**, numa linha da primeira tela. Você digita o total uma vez; daí em diante o app soma o que
+  você guardou e tira o que retirou, pelo extrato em PDF. O rendimento não vem no extrato: entra quando você corrige o valor.
+- **A tela Guardado mostra de onde vem o número**, movimento por movimento, e até que dia a conta vale.
+- **Na dúvida, o app pergunta**: se um nome é de cofrinho, ou se o movimento já estava no valor que você digitou. A resposta vale para o mesmo
+  nome nos próximos extratos, e dá para desfazer ou responder de novo.
+- Se falta um pedaço do extrato, um dia não bate com o saldo ou uma linha do cofrinho ficou de fora, a primeira tela avisa.
+- Um extrato sem nada novo pode ser marcado como conferido, para a conta valer até ele.
+- Tudo fica no celular. Nem o valor nem os movimentos vão para a planilha ou para o e-mail.
+
+### Alterado (app 0.16.0)
+- "Apagar tudo" apaga também o valor do Guardado, e o Desfazer devolve. Apagar só o extrato volta ao valor que você digitou.
+- A linha do cofrinho no extrato já não é confundida com um Pix do mesmo valor.
+
 ## [0.15.1] - 2026-12-25
 
 ### Corrigido (app 0.15.1)

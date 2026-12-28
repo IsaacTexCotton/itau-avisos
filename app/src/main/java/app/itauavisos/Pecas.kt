@@ -22,7 +22,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /** As peças com que as telas se desenham: texto, botão, recado e moldura, iguais em todas. A letra vem do tema (Figtree). */
-internal class Pecas(private val ctx: Context) {
+internal class Pecas(internal val ctx: Context) {
     fun coluna() = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
     fun linha() = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
 

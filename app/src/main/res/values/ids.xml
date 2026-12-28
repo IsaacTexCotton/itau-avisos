@@ -2,4 +2,6 @@
 <resources>
     <!-- Com um id, o Android devolve a rolagem para o lugar quando refaz a tela. -->
     <item name="rolagem_gastos" type="id" />
+    <!-- O valor digitado continua no campo ao girar o celular. -->
+    <item name="valor_guardado" type="id" />
 </resources>

@@ -39,8 +39,10 @@ import kotlin.math.abs
 class TelaExtrato : Activity() {
     private lateinit var p: Pecas
     private var plano: PlanoExtrato? = null
-    /** Ele já digitou o valor do Guardado. */
-    private var temGuardado = false
+    /** Todas as linhas já entraram, e os dias deste extrato ajudam a conta do Guardado. */
+    private var serveAoGuardado = false
+    /** Na tela do fim, o total do Guardado: ele pode ir lá, responder e voltar. */
+    private var totalNoFim: TextView? = null
     /** Só contagens. Existe também quando a leitura falha. */
     private var relatorio: String? = null
     private val marcados = LinkedHashSet<String>()
@@ -141,7 +143,8 @@ class TelaExtrato : Activity() {
 
     private fun mostrarPlano(p: PlanoExtrato) {
         plano = p
-        temGuardado = Livro.ler(this).guardado(TelaGastos.agora()).valor != null
+        // Uma linha nova que ele desmarcou não é "nada novo": aí o botão continua pedindo uma linha.
+        serveAoGuardado = p.itens.none { it.situacao == SituacaoItem.NOVO && it.fecha != false } && p.cobertura.serve(Livro.ler(this).guardado(TelaGastos.agora()))
         marcados.clear()
         liberados.clear()
         p.itens.filter { it.marcado }.forEach { marcados.add(it.gasto.id) }
@@ -226,7 +229,7 @@ class TelaExtrato : Activity() {
 
     private fun contarMarcados() {
         // Sem nada novo, guardar ainda serve ao Guardado: diz que nesses dias não faltou movimento.
-        val soConferir = marcados.isEmpty() && temGuardado
+        val soConferir = marcados.isEmpty() && serveAoGuardado
         guardar.text = if (soConferir) "Marcar o período como conferido" else if (marcados.isEmpty()) "Guardar" else "Guardar ${marcados.size}"
         guardar.isEnabled = marcados.isNotEmpty() || soConferir
     }
@@ -358,8 +361,19 @@ class TelaExtrato : Activity() {
 
     // ---------- guardar ----------
 
+    override fun onResume() {
+        super.onResume()
+        mostrarTotalNoFim()
+    }
+
+    private fun mostrarTotalNoFim() {
+        val (valor, apoio) = TextosGuardado.linha(Livro.ler(this).guardado(TelaGastos.agora()))
+        totalNoFim?.text = "Guardado: $valor, $apoio."
+    }
+
     private fun guardarMarcados() {
-        val d = Livro.ler(this).podeDesfazer(TelaGastos.agora()) ?: return guardarMesmo()
+        // Sem linha nova, o Desfazer continua de pé.
+        val d = Livro.ler(this).podeDesfazer(TelaGastos.agora())?.takeIf { marcados.isNotEmpty() } ?: return guardarMesmo()
         AlertDialog.Builder(this)
             .setTitle("Guardar e perder o Desfazer?")
             .setMessage("Você apagou ${if (d.quantos == 0) "o valor do Guardado" else plural(d.quantos, "gasto", "gastos")} e ainda pode desfazer. Ao guardar este extrato isso acaba, para nada contar em dobro.")
@@ -385,13 +399,14 @@ class TelaExtrato : Activity() {
         val cards = livro.cardsDoExtrato(agora)
         val sozinhos = livro.todos.count { it.importadoMs == agora && it.especie != Especie.OUTRO && it.especie != Especie.ESTORNO && it.categoria.isNotEmpty() && !it.eleEscolheu }
         pagina {
-            addView(texto(if (entraram == 0) "Período conferido. Nenhum lançamento novo entrou." else "Guardei " + plural(entraram, "lançamento", "lançamentos") + ".", 17f, forte = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })
+            addView(texto(if (entraram == 0) "Período conferido para o Guardado. Nenhum lançamento novo entrou." else "Guardei " + plural(entraram, "lançamento", "lançamentos") + ".", 17f, forte = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })
             if (entraram > 0) addView(texto(if (novos == 0) "Todos já têm categoria." else plural(novos, "espera", "esperam") + " a sua categoria, " + (if (cards == 1) "num card só." else "em $cards cards, com os do mesmo lugar juntos. Comece pelos primeiros, que são os que mais pesam. O resto pode esperar: sem categoria, já conta no total."), 15f))
             if (sozinhos > 0) addView(texto(plural(sozinhos, "já entrou", "já entraram") + " na categoria que você escolheu antes para o lugar. Confira na lista.", 15f))
             if (entraram > 0) addView(texto("Eles ficam na lista por 60 dias a partir de hoje, e os totais ficam na primeira tela. Compras no crédito não vêm no extrato da conta. Pode apagar o PDF se quiser.", 15f, Cores.TINTA_CLARA))
             val g = livro.guardado(agora)
-            if (g.valor != null) TextosGuardado.linha(g).let { (valor, apoio) ->
-                addView(texto("Guardado: $valor, $apoio.", 15f, forte = g.confira))
+            if (g.valor != null) {
+                addView(texto("", 15f, forte = true).also { totalNoFim = it })
+                mostrarTotalNoFim()
                 addView(botao("Ver o Guardado") { startActivity(Intent(context, TelaGuardado::class.java)) })
             }
             if (livro.pendentes.isNotEmpty()) addView(botao("Organizar gastos", principal = true) { startActivity(TelaGastos.paraOrganizar(context)) })

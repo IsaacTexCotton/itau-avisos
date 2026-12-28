@@ -3,11 +3,13 @@ package app.itauavisos
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.Editable
 import android.text.TextWatcher
 import android.text.method.DigitsKeyListener
 import android.view.Gravity
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -43,8 +45,18 @@ private fun Pecas.par(nome: String, valor: String): LinearLayout = (if (ctx.letr
  * caderno do celular ([Livro]). Desenho em docs/superpowers/specs/2026-12-28-guardado-design.md.
  */
 class TelaGuardado : TelaDeTextos() {
-    /** A última resposta, enquanto a tela está aberta. */
-    private var ultima: RespostaGuardado? = null
+    /** As respostas dadas enquanto a tela está aberta, da primeira à última. Girar o celular não as perde. */
+    private var dadas = ArrayList<RespostaGuardado>()
+    /** Quando respondeu: o segundo toque de um toque duplo cairia na pergunta seguinte, que sobe para o mesmo lugar. */
+    private var respondeuEm = -ESPERA_MS
+
+    @Suppress("UNCHECKED_CAST")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        (lastNonConfigurationInstance as? ArrayList<RespostaGuardado>)?.let { dadas = it }
+    }
+
+    override fun onRetainNonConfigurationInstance(): Any = dadas
 
     override fun onResume() {
         super.onResume()
@@ -57,8 +69,12 @@ class TelaGuardado : TelaDeTextos() {
         Envio.pedirSeFalta(this)
     }
 
+    private var nomeDasPerguntas: View? = null
+
     private fun desenhar(): Unit = refazer {
-        val g = Livro.ler(this).guardado(TelaGastos.agora())
+        val livro = Livro.ler(this)
+        val g = livro.guardado(TelaGastos.agora())
+        if (dadas.isNotEmpty() && !livro.podeDesfazerResposta(dadas.last())) dadas.clear()
         val v = g.valor
         if (v == null) {
             texto(TelaCorrigirGuardado.COMO)
@@ -67,17 +83,20 @@ class TelaGuardado : TelaDeTextos() {
     }
 
     private fun montar(g: PainelGuardado, v: ValorGuardado) {
-        texto("Nos cofrinhos do Itaú, ${TextosGuardado.ateQuando(g, v)}:", cor = Cores.TINTA_CLARA, topo = 8)
-        if (!g.abaixoDeZero) por(p.rotulo(TextosGastos.reais(g.total!!), 38f, forte = true).apply { maxLines = 1; p.encolher(this, 18, 38); height = p.sp(48f) }, 0)
+        if (g.abaixoDeZero) texto("Nos cofrinhos do Itaú", cor = Cores.TINTA_CLARA, topo = 8) else {
+            texto("Nos cofrinhos do Itaú, ${TextosGuardado.ateQuando(g, v)}:", cor = Cores.TINTA_CLARA, topo = 8)
+            por(p.rotulo(TextosGastos.reais(g.total!!), 38f, forte = true).apply { maxLines = 1; p.encolher(this, 18, 38); height = p.sp(48f) }, 0)
+        }
         texto("Sem o rendimento desde ${TextosGuardado.curto(v.dia)}, que o extrato não mostra.", cor = Cores.TINTA_CLARA, topo = 2)
         TextosGuardado.avisos(g).forEach { por(p.recado(it), 12) }
         botao("Corrigir o valor", principal = true, topo = 12) { corrigir() }
         if (g.falta?.motivo == MotivoDaFalta.EXTRATO || g.deixados.isNotEmpty()) botao("Colocar o extrato (PDF)") { startActivity(Intent(this, TelaExtrato::class.java)) }
         if (g.emOutraCategoria > 0) botao("Abrir a Lista de gastos") { startActivity(Intent(this, TelaLista::class.java)) }
 
-        if (g.perguntas.isNotEmpty() || ultima != null) {
-            secao(if (g.perguntas.isEmpty()) "Tudo conferido" else "${g.perguntas.size} para conferir")
-            if (ultima != null) botao("Desfazer a última resposta") { desfazer() }
+        if (g.perguntas.isNotEmpty() || dadas.isNotEmpty()) {
+            secao(if (g.perguntas.isEmpty()) "Perguntas respondidas" else "${g.perguntas.size} para conferir")
+            nomeDasPerguntas = conteudo.getChildAt(conteudo.childCount - 1)
+            if (dadas.isNotEmpty()) botao("Desfazer a última resposta") { desfazer() }
             g.perguntas.forEach { perguntar(it, g) }
         }
 
@@ -89,20 +108,20 @@ class TelaGuardado : TelaDeTextos() {
         if (g.movimentos.isEmpty()) texto("Nenhum movimento do cofrinho depois disso, nos extratos que você colocou.", cor = Cores.TINTA_CLARA)
         TextosGuardado.observacoes(g).forEach { texto(it, topo = 12) }
         texto("O que você faz à noite ou no fim de semana pode aparecer no extrato só no dia útil seguinte.", tamanho = 13f, cor = Cores.TINTA_CLARA, topo = 12)
-        if (g.naoSao > 0) botao(if (g.naoSao == 1) "Rever o nome que não é de cofrinho" else "Rever os ${g.naoSao} nomes que não são de cofrinho", topo = 12) { rever() }
+        if (g.respostas > 0) botao(if (g.respostas == 1) "Rever a resposta que dei" else "Rever as ${g.respostas} respostas que dei", topo = 12) { rever() }
     }
 
     private fun perguntar(q: PerguntaGuardado, g: PainelGuardado) {
         texto(TextosGuardado.pergunta(q, g), topo = 14)
         val (sim, nao) = when (q) {
             is PerguntaGuardado.Nome -> ("É do cofrinho" to { it: LivroCategorias -> it.responderNome(q.ids, true) }) to ("Não é" to { it: LivroCategorias -> it.responderNome(q.ids, false) })
-            is PerguntaGuardado.Data -> ("Já estava" to { it: LivroCategorias -> it.responderData(q.id, true) }) to ("Foi depois" to { it: LivroCategorias -> it.responderData(q.id, false) })
+            is PerguntaGuardado.Data -> ("Foi antes" to { it: LivroCategorias -> it.responderData(q.id, true) }) to ("Foi depois" to { it: LivroCategorias -> it.responderData(q.id, false) })
         }
         // Lado a lado; com letra grande, um embaixo do outro.
         val grande = letraGrande
         por((if (grande) p.coluna() else p.linha()).apply {
             listOf(sim, nao).forEachIndexed { i, (nome, acao) ->
-                val b = p.botao(nome) { responder(acao) }
+                val b = p.botao(nome) { responder(acao) }.apply { tag = RESPOSTA }
                 // O leitor de tela ouve a que pergunta o botão responde.
                 b.contentDescription = "$nome. ${TextosGuardado.comSinal(q.centavos)} em ${TextosGuardado.curto(q.dia)}"
                 addView(b, if (grande) LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = p.dp(8) } else LinearLayout.LayoutParams(0, WRAP, 1f).apply { if (i > 0) marginStart = p.dp(8) })
@@ -111,33 +130,50 @@ class TelaGuardado : TelaDeTextos() {
     }
 
     private fun responder(acao: (LivroCategorias) -> RespostaGuardado?) {
+        if (SystemClock.uptimeMillis() - respondeuEm < ESPERA_MS) return
+        respondeuEm = SystemClock.uptimeMillis()
         val feito = Livro.tentar(this) { listOfNotNull(acao(it)) }
-        if (feito == null) avisar(Livro.SEM_GRAVAR) else feito.firstOrNull().let { r -> if (r == null) avisar("Este movimento mudou. Confira de novo.") else ultima = r }
+        if (feito == null) avisar(Livro.SEM_GRAVAR) else feito.firstOrNull().let { r -> if (r == null) avisar("Este movimento mudou. Confira de novo.") else dadas.add(r) }
         Envio.pedirSeFalta(this)
         desenhar()
+        irParaAsPerguntas()
+    }
+
+    /** O botão tocado sumiu: o leitor de tela ouve quantas faltam, e o teclado para na próxima. */
+    private fun irParaAsPerguntas() {
+        val nome = nomeDasPerguntas ?: return
+        conteudo.post {
+            nome.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+            if (!conteudo.isInTouchMode) (conteudo.findViewWithTag<View>(RESPOSTA) ?: conteudo.getChildAt(conteudo.indexOfChild(nome) + 1))?.requestFocus()
+        }
     }
 
     private fun desfazer() {
-        val r = ultima ?: return
+        val r = dadas.lastOrNull() ?: return
         val voltou = Livro.tentar(this) { it.desfazerResposta(r) }
         avisar(when (voltou) { null -> Livro.SEM_GRAVAR; true -> "Resposta desfeita."; false -> "Algo mudou depois da resposta. Confira de novo." })
-        if (voltou != null) ultima = null
+        if (voltou != null) dadas.removeAt(dadas.lastIndex)
         Envio.pedirSeFalta(this)
         desenhar()
+        irParaAsPerguntas()
     }
 
     private fun rever() {
-        if (Livro.tentar(this) { it.reverNomes() } == null) avisar(Livro.SEM_GRAVAR)
-        ultima = null
+        if (Livro.tentar(this) { it.reverRespostas() } == null) avisar(Livro.SEM_GRAVAR)
+        dadas.clear()
+        Envio.pedirSeFalta(this)
         desenhar()
+        irParaAsPerguntas()
     }
 
-    private fun corrigir() { ultima = null; startActivity(Intent(this, TelaCorrigirGuardado::class.java)) }
+    private fun corrigir() = startActivity(Intent(this, TelaCorrigirGuardado::class.java))
     private fun avisar(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
 
     internal companion object {
         /** Os mais antigos viram uma linha só, com a soma. */
         const val NA_LISTA = 30
+        const val ESPERA_MS = 400L
+        private const val RESPOSTA = "resposta"
     }
 }
 
@@ -146,8 +182,10 @@ class TelaCorrigirGuardado : TelaDeTextos() {
     private lateinit var campo: EditText
     private lateinit var confirmar: Button
     private lateinit var diferenca: LinearLayout
+    private var mostrado = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (Livro.ler(this).guardado(TelaGastos.agora()).valor == null) setTitle(R.string.nome_digitar_guardado)
         super.onCreate(savedInstanceState)
         val g = Livro.ler(this).guardado(TelaGastos.agora())
         texto(COMO)
@@ -184,6 +222,10 @@ class TelaCorrigirGuardado : TelaDeTextos() {
     private fun conferir(g: PainelGuardado) {
         val novo = Dinheiro.lerComZero(campo.text.toString())
         confirmar.isEnabled = novo != null
+        // Refazer a cada tecla faria o leitor de tela repetir a mesma frase.
+        val agora = novo?.toString() ?: if (campo.text.isEmpty()) "" else "errado"
+        if (agora == mostrado) return
+        mostrado = agora
         diferenca.removeAllViews()
         fun mais(v: View) = diferenca.addView(v, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = p.dp(8) })
         if (novo == null) {

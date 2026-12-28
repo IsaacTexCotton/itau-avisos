@@ -137,8 +137,12 @@ class TelaLista : TelaDeTextos() {
         }
         botao("Desfazer", principal = true) {
             aviso(try {
-                val n = Livro.desfazerApagar(this, TelaGastos.agora())
-                if (n == 0) (if (Livro.ler(this).guardado(TelaGastos.agora()).valor != null && d.quantos == 0) "O valor do Guardado voltou." else "O prazo para desfazer acabou.") else if (n == 1) "1 gasto voltou." else "$n gastos voltaram."
+                val agora = TelaGastos.agora()
+                val antes = Livro.ler(this)
+                val n = Livro.desfazerApagar(this, agora)
+                if (antes.podeDesfazer(agora) == null) "O prazo para desfazer acabou."
+                else if (n == 0) (if (antes.guardado(agora).valor == null) "O valor do Guardado voltou." else "O valor que você digitou depois continua valendo.")
+                else if (n == 1) "1 gasto voltou." else "$n gastos voltaram."
             } catch (e: IOException) { Livro.SEM_GRAVAR })
             desenhar()
         }
@@ -148,7 +152,7 @@ class TelaLista : TelaDeTextos() {
     private fun confirmarDeVez() {
         AlertDialog.Builder(this)
             .setTitle("Apagar a cópia do Desfazer?")
-            .setMessage("Os gastos que você apagou não voltam mais.")
+            .setMessage(if (Livro.ler(this).podeDesfazer(TelaGastos.agora())?.quantos == 0) "O valor do Guardado que você apagou não volta mais." else "Os gastos que você apagou não voltam mais.")
             .setPositiveButton("Apagar de vez") { _, _ ->
                 aviso(try { Livro.apagarDeVez(this, TelaGastos.agora()); "Apagado de vez." } catch (e: IOException) { Livro.SEM_GRAVAR })
                 desenhar()

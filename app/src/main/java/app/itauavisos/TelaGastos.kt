@@ -138,6 +138,8 @@ class TelaGastos : Activity() {
         super.onResume()
         Partida.aoMostrar(this)
         copia = guarda(this).ler()
+        // Ele pode ter mudado o Guardado na outra tela: aqui a linha se refaz mesmo com um card marcado.
+        guardadoNaTela = null
         organizar.recomecarVisita()
         atualizar()
         if (irParaOrganizar) organizar.porNaVista()

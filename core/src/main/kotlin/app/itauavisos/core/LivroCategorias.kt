@@ -330,7 +330,7 @@ class LivroCategorias {
             val marca = i.gasto.id.take(TAMANHO_MARCA)
             doExtrato[marca] = doExtrato[marca] == true || i.gasto.id in gastos || i.situacao == SituacaoItem.JA_AVISADO || i.situacao == SituacaoItem.JA_ENTROU
         }
-        if (cobertura != null) guardado = guardado.conferir(cobertura, itens.filter { ficouSemCofrinho(it) }.map { Horas.dia(it.gasto.ms) }.toSet())
+        if (cobertura != null) guardado = guardado.conferir(cobertura, diasSemCofrinho(itens))
         return entraram
     }
 
@@ -701,16 +701,23 @@ class LivroCategorias {
         return if (sim) g.copy(cofrinho = Cofrinho.SIM, categoria = Categorias.E_MEU, origem = Origem.APP) else g.copy(cofrinho = Cofrinho.NAO)
     }
 
-    /** Uma linha que pode ser do cofrinho não está no caderno, nem lida de outro jeito. */
-    private fun ficouSemCofrinho(i: ItemExtrato): Boolean {
-        val g = i.gasto
-        return (g.cofrinho == Cofrinho.SIM || g.cofrinho == Cofrinho.TALVEZ) && !temGasto(g.id) &&
-            importados().none { it.cofrinho != Cofrinho.FORA && it.centavos == g.centavos && it.sinal == g.sinal && Horas.dia(it.ms) == Horas.dia(g.ms) }
+    /**
+     * Os dias em que o extrato tem mais linhas que podem ser do cofrinho do que o caderno. Conta por dia, valor e sentido, porque a mesma linha pode
+     * ter sido lida de outro jeito antes, e porque duas iguais no mesmo dia são dois movimentos.
+     */
+    private fun diasSemCofrinho(itens: List<ItemExtrato>): Set<String> {
+        fun chave(g: Gasto) = Triple(Horas.dia(g.ms), g.centavos, g.sinal)
+        val noCaderno = importados().filter { it.cofrinho != Cofrinho.FORA }.groupingBy { chave(it) }.eachCount()
+        return itens.map { it.gasto }.filter { it.cofrinho == Cofrinho.SIM || it.cofrinho == Cofrinho.TALVEZ }.groupBy { chave(it) }
+            .filter { (c, linhas) -> linhas.any { !temGasto(it.id) } && linhas.size > (noCaderno[c] ?: 0) }.keys.map { it.first }.toSet()
     }
 
-    /** O Guardado pergunta sobre ela, ou ela é do cofrinho e está sem categoria: sem o nome, ele não teria como responder. */
-    private fun esperaNoGuardado(g: Gasto): Boolean = guardado.valor?.let { Horas.dia(g.ms) >= it.dia } == true &&
-        (ContaGuardado.podeSer(g) || (g.cofrinho == Cofrinho.SIM && g.categoria.isEmpty()))
+    /**
+     * A linha ainda pode mudar a conta do Guardado: ele pode responder, responder de novo ([reverRespostas]) ou trocar a categoria. Sem o nome dela,
+     * não teria como.
+     */
+    private fun esperaNoGuardado(g: Gasto): Boolean = guardado.valor?.let { Horas.dia(g.ms) >= it.dia } == true && g.importadoMs > 0 &&
+        (ContaGuardado.podeSer(g) || (g.cofrinho == Cofrinho.SIM && g.categoria != Categorias.E_MEU) || EstadoGuardado.chaveDoNome(g) in guardado.nomes)
 
     /**
      * É de um cofrinho? Vale para [ids], que têm o mesmo nome, e para as próximas linhas com ele. Sim também põe em É meu, e sai dos gastos. Null se
@@ -724,7 +731,8 @@ class LivroCategorias {
                 gastos[g.id] = when {
                     !ehCofrinho -> g.copy(cofrinho = Cofrinho.NAO)
                     g.categoria == Categorias.E_MEU -> g.copy(cofrinho = Cofrinho.SIM)
-                    else -> mudou(g.copy(cofrinho = Cofrinho.SIM, categoria = Categorias.E_MEU, reembolsoDe = "", origem = Origem.VOCE, segue = "", grupo = false))
+                    // Como a escolha num card de vários: foi ele, e [reverRespostas] sabe que veio daqui.
+                    else -> mudou(g.copy(cofrinho = Cofrinho.SIM, categoria = Categorias.E_MEU, reembolsoDe = "", origem = Origem.APP, segue = "", grupo = true))
                 }
             }
         }
@@ -744,18 +752,29 @@ class LivroCategorias {
         return RespostaGuardado(mudaram, mudaram.mapValues { gastos.getValue(it.key) }, estado, novo)
     }
 
-    /** False se algo mudou depois da resposta: aí nada volta. */
+    /** Nada mudou depois da resposta, nem entrou outra linha que a seguiu. */
+    fun podeDesfazerResposta(r: RespostaGuardado): Boolean {
+        val nomes = (r.estadoDepois.nomes.entries - r.antes.nomes.entries).map { it.key }
+        return guardado == r.estadoDepois && r.depois.all { (id, g) -> gastos[id]?.copy(enviada = g.enviada) == g } &&
+            gastos.values.none { it.importadoMs > 0 && it.id !in r.depois && it.cofrinho in SO_RESPONDIDOS && EstadoGuardado.chaveDoNome(it) in nomes }
+    }
+
+    /** False se já não dá ([podeDesfazerResposta]): aí nada volta. */
     fun desfazerResposta(r: RespostaGuardado): Boolean {
-        if (guardado != r.estadoDepois || r.depois.any { (id, g) -> gastos[id]?.copy(enviada = g.enviada) != g }) return false
+        if (!podeDesfazerResposta(r)) return false
         guardado = r.antes
         r.gastos.forEach { (id, g) -> gastos[id] = if (g.categoria == r.depois.getValue(id).categoria) g.copy(enviada = gastos.getValue(id).enviada) else mudou(g) }
         return true
     }
 
-    /** Esquece os "não é de cofrinho": o app volta a perguntar. */
-    fun reverNomes() {
-        guardado = guardado.copy(nomes = guardado.nomes.filterValues { it })
-        gastos.values.filter { it.cofrinho == Cofrinho.NAO }.forEach { gastos[it.id] = it.copy(cofrinho = Cofrinho.TALVEZ) }
+    /** Esquece as respostas: o app volta a perguntar. O É meu que veio de um "é de cofrinho" sai junto; o que ele pôs à mão fica. */
+    fun reverRespostas() {
+        val nomes = guardado.nomes.keys
+        guardado = guardado.copy(nomes = emptyMap(), datas = emptyMap())
+        gastos.values.filter { it.importadoMs > 0 && it.cofrinho in SO_RESPONDIDOS && EstadoGuardado.chaveDoNome(it) in nomes }.forEach { g ->
+            val tirar = g.cofrinho == Cofrinho.SIM && g.categoria == Categorias.E_MEU && g.origem == Origem.APP
+            gastos[g.id] = if (tirar) mudou(g.copy(cofrinho = Cofrinho.TALVEZ, categoria = "", origem = Origem.NINGUEM, grupo = false)) else g.copy(cofrinho = Cofrinho.TALVEZ)
+        }
     }
 
     // ---------- envio e limpeza ----------
@@ -858,6 +877,7 @@ class LivroCategorias {
         internal const val TAMANHO_MARCA = 16
         /** O script também compara só os 32 primeiros. */
         private const val TAMANHO_CODIGO = 32
+        private val SO_RESPONDIDOS = setOf(Cofrinho.SIM, Cofrinho.NAO)
         private val LEMBRAVEIS = setOf(Especie.COMPRA, Especie.PIX_ENVIADO, Especie.PIX_RECEBIDO)
 
         /**

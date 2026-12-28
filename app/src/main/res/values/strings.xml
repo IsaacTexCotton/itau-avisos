@@ -9,6 +9,7 @@
     <string name="nome_extrato">Colocar o extrato</string>
     <string name="nome_apagar">Apagar histórico</string>
     <string name="nome_guardado">Guardado</string>
+    <string name="nome_digitar_guardado">Digitar o valor</string>
     <string name="nome_corrigir_guardado">Corrigir o valor</string>
     <string name="nome_relatorio">Relatório da leitura</string>
     <string name="widget_nome">Canhoto</string>

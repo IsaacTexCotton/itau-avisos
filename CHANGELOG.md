@@ -15,7 +15,7 @@ Segue o formato Keep a Changelog e versões SemVer.
   você guardou e tira o que retirou, pelo extrato em PDF. O rendimento não vem no extrato: entra quando você corrige o valor.
 - **A tela Guardado mostra de onde vem o número**, movimento por movimento, e até que dia a conta vale.
 - **Na dúvida, o app pergunta**: se um nome é de cofrinho, ou se o movimento já estava no valor que você digitou. A resposta vale para o mesmo
-  nome nos próximos extratos e pode ser desfeita.
+  nome nos próximos extratos, e dá para desfazer ou responder de novo.
 - Se falta um pedaço do extrato, um dia não bate com o saldo ou uma linha do cofrinho ficou de fora, a primeira tela avisa.
 - Um extrato sem nada novo pode ser marcado como conferido, para a conta valer até ele.
 - Tudo fica no celular. Nem o valor nem os movimentos vão para a planilha ou para o e-mail.

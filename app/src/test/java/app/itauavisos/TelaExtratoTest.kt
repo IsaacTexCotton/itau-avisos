@@ -290,12 +290,21 @@ class TelaExtratoTest {
         tocar(t, "Marcar o período como conferido")
         assertEquals(antes, Livro.ler(app).todos.size)
         val fim = textos(t)
-        assertTrue(fim.toString(), "Período conferido. Nenhum lançamento novo entrou." in fim)
+        assertTrue(fim.toString(), "Período conferido para o Guardado. Nenhum lançamento novo entrou." in fim)
         assertFalse(fim.toString(), fim.any { it.startsWith("Eles ficam na lista") || it.startsWith("Todos já têm") })
         assertTrue(fim.toString(), fim.any { it.startsWith("Guardado: R$ ") })
         foto("49-extrato-conferido", t)
         tocar(t, "Ver o Guardado")
         assertEquals(TelaGuardado::class.java.name, shadowOf(t).nextStartedActivity.component?.className)
+    }
+
+    @Test fun `extrato que nao ajuda o Guardado nao oferece conferir`() {
+        val t = comExtrato()
+        tocar(t, "Guardar ")
+        // Digitado depois do último dia do extrato: ele não diz nada do que veio depois.
+        Livro.guarda(app).mudar { it.digitarGuardado(100000, agora) }
+        tocar(t, "Colocar outro PDF"); tocar(t, "Escolher o PDF"); escolher(t, inventado())
+        assertFalse(botao(t, "Guardar").isEnabled)
     }
 
     @Test fun `quem apagou so o valor do Guardado le isso ao guardar o extrato`() {

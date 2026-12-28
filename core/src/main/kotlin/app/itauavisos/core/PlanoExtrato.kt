@@ -61,8 +61,8 @@ class PlanoExtrato private constructor(
             val conferido = ConferenciaExtrato.conferir(extrato)
             val deOutroJeito = lidasDeOutroJeito(gastos, livro)
             // A linha que já entrou continua dona do aviso dela; só a que virou gasto próprio não tem aviso.
-            // O Itaú não avisa o cofrinho: a linha dele não é o Pix de mesmo valor.
-            val pares = casar(gastos.filter { it.cofrinho != Cofrinho.SIM && !livro.temGasto(it.id) && deOutroJeito.getOrDefault(it.id, it) != null }, livro.avisosParaCasar())
+            // O Itaú não avisa o cofrinho: a linha dele não é o Pix de mesmo valor. Um Pix que ele disse ser do cofrinho ainda tem o aviso dele.
+            val pares = casar(gastos.filter { (it.cofrinho != Cofrinho.SIM || it.especie != Especie.OUTRO) && !livro.temGasto(it.id) && deOutroJeito.getOrDefault(it.id, it) != null }, livro.avisosParaCasar())
             val itens = deHoje.zip(gastos) { l, g ->
                 val marca = livro.marcaDoExtrato(g.id)
                 val (situacao, par) = when {

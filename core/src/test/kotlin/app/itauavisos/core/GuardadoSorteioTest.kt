@@ -11,7 +11,9 @@ import kotlin.test.assertTrue
 /**
  * A prova do Guardado com o código de verdade: sorteia guardar, retirar, extratos (inteiros, dos últimos dias, de mês fechado), linhas não lidas
  * ou deixadas de fora, nomes que o app não conhece, respostas (certas) ou silêncio, apagar, desfazer e a limpeza dos 60 dias. Sempre que a tela
- * não pede para conferir, o total tem que ser o certo pela data do extrato. Tudo inventado.
+ * não pede para conferir, o total tem que ser o certo pela data do extrato. Uma parte das histórias tem valores que se repetem, PDF tirado dias
+ * antes de entrar no app, topo que o app não leu, período que termina no fim do mês e saldo que não
+ * traz o cofrinho. Tudo inventado.
  */
 class GuardadoSorteioTest {
     private class Mov(val hora: LocalDateTime, val centavos: Long, val nome: Int)       // nome 0: cofrinho; 1: cofrinho com nome próprio; 2: não é cofrinho
@@ -31,13 +33,17 @@ class GuardadoSorteioTest {
 
     private fun historia(r: Random, atrasa: Boolean) {
         fun quando() = inicio.plusDays(r.nextLong(150)).plusMinutes(r.nextLong(121, 1429))
-        val movs = List(r.nextInt(3, 30)) { Mov(quando(), (if (r.nextInt(3) == 0) -1 else 1) * r.nextLong(1000, 50000), if (r.nextInt(10) > 1) 0 else r.nextInt(1, 3)) }
+        val iguais = r.nextInt(3) == 0
+        val antigo = r.nextInt(3) == 0
+        val topoRuim = r.nextInt(3) == 0
+        val saldoSem = r.nextInt(4) == 0
+        val movs = List(r.nextInt(3, 30)) { Mov(quando(), (if (r.nextInt(3) == 0) -1 else 1) * (if (iguais) r.nextLong(1, 4) * 10000 else r.nextLong(1000, 50000)), if (r.nextInt(10) > 1) 0 else r.nextInt(1, 3)) }
         val conhecidas = movs.map { m ->
             val (tipo, desc) = when (m.nome) { 0 -> (if (m.centavos > 0) "SAÍDA APLIC AUTOMAT" else "RESGATE") to "COFRINHOS"; 1 -> (if (m.centavos > 0) "DINHEIRO GUARDADO" else "RESGATE") to "VIAGEM"; else -> "RESGATE" to "CDB EXEMPLO" }
             datado(m.hora, atrasa).let { Linha(m, it, m.hora, LinhaExtrato(it.toString(), tipo, desc, -m.centavos)) }
         } + List(60) { quando().let { q -> Linha(null, q.toLocalDate(), q, LinhaExtrato(q.toLocalDate().toString(), "COMPRA DÉBITO", "LOJA ${it % 7}", -r.nextLong(100, 90000))) } }
         val linhas = conhecidas.sortedBy { it.dia }
-        val perdidas = linhas.filter { r.nextInt(100) < 2 }.toSet()          // o app nunca consegue ler
+        val perdidas = linhas.filter { r.nextInt(100) < 2 && !(saldoSem && it.mov != null) }.toSet()          // o app nunca consegue ler; sem o saldo, só a frase da tela avisa
         val modo = r.nextInt(3)
         val acoes = (List(r.nextInt(2, 9)) { "extrato" } + List(r.nextInt(1, 4)) { "digita" } + List(r.nextInt(3)) { listOf("apaga", "apaga tudo").random(r) } + List(r.nextInt(2)) { "desfaz" }).map { quando() to it }.sortedBy { it.first }
 
@@ -53,13 +59,17 @@ class GuardadoSorteioTest {
                 "apaga tudo" -> if (livro.apagar(tudo = true, agoraMs = ms(agora)) != null) { guardado = digitou; digitou = null }
                 "desfaz" -> livro.podeDesfazer(ms(agora))?.let { if (it.tudo) digitou = digitou ?: guardado; livro.desfazerApagar(ms(agora)) }
                 else -> {
-                    val hoje = agora.toLocalDate()
+                    val tirado = if (antigo) agora.minusDays(r.nextLong(25)) else agora
+                    val hoje = tirado.toLocalDate()
                     val (de, ate) = when (modo) { 0 -> inicio.toLocalDate() to hoje; 1 -> hoje.minusDays(r.nextLong(5, 60)) to hoje; else -> hoje.withDayOfMonth(1).minusDays(1).let { it.withDayOfMonth(1) to it } }
-                    val feitas = linhas.filter { it.hora <= agora && it.dia <= hoje }
+                    val feitas = linhas.filter { it.hora <= tirado && it.dia <= hoje }
                     val dele = feitas.filter { it.dia in de..ate && it !in perdidas }.map { it.linha }
                     if (dele.isEmpty()) continue
-                    val saldos = generateSequence(de.minusDays(1)) { it.plusDays(1) }.takeWhile { it <= ate }.associate { d -> d.toString() to 5_000_000 + feitas.filter { it.dia <= d }.sumOf { it.linha.centavos } }
-                    val p = PlanoExtrato.montar(Extrato(dele, saldos, 0, 0, de.toString() to ate.toString(), hoje.toString()), livro, ms(agora))
+                    val saldos = generateSequence(de.minusDays(1)) { it.plusDays(1) }.takeWhile { it <= ate }.associate { d -> d.toString() to 5_000_000 + feitas.filter { it.dia <= d && !(saldoSem && it.mov?.nome == 0) }.sumOf { it.linha.centavos } }
+                    val p = PlanoExtrato.montar(Extrato(
+                        dele, saldos, 0, 0, if (topoRuim && r.nextBoolean()) null else de.toString() to (if (topoRuim && ate == hoje) hoje.withDayOfMonth(hoje.lengthOfMonth()) else ate).toString(),
+                        if (topoRuim && r.nextBoolean()) null else hoje.toString(),
+                    ), livro, ms(agora))
                     livro.importar(p.itens, p.itens.filter { it.marcado && r.nextInt(100) >= 3 }.map { it.gasto.id }.toSet(), ms(agora), emptySet(), p.cobertura)
                     if (livro.podeDesfazer(ms(agora)) == null) guardado = null
                 }
@@ -67,12 +77,15 @@ class GuardadoSorteioTest {
             val antes = livro.guardado(ms(agora))
             for (q in antes.perguntas) if (r.nextInt(10) < 7) when (q) {
                 is PerguntaGuardado.Nome -> livro.responderNome(q.ids, "CDB" !in q.quem)
-                is PerguntaGuardado.Data -> conhecidas.first { it.mov?.nome != 2 && it.dia.toString() == q.dia && it.mov?.centavos == q.centavos }.let { livro.responderData(q.id, it.hora <= digitou!!) }
+                // Duas iguais, uma de antes e outra de depois: nem ele saberia qual é qual.
+                is PerguntaGuardado.Data -> conhecidas.filter { it.mov?.nome != 2 && it.dia.toString() == q.dia && it.mov?.centavos == q.centavos }.map { it.hora <= digitou!! }.distinct().singleOrNull()?.let { livro.responderData(q.id, it) }
             }
             livro = LivroCategorias.deTexto(livro.paraTexto())
             val p = livro.guardado(ms(agora))
             assertEquals(digitou != null, p.valor != null, "$acao $agora")
             val a = digitou ?: continue
+            // Com valores repetidos não dá para saber qual das linhas depois do último dia completo entrou.
+            if (iguais && (p.depois > 0 || p.ate == null)) continue
             val noCaderno = livro.importados().groupBy { Triple(Horas.dia(it.ms), it.centavos, it.sinal) }
             val certo = p.valor!!.centavos + conhecidas.filter { c ->
                 c.mov != null && c.mov.nome < 2 && c.hora > a && c.hora <= agora && ((p.ate != null && c.dia.toString() <= p.ate) ||
@@ -86,7 +99,7 @@ class GuardadoSorteioTest {
     @Test fun `o total nunca sai errado calado`() {
         val semente = System.getProperty("semente")?.toInt() ?: 7
         val r = Random(semente)
-        repeat(System.getProperty("historias")?.toInt() ?: 1200) { historia(r, atrasa = it % 2 == 0) }
+        repeat(System.getProperty("historias")?.toInt() ?: 2000) { historia(r, atrasa = it % 2 == 0) }
         println("GUARDADO certo sem aviso ${conta[0]}, certo com aviso ${conta[1]}, errado com aviso ${conta[3]}, errado sem aviso ${conta[2]}")
         assertTrue(conta[0] > 1000 && conta[3] > 100, "o sorteio precisa passar pelos casos: ${conta.toList()}")
     }

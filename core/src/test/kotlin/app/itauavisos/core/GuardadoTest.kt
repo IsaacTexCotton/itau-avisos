@@ -182,11 +182,11 @@ class GuardadoTest {
         assertEquals("" to 200000L, livro.gasto(id)!!.categoria to total())
         assertEquals(1, painel().perguntas.size)
         livro.responderNome(listOf(id), false)
-        assertEquals(1, painel().naoSao)
+        assertEquals(1, painel().respostas)
         reabrir()
-        livro.reverNomes()
+        livro.reverRespostas()
         assertEquals(1, painel().perguntas.size)
-        assertEquals(0, painel().naoSao)
+        assertEquals(0, painel().respostas)
     }
 
     // ---------- "já estava no valor que você digitou?" ----------
@@ -355,12 +355,30 @@ class GuardadoTest {
         assertEquals(setOf("DINHEIRO GUARDADO: VIAGEM", "RESGATE: CDB EXEMPLO"), livro.todos.map { it.quem }.toSet(), "as outras saem da lista")
         livro.responderNome(livro.todos.filter { "VIAGEM" in it.quem }.map { it.id }, true)
         assertEquals(238400L, total())
-        // Respondida, ela também sai da lista, e continua na conta.
+        // Respondida, ela fica na lista, para ele poder responder de novo.
         livro.responderNome(livro.todos.filter { "CDB" in it.quem }.map { it.id }, false)
         while (livro.paraEnviar(50).isNotEmpty()) livro.marcarEnviadas(livro.paraEnviar(50))
         livro.limpar(ms("2027-05-02")); reabrir()
-        assertEquals(0, livro.todos.size)
+        assertEquals(2, livro.todos.size)
         assertEquals(238400L, total())
+        livro.reverRespostas()
+        assertEquals(2, painel().perguntas.count { it is PerguntaGuardado.Nome })
+        assertEquals("", livro.todos.single { "VIAGEM" in it.quem }.categoria, "o É meu que veio da resposta sai com ela")
+    }
+
+    @Test fun `responder de novo desfaz um sim errado, mas nao o É meu que ele pos a mao`() {
+        digitar("2027-01-05", 200000)
+        importar("2027-01-20", "2027-01-01", l("2027-01-13", "RESGATE", "CDB EXEMPLO", 900), l("2027-01-14", "CREDITO ESTRANHO", "", 500))
+        val estranho = livro.todos.single { "ESTRANHO" in it.quem }.id
+        livro.corrigir(estranho, Categorias.E_MEU, "", Alcance.SO_ESTE)
+        painel().perguntas.filterIsInstance<PerguntaGuardado.Nome>().forEach { livro.responderNome(it.ids, true) }
+        assertEquals(198600L, total())
+        livro.reverRespostas(); reabrir()
+        assertEquals(200000L, total())
+        assertEquals(2, painel().perguntas.size)
+        assertEquals(setOf("", Categorias.E_MEU), livro.todos.map { it.categoria }.toSet())
+        painel().perguntas.filterIsInstance<PerguntaGuardado.Nome>().forEach { livro.responderNome(it.ids, false) }
+        assertEquals(1, livro.todos.count { it.categoria.isEmpty() }, "volta a esperar a categoria")
     }
 
     // ---------- apagar e desfazer ----------

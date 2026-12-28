@@ -81,8 +81,9 @@ class TelaGuardadoTest {
     private fun raiz(t: Activity) = t.findViewById<ViewGroup>(android.R.id.content)
     private fun textos(t: Activity) = vistas(raiz(t)).filterIsInstance<TextView>().map { it.text.toString() }
     private fun botao(t: Activity, nome: String) = vistas(raiz(t)).filterIsInstance<Button>().first { it !is CheckBox && it.text.startsWith(nome) }
-    private fun tocar(t: Activity, nome: String) { botao(t, nome).performClick(); ShadowLooper.idleMainLooper() }
+    private fun tocar(t: Activity, nome: String) { org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1)); botao(t, nome).performClick(); ShadowLooper.idleMainLooper() }
     private fun linha(t: Activity) = vistas(raiz(t)).single { it.contentDescription?.startsWith("Guardado:") == true }
+    private fun conteudoEmToque(t: Activity) = raiz(t).isInTouchMode
     private fun total() = Livro.ler(app).guardado(agora).total
 
     private fun foto(t: Activity, nome: String): Bitmap {
@@ -132,6 +133,14 @@ class TelaGuardadoTest {
         assertTrue(linha(c.get()).contentDescription.startsWith("Guardado: R$ 5.000,00"))
     }
 
+    @Test fun `com um card marcado, a linha tambem se refaz ao voltar`() {
+        extrato("2027-03-01", "2027-03-21", LinhaExtrato("2027-03-15", "PIX TRANSF", "FULANO EXEMPLO", -5000))
+        val c = Robolectric.buildActivity(TelaGastos::class.java).setup(); ShadowLooper.idleMainLooper()
+        vistas(raiz(c.get())).first { it.contentDescription?.contains("Fulano") == true }.performClick(); ShadowLooper.idleMainLooper()
+        c.pause(); digitar(500000, "2027-03-22"); c.resume()
+        assertTrue(linha(c.get()).contentDescription.startsWith("Guardado: R$ 5.000,00"))
+    }
+
     // ---------- a conta ----------
 
     @Test fun `a tela conta de onde vem cada real`() {
@@ -164,14 +173,52 @@ class TelaGuardadoTest {
         assertTrue("1 para conferir" in textos(t))
         tocar(t, "Desfazer")
         assertEquals(230000L, total())
-        tocar(t, "Já estava")
+        tocar(t, "Foi antes")
         assertEquals(200000L, total())
         tocar(t, "Não é")
         assertFalse(textos(t).any { "para conferir" in it })
         // O "não é" não prende ele: dá para rever.
         val outra = abrir<TelaGuardado>()
-        tocar(outra, "Rever")
-        assertTrue("1 para conferir" in textos(outra))
+        tocar(outra, "Rever as 2 respostas")
+        assertTrue("2 para conferir" in textos(outra))
+    }
+
+    @Test fun `girar o celular ou cancelar a correcao nao perde o desfazer`() {
+        digitar(200000); extrato("2027-03-01", "2027-03-20", viagem("2027-03-16", 8000))
+        val c = Robolectric.buildActivity(TelaGuardado::class.java).setup()
+        tocar(c.get(), "É do cofrinho")
+        c.recreate(); ShadowLooper.idleMainLooper()
+        c.pause(); c.resume()
+        tocar(c.get(), "Desfazer a última")
+        assertEquals(200000L, total())
+        assertEquals("", Livro.ler(app).todos.single().categoria)
+    }
+
+    @Test fun `toque duplo responde uma pergunta so, e o desfazer volta uma por uma`() {
+        digitar(200000); extrato("2027-03-01", "2027-03-20", guardou("2027-03-06", 100), guardou("2027-03-07", 200), guardou("2027-03-08", 300))
+        val t = abrir<TelaGuardado>()
+        tocar(t, "Foi antes")
+        botao(t, "Foi antes").performClick(); ShadowLooper.idleMainLooper()
+        assertTrue("2 para conferir" in textos(t))
+        tocar(t, "Foi antes")
+        tocar(t, "Desfazer"); tocar(t, "Desfazer")
+        assertTrue("3 para conferir" in textos(t))
+    }
+
+    @Test fun `depois de responder o foco do teclado vai para a proxima pergunta`() {
+        digitar(200000); extrato("2027-03-01", "2027-03-20", guardou("2027-03-06", 100), guardou("2027-03-07", 200))
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        val t = abrir<TelaGuardado>()
+        assertTrue(botao(t, "Foi antes").requestFocus())
+        tocar(t, "Foi antes")
+        assertEquals("Foi antes" to false, (raiz(t).findFocus() as? Button)?.text to conteudoEmToque(t))
+    }
+
+    @Test fun `com a conta abaixo de zero a tela nao promete um numero`() {
+        digitar(1000); extrato("2027-03-01", "2027-03-20", retirou("2027-03-14", 5000))
+        val x = textos(abrir<TelaGuardado>())
+        assertTrue(x.toString(), "Nos cofrinhos do Itaú" in x)
+        assertFalse(x.any { it.startsWith("Nos cofrinhos do Itaú,") })
     }
 
     @Test fun `falta de extrato manda colocar o extrato`() {
@@ -206,6 +253,7 @@ class TelaGuardadoTest {
 
     @Test fun `na primeira vez nao ha diferenca, zero vale e cancelar nao guarda`() {
         val t = abrir<TelaCorrigirGuardado>()
+        assertTrue("Digitar o valor" in textos(t))
         assertFalse(textos(t).any { it == "Diferença" })
         escrever(t, "100")
         tocar(t, "Cancelar")
@@ -228,6 +276,18 @@ class TelaGuardadoTest {
         assertTrue(textos(lista).any { it.startsWith("Você apagou o valor do Guardado.") })
         tocar(lista, "Desfazer")
         assertEquals(200000L, total())
+    }
+
+    @Test fun `o desfazer nao diz que voltou o que nao voltou`() {
+        digitar(200000)
+        Livro.apagar(app, tudo = true, lugares = false, agora)
+        digitar(300000, "2027-03-22")
+        val lista = abrir<TelaLista>()
+        tocar(lista, "Apagar de vez")
+        assertEquals("O valor do Guardado que você apagou não volta mais.", shadowOf(ShadowAlertDialog.getLatestDialog() as AlertDialog).message.toString())
+        tocar(lista, "Desfazer")
+        assertEquals("O valor que você digitou depois continua valendo.", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        assertEquals(300000L, total())
     }
 
     @Test fun `apagar avisa o que acontece com o Guardado`() {

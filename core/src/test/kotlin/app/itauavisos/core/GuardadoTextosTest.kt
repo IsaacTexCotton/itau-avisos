@@ -25,10 +25,10 @@ class GuardadoTextosTest {
         assertEquals("R$ 2.350,00" to "nos cofrinhos, até 19/01", linha())
         assertEquals(emptyList(), avisos())
         importar("2027-01-21", "2027-01-10", guardou("2027-01-12", 35000), guardou("2027-01-21", 100))
-        assertEquals("R$ 2.351,00" to "nos cofrinhos, até 20/01, mais 1 depois", linha())
+        assertEquals("R$ 2.351,00" to "nos cofrinhos, até 20/01 e 1 movimento depois", linha())
         importar("2027-02-01", "2027-01-26", guardou("2027-01-28", 100))
         assertEquals("R$ 2.352,00" to "confira: falta extrato", linha())
-        assertEquals(listOf("Falta o extrato de 21/01 a 25/01. O que você guardou ou retirou nesses dias não está na conta. Coloque o extrato ou corrija o valor."), avisos())
+        assertEquals(listOf("Falta o extrato de 21/01 a 25/01. O que você guardou ou retirou nesses dias pode não estar na conta. Coloque o extrato ou corrija o valor."), avisos())
     }
 
     @Test fun `perguntas, e a frase de cada uma`() {
@@ -38,8 +38,8 @@ class GuardadoTextosTest {
         val p = livro.guardado(ms("2027-02-20"))
         assertEquals(
             listOf(
-                "+ R$ 81,00, em 2 vezes, a última em 17/01: \"Dinheiro Guardado: Viagem\". É de um cofrinho? Ainda não está na conta.",
-                "+ R$ 300,00 em 07/01. Já estava no valor que você digitou em 05/01?",
+                "+ R$ 81,00, em 2 vezes, a última em 17/01: \"Dinheiro Guardado: Viagem\". É de um cofrinho? Ainda não está na conta. Se for, sai de Gastei ou Recebi.",
+                "Você guardou R$ 300,00, com data de 07/01 no extrato. Foi antes ou depois de digitar o valor, em 05/01?",
             ),
             p.perguntas.map { TextosGuardado.pergunta(it, p) },
         )

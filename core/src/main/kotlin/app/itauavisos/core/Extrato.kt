@@ -117,13 +117,19 @@ object LeitorExtrato {
 
     /** O período e o dia da emissão, escritos antes da primeira linha com data. Uma data que as linhas desmentem não vale. */
     private fun lerTopo(filas: List<Fila>, linhas: List<LinhaExtrato>): Pair<Pair<String, String>?, String?> {
-        val topo = filas.takeWhile { f -> f.pagina == filas.first().pagina && data(f.palavras.first().texto) == null }
-        fun datas(f: Fila) = reDataSolta.findAll(f.junto).mapNotNull { data(it.value)?.toString() }.toList()
+        val topo = filas.takeWhile { f -> f.pagina == filas.first().pagina && (data(f.palavras.first().texto) == null || f.palavras.none { valor(it.texto) != null }) }.map { it.junto }
+        fun datas(t: String) = reDataSolta.findAll(t).mapNotNull { data(it.value)?.toString() }.toList()
         val primeiro = linhas.minOf { it.dia }
         val ultimo = linhas.maxOf { it.dia }
-        val periodo = topo.firstOrNull { "periodo" in it.junto }?.let { datas(it) }?.takeIf { it.size >= 2 && it[0] <= primeiro && it[1] >= ultimo }?.let { it[0] to it[1] }
-        val emissao = topo.firstOrNull { "periodo" !in it.junto && ("emiss" in it.junto || "emitid" in it.junto || reHora.containsMatchIn(it.junto)) && datas(it).isNotEmpty() }
-            ?.let { datas(it).first() }?.takeIf { it >= ultimo }
+        /** As datas na mesma linha ou, se ela não tem nenhuma, na de baixo. */
+        fun aqui(i: Int, t: String) = datas(t).ifEmpty { topo.getOrNull(i + 1)?.let { datas(it) }.orEmpty() }
+        val linhaDoPeriodo = topo.indexOfFirst { "periodo" in it }
+        val doPeriodo = if (linhaDoPeriodo < 0) emptyList() else aqui(linhaDoPeriodo, topo[linhaDoPeriodo].substringAfter("periodo")).take(2)
+        val periodo = doPeriodo.takeIf { it.size == 2 && it[0] <= primeiro && it[1] >= ultimo }?.let { it[0] to it[1] }
+        // Na dúvida, a mais antiga: vale menos dias, e nenhum dia incompleto passa por completo.
+        val emissao = topo.flatMapIndexed { i, t ->
+            if ("emiss" !in t && "emitid" !in t && !reHora.containsMatchIn(t)) emptyList() else if ("periodo" in t) datas(t) - doPeriodo.toSet() else aqui(i, t)
+        }.filter { it >= (periodo?.first ?: primeiro) }.minOrNull()
         return periodo to emissao
     }
 
@@ -360,8 +366,14 @@ object ConferenciaExtrato {
             internal set
     }
 
-    /** [juntados]: quantos dias com saldo só fecharam com um vizinho. [semCofrinho]: fechou deixando de fora cofrinho e aplicação. */
-    data class Conferido(val fecham: Set<String>, val naoFecham: List<Trecho>, val semSaldo: Set<String>, val juntados: Int = 0, val semCofrinho: Boolean = false)
+    /**
+     * [juntados]: quantos dias com saldo só fecharam com um vizinho. [semCofrinho]: fechou deixando de fora cofrinho e aplicação.
+     * [faltaCofrinho]: nesse caso, os trechos em que as linhas do cofrinho não explicam a diferença: ela só some sem elas porque falta uma de valor contrário.
+     */
+    data class Conferido(
+        val fecham: Set<String>, val naoFecham: List<Trecho>, val semSaldo: Set<String>, val juntados: Int = 0, val semCofrinho: Boolean = false,
+        val faltaCofrinho: List<Trecho> = emptyList(),
+    )
 
     fun conferir(e: Extrato): Conferido = conferir(e, SALDOS_JUNTOS)
 
@@ -372,7 +384,19 @@ object ConferenciaExtrato {
         val semCofrinho = e.linhas.filterNot { PlanoExtrato.ehAplicacao(it) }
         val leituras = listOf(e.linhas to false) + if (semCofrinho.size < e.linhas.size) listOf(semCofrinho to true) else emptyList()
         // Na dúvida, todas as linhas e o saldo do fim do dia: minBy fica com a primeira.
-        return leituras.flatMap { (linhas, sem) -> listOf(0L, 1L).map { conferir(e.linhas, linhas, e.saldos, it, juntos).copy(semCofrinho = sem) } }.minBy { it.naoFecham.size }
+        val feitas = leituras.flatMap { (linhas, sem) -> listOf(0L, 1L).map { conferir(e.linhas, linhas, e.saldos, it, juntos).copy(semCofrinho = sem) } }
+        val melhor = feitas.minBy { it.naoFecham.size }
+        if (!melhor.semCofrinho) return melhor
+        return melhor.copy(faltaCofrinho = semExplicacao(feitas.filter { !it.semCofrinho }.minBy { it.naoFecham.size }.naoFecham, e.linhas - semCofrinho.toSet()))
+    }
+
+    /** Se o saldo não traz o cofrinho, a diferença de um trecho (ou de vizinhos juntos) é a soma das linhas dele, ao contrário. */
+    private fun semExplicacao(abertos: List<Trecho>, doCofrinho: List<LinhaExtrato>): List<Trecho> {
+        val grupos = ArrayList<ArrayList<Trecho>>()
+        for (t in abertos.sortedBy { it.de }) {
+            if (grupos.isNotEmpty() && LocalDate.parse(grupos.last().last().ate).plusDays(1).toString() >= t.de) grupos.last().add(t) else grupos.add(arrayListOf(t))
+        }
+        return grupos.filter { g -> g.sumOf { it.diferenca } != -doCofrinho.filter { it.dia in g.first().de..g.last().ate }.sumOf { it.centavos } }.flatten()
     }
 
     /** [recuo] 0: o trecho vai do dia seguinte ao saldo de antes até o dia do saldo. 1: do dia do saldo de antes até a véspera. */

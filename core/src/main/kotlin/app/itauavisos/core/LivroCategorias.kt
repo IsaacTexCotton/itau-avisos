@@ -111,12 +111,11 @@ data class Lugar(val chave: String, val nome: String, val categoria: String, val
 class Mudanca internal constructor(
     internal val gastos: Map<String, Gasto>,
     internal val depois: Map<String, Gasto>,
-    internal val chave: String,
-    internal val lugar: Lugar?,
-    internal val lugarDepois: Lugar?,
-    /** Quantos outros gastos do mesmo lugar entraram junto. */
+    /** A memória de cada lugar destes gastos, pela chave: como estava e como ficou. */
+    internal val lugares: Map<String, Pair<Lugar?, Lugar?>>,
+    /** Quantos outros gastos entraram junto. */
     val juntos: Int,
-    /** Os gastos do lugar que o caderno já tinha: o que entrar depois, pela memória que esta ação ensinou, sai com ela. */
+    /** Os gastos destes lugares que o caderno já tinha: o que entrar depois, pela memória que esta ação ensinou, sai com ela. */
     internal val doLugar: Set<String>,
 ) {
     /** O gasto em que ele tocou, como ficou. */
@@ -170,6 +169,8 @@ class LivroCategorias {
     private data class Escolhida(val categoria: String, val reembolsoDe: String, val grupo: Boolean, val fatura: String = "")
     /** Os cards que ele deixou para depois, na ordem: vão para o fim da fila. */
     private val paraDepois = LinkedHashSet<String>()
+    /** Os Pix antigos que a janela "também foram devolução?" já mostrou, pelo começo do código. */
+    private val vistasParaDivisao = LinkedHashSet<String>()
     /** Qual revisão das regras automáticas este caderno já teve ([reverRegras]). O que nasce agora já segue as de hoje. */
     private var regras = REGRAS
     /** Quando o script confirmou a última ordem. */
@@ -425,7 +426,7 @@ class LivroCategorias {
             mudarOndeEstiver(aviso) { voltaAContar(it) }
             seguirCompra(aviso)
         }
-        if (tudo) escolhidas.clear()
+        if (tudo) { escolhidas.clear(); vistasParaDivisao.clear() }
         if (!tudo) (a.gastos + a.saidos).filter { it.eleEscolheu && it.temCodigo }.forEach { escolhidas[it.id.take(TAMANHO_MARCA)] = Escolhida(it.categoria, it.reembolsoDe, it.grupo, it.fatura) }
         if (lugares) { a.lugares += memoria.values; memoria.clear() }
         apagamentos.add(a)
@@ -558,7 +559,7 @@ class LivroCategorias {
         if ((categoria == Categorias.REEMBOLSO) != (reembolsoDe in Categorias.SAIDA)) return null
         val chave = chaveDe(g)
         val antes = LinkedHashMap<String, Gasto>()
-        val lugarAntes = memoria[chave]
+        val lugaresAntes = (listOf(g) + junto).map { chaveDe(it) }.filter { it.isNotEmpty() }.associateWith { memoria[it] }
         fun por(x: Gasto, origem: Origem, grupo: Boolean) {
             antes[x.id] = gastos.getValue(x.id)
             // Devolução é dinheiro que saiu, mesmo que o aviso não diga: sem o sinal, o script somaria no Recebi.
@@ -567,12 +568,12 @@ class LivroCategorias {
         }
         if (junto.isEmpty()) por(g, Origem.VOCE, false) else (listOf(g) + junto.map { it.copy(disse = g.disse) }).forEach { por(it, Origem.APP, true) }
         outros.forEach { por(it, Origem.APP, it.grupo) }
-        // Quem já recebeu uma devolução passa a perguntar sempre: o próximo Pix pode ser outra coisa.
-        val devolveu = categoria == Categorias.DIVISAO && g.especie == Especie.PIX_ENVIADO
-        if (chave.isNotEmpty() && (pergunta || devolveu)) memoria[chave] = Lugar(chave, g.quem, "", sempre = true)
+        // Quem já recebeu uma devolução passa a perguntar sempre: o próximo Pix pode ser outra coisa. As antigas podem ser de nomes diferentes.
+        (listOf(g) + junto).filter { chaveDe(it).isNotEmpty() && (pergunta || (categoria == Categorias.DIVISAO && it.especie == Especie.PIX_ENVIADO)) }
+            .distinctBy { chaveDe(it) }.forEach { memoria[chaveDe(it)] = Lugar(chaveDe(it), it.quem, "", sempre = true) }
         if (chave.isNotEmpty() && ensina) memoria[chave] = Lugar(chave, g.quem, categoria, sempre = false)
         antes.keys.toList().forEach { seguirCompra(it, antes) }
-        return mudanca(antes, chave, lugarAntes, junto.size + outros.size)
+        return mudanca(antes, lugaresAntes, junto.size + outros.size)
     }
 
     /** Dinheiro que saiu não é Salário nem Reembolso, e o que entrou não é Mercado nem devolução. Estorno desconta de um gasto. */
@@ -582,9 +583,9 @@ class LivroCategorias {
         else -> (categoria in Categorias.ENTRADA) == g.pedeEntrada
     }
 
-    private fun mudanca(antes: Map<String, Gasto>, chave: String, lugarAntes: Lugar?, juntos: Int) =
-        Mudanca(antes, antes.keys.associateWith { gastos.getValue(it) }, chave, lugarAntes, memoria[chave], juntos,
-            gastos.values.filter { chave.isNotEmpty() && chaveDe(it) == chave }.map { it.id }.toSet())
+    private fun mudanca(antes: Map<String, Gasto>, lugaresAntes: Map<String, Lugar?>, juntos: Int) =
+        Mudanca(antes, antes.keys.associateWith { gastos.getValue(it) }, lugaresAntes.mapValues { (chave, lugar) -> lugar to memoria[chave] }, juntos,
+            gastos.values.filter { chaveDe(it) in lugaresAntes }.map { it.id }.toSet())
 
     /** O estorno acompanha a compra, e a categoria dele também é mandada: o script nem sempre liga os dois. */
     private fun seguirCompra(idCompra: String, antes: MutableMap<String, Gasto> = HashMap()) {
@@ -609,7 +610,7 @@ class LivroCategorias {
         val antes = linkedMapOf(id to g)
         gastos[id] = voltaAContar(g)
         seguirCompra(id, antes)
-        return mudanca(antes, "", null, 0)
+        return mudanca(antes, emptyMap(), 0)
     }
 
     /** Volta para os cards, sem categoria. A memória do lugar fica: a próxima escolha a corrige. */
@@ -619,8 +620,7 @@ class LivroCategorias {
         val antes = linkedMapOf(id to g)
         gastos[id] = mudou(g.copy(categoria = "", reembolsoDe = "", origem = Origem.NINGUEM, segue = "", disse = ResumoAviso.Sinal.NENHUM, grupo = false, fatura = ""))
         seguirCompra(id, antes)
-        val chave = chaveDe(g)
-        return mudanca(antes, chave, memoria[chave], 0)
+        return mudanca(antes, emptyMap(), 0)
     }
 
     /**
@@ -634,16 +634,53 @@ class LivroCategorias {
         voltam.forEach { gastos[it.id] = mudou(semFaturaPerdida(it)) }
         // O estorno que chegou depois da escolha acompanha a compra de volta.
         voltam.forEach { seguirCompra(it.id) }
-        if (m.chave.isNotEmpty() && m.lugar != m.lugarDepois && memoria[m.chave] == m.lugarDepois) {
-            if (m.lugar == null) memoria.remove(m.chave) else memoria[m.chave] = m.lugar
+        m.lugares.filter { (chave, l) -> l.first != l.second && memoria[chave] == l.second }.forEach { (chave, l) ->
+            l.first.let { if (it == null) memoria.remove(chave) else memoria[chave] = it }
             // O que chegou nesse meio-tempo e entrou pela memória desfeita também volta, e o estorno vai com a compra.
-            gastos.values.filter { chaveDe(it) == m.chave && it.id !in m.doLugar && it.origem == Origem.APP && !it.grupo && it.id !in repetidos }.forEach {
+            gastos.values.filter { chaveDe(it) == chave && it.id !in m.doLugar && it.origem == Origem.APP && !it.grupo && it.id !in repetidos }.forEach {
                 gastos[it.id] = mudou(categorizar(it.copy(categoria = "", origem = Origem.NINGUEM), null))
                 seguirCompra(it.id)
             }
         }
         return true
     }
+
+    // ---------- Divisão ----------
+
+    /**
+     * Os outros Pix enviados para o mesmo nome dos [ids], do mais novo ao mais velho, que têm outra categoria e também podem ter sido
+     * devolução. O extrato corta e abrevia o nome: aqui basta combinar, porque quem marca é ele. Vazia se ele já viu todos ([viuParaDivisao]).
+     */
+    fun outrasParaDivisao(ids: List<String>): List<Gasto> {
+        val nomes = ids.mapNotNull { gastos[it] }.filter { it.especie == Especie.PIX_ENVIADO }
+        val outras = todos.filter { o -> o.id !in ids && podePassarParaDivisao(o) && nomes.any { mesmoNome(it, o) } }
+        return if (outras.all { it.id.take(TAMANHO_MARCA) in vistasParaDivisao }) emptyList() else outras
+    }
+
+    /** A janela mostrou estes: só pergunta de novo quando aparecer outro. */
+    fun viuParaDivisao(ids: List<String>) { vistasParaDivisao += ids.map { it.take(TAMANHO_MARCA) } }
+
+    /** As antigas que ele marcou, numa mudança só. Null, sem mudar nada, se alguma já não serve: a lista na tela ficou velha. */
+    fun passarParaDivisao(ids: List<String>): Mudanca? {
+        val dele = ids.distinct().map { id -> gastos[id]?.takeIf { podePassarParaDivisao(it) } ?: return null }
+        return aplicar(dele.firstOrNull() ?: return null, Categorias.DIVISAO, "", junto = dele.drop(1))
+    }
+
+    private fun podePassarParaDivisao(g: Gasto): Boolean =
+        g.especie == Especie.PIX_ENVIADO && g.categoria.isNotEmpty() && g.categoria != Categorias.DIVISAO && g.categoria != Categorias.FATURA && saiuDaConta(g)
+
+    /** Sem uma letra ou número que se compare, [PlanoExtrato.nomesCombinam] diz sim para qualquer um. */
+    private fun mesmoNome(a: Gasto, b: Gasto): Boolean {
+        fun comparavel(g: Gasto) = LeituraAviso.normalizar(g.quem).any { it in 'a'..'z' || it in '0'..'9' }
+        if (chaveDe(a).isEmpty() || chaveDe(b).isEmpty()) return false
+        return chaveDe(a) == chaveDe(b) || (comparavel(a) && comparavel(b) && PlanoExtrato.nomesCombinam(a.quem, b.quem))
+    }
+
+    /** Quanto ele devolveu entre [desdeMs] e [ateMs], com o que já saiu da lista. */
+    fun devolvido(desdeMs: Long, ateMs: Long): Long =
+        (gastos.values + esquecidos).filter { it.categoria == Categorias.DIVISAO && it.id !in repetidos && it.ms in desdeMs..ateMs }.sumOf { it.centavos }
+
+    // ---------- palpites ----------
 
     /** As duas categorias mais prováveis para os botões da notificação: Divisão, se já devolveu a esta pessoa; a última daquela pessoa ou lugar; depois as mais usadas. */
     fun palpites(g: Gasto): List<String> {
@@ -698,6 +735,9 @@ class LivroCategorias {
      * dos números não serve para saber: o script só a troca quando os totais mudam.
      */
     fun escolhaACaminho(agoraMs: Long): Boolean = apagandoNosTotais(agoraMs) || (gastos.values + esquecidos + linhasDeFatura.values).any { !it.enviada || (it.vez > 0 && agoraMs - it.vez < DEMORA_MS) }
+
+    /** Os números buscados em [buscadaMs] já contam tudo o que ele escolheu e apagou. */
+    fun numerosJaTem(buscadaMs: Long): Boolean = !escolhaACaminho(buscadaMs)
 
     /** Os números do script podem ainda contar o que foi apagado. */
     fun apagandoNosTotais(agoraMs: Long): Boolean = ordens.isNotEmpty() || (ordemMs > 0 && agoraMs - ordemMs < DEMORA_MS)
@@ -1092,6 +1132,8 @@ class LivroCategorias {
         apagamentos.removeAll { agoraMs >= it.ateMs }
         if (paraDepois.isNotEmpty()) paraDepois.retainAll(pendentes.map { chaveDoCard(it) }.toSet())
         naoVoltam.values.removeAll { it < corte }
+        // O que está na cópia do Desfazer pode voltar.
+        if (vistasParaDivisao.isNotEmpty()) vistasParaDivisao.retainAll((gastos.keys + apagamentos.flatMap { a -> a.gastos.map { it.id } }).map { it.take(TAMANHO_MARCA) }.toSet())
     }
 
     // ---------- arquivo ----------
@@ -1145,6 +1187,7 @@ class LivroCategorias {
         naoVoltam.forEach { (id, ms) -> linha("nao-volta", id, ms) }
         escolhidas.forEach { (marca, e) -> linha("escolhida", marca, b64(e.categoria), b64(e.reembolsoDe), e.grupo, e.fatura) }
         paraDepois.forEach { linha("depois", b64(it)) }
+        vistasParaDivisao.forEach { linha("divisao-vista", it) }
         guardado("", guardado)
         saldo("", saldo)
         linhasDeFatura.values.forEach { gasto("fatura-linha", it) }
@@ -1276,6 +1319,7 @@ class LivroCategorias {
                 "nao-volta" -> naoVoltam[c[1]] = c[2].toLong()
                 "escolhida" -> escolhidas[c[1]] = Escolhida(de64(c[2]), de64(c[3]), c.getOrNull(4) == "true", c.getOrNull(5) ?: "")
                 "depois" -> paraDepois.add(de64(c[1]))
+                "divisao-vista" -> vistasParaDivisao.add(c[1])
                 "regras" -> regras = c[1].toInt()
                 "apagamento" -> apagamentos.add(Apagamento(c[1].toLong(), c[2].toBooleanStrict()))
                 "ap-gasto" -> apagamentos.last().gastos.add(lerGasto(c))

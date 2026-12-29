@@ -283,7 +283,9 @@ internal class BlocoOrganizar(
                 emLinhas(Categorias.SAIDA.map { alvo(it) })
                 val semSinal = (g?.let { listOf(it) } ?: esperam.take(CARDS_NA_TELA).map { it.primeiro }).any { it.sinal == ResumoAviso.Sinal.NENHUM }
                 emLinhas(listOfNotNull(
-                    alvo(Categorias.E_MEU, "minhas contas"), alvoFatura(), alvo(Categorias.IGNORAR, "não conta"),
+                    alvo(Categorias.E_MEU, "minhas contas"), alvoFatura(),
+                    // Um Pix que ele enviou é sempre dinheiro que saiu: Ignorar dá o lugar, e a linha não cresce. Ele continua na Lista.
+                    if (g?.especie == Especie.PIX_ENVIADO) alvoDivisao() else alvo(Categorias.IGNORAR, "não conta"),
                     if (semSinal) alvo(ENTROU, "salário e outros") else null, depoisSeServe(),
                 ))
             }
@@ -305,7 +307,7 @@ internal class BlocoOrganizar(
     private fun depoisSeServe(): View? = if (esperam.size > 1) alvo(DEPOIS, "fim da fila") else null
 
     /**
-     * Três por linha; com letra muito grande, duas, para o nome caber inteiro. As quatro de baixo (É meu, Fatura, Ignorar e Depois) vão numa linha só
+     * Três por linha; com letra muito grande, duas, para o nome caber inteiro. As quatro de baixo (É meu, Fatura, Ignorar ou Divisão, e Depois) vão numa linha só
      * quando cabem: com mais uma linha, o total do mês sairia da tela.
      */
     private fun porLinha(quantos: Int): Int = tela.resources.configuration.let {
@@ -344,6 +346,9 @@ internal class BlocoOrganizar(
         pintarAlvo(this, nome, false)
         alvos.add(this to nome)
     }
+
+    /** Na tela cabe só "devolvi"; o leitor de tela diz inteiro. */
+    private fun alvoDivisao(): View = alvo(Categorias.DIVISAO, "devolvi").apply { contentDescription = "Divisão, devolvi a parte de alguém" }
 
     /** O lugar Fatura mostra o progresso da que está aberta. O espaço da barra fica sempre: a linha não muda de altura. */
     private fun alvoFatura(): View {
@@ -439,7 +444,7 @@ internal class BlocoOrganizar(
     private fun confirmarQueSai(c: CardDeGastos, nome: String) {
         val (titulo, explica) = TextosDosCards.confirmar(c, nome)
         AlertDialog.Builder(tela).setTitle(titulo).setMessage(explica)
-            .setPositiveButton(if (nome == Categorias.E_MEU) "Marcar como É meu" else "Ignorar") { _, _ -> guardarEscolha(c, nome, "") }
+            .setPositiveButton(when (nome) { Categorias.E_MEU -> "Marcar como É meu"; Categorias.DIVISAO -> "Foram devolução"; else -> "Ignorar" }) { _, _ -> guardarEscolha(c, nome, "") }
             .setNegativeButton("Cancelar", null)
             .show()
     }

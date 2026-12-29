@@ -220,13 +220,13 @@ class CategoriasNoAppTest {
     }
 
     @Test fun `pôr um grupo em Ignorar pede confirmacao, com quantidade e soma`() {
-        val g = listOf("10,00", "20,00").map { pix("Marina Exemplo", it) }
+        val g = listOf("10,00", "20,00").map { compra("LOJA EXEMPLO", it) }
         val tela = cards()
-        tocar(tela, "R$ 30,00 em 2 Pix"); tocar(tela, "Ignorar")
+        tocar(tela, "R$ 30,00 em 2 compras"); tocar(tela, "Ignorar")
         assertTrue(g.all { it.agora().categoria.isEmpty() })
         val d = ShadowAlertDialog.getLatestDialog() as android.app.AlertDialog
-        assertEquals("Ignorar os 2?", shadowOf(d).title.toString())
-        assertTrue(shadowOf(d).message.toString(), "São 2 Pix para Marina Exemplo, R$ 30,00 no total." in shadowOf(d).message)
+        assertEquals("Ignorar as 2?", shadowOf(d).title.toString())
+        assertTrue(shadowOf(d).message.toString(), "São 2 compras em Loja Exemplo, R$ 30,00 no total." in shadowOf(d).message)
         d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); ShadowLooper.idleMainLooper()
         assertTrue(g.all { it.agora().categoria == Categorias.IGNORAR })
     }

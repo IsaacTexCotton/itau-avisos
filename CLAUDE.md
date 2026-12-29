@@ -37,6 +37,11 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
   Recebi; o script recebe Outras entradas com saída. Só vale para o que saiu da conta, nunca é lembrada pelo nome e fica fora de `Categorias.ENTRADA`,
   senão somaria no Livre. O "Já sem" só aparece se os números foram buscados depois do envio (`numerosJaTem`)
   (`docs/superpowers/specs/2026-12-29-divisao-design.md`).
+  Categorias próprias (`Propria`, `CriarCategoria`, `CuidarDaCategoria`; regras em `core`, `Proprias.kt` e `LivroCategorias.kt`): ele cria dentro de Outros, até 20. Os
+  gastos, a memória e o script guardam só o código sorteado (`cat-` e 6 letras ou números), que nunca volta a ser usado; o nome fica no caderno. Lista de saída é
+  `livro.saidas`, nunca `Categorias.SAIDA`, e nome na tela é `livro.nomeDa`. A que saiu fica com o destino, e tudo que volta com o código dela passa por
+  `destinoDe`. O pedido leva `categoriasParaOScript`: um código que falte faz o script recusar o lote inteiro. Pix numa delas nunca é lembrado
+  (`docs/superpowers/specs/2026-12-29-categorias-proprias-design.md`).
   Tela Gastos (`TelaGastos`), a única dos gastos: números, cards para organizar (`BlocoOrganizar`) e gráficos
   (`docs/superpowers/specs/2026-12-23-tela-unica-gastos-design.md`). Abre com a última cópia (`GuardaGastos`, `filesDir/gastos.json`), busca o resumo no script
   (`BuscaGastos`, consulta `gastos` com a mesma chave, `docs/contrato.md`) e mostra o ritmo do mês, categorias, calendário e meses (desenho em

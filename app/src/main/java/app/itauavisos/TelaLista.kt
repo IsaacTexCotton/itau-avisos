@@ -12,7 +12,6 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
-import app.itauavisos.core.Categorias
 import app.itauavisos.core.Dinheiro
 import app.itauavisos.core.Gasto
 import app.itauavisos.core.Horas
@@ -80,13 +79,13 @@ class TelaLista : TelaDeTextos() {
         if (todos.isEmpty()) texto("Ainda não há gastos aqui. Eles aparecem quando o Itaú avisar.", 15f, topo = 16)
         todos.take(mostrando).groupBy { Horas.dia(it.ms) }.values.forEach { doDia ->
             subtitulo(Horas.nomeDoDia(doDia.first().ms, agora).replaceFirstChar { it.uppercase() }, 17f, topo = 18)
-            doDia.forEach { linhaDoGasto(it) }
+            doDia.forEach { linhaDoGasto(it, livro::nomeDa) }
         }
         if (todos.size > mostrando) botao("Mostrar mais antigos (${todos.size - mostrando})") { mostrando += DE_CADA_VEZ; desenhar() }
     }
 
-    private fun linhaDoGasto(g: Gasto) {
-        val situacao = listOf(g.tipo, situacao(g)).filter { it.isNotEmpty() }.joinToString(" · ").replaceFirstChar { it.uppercase() }
+    private fun linhaDoGasto(g: Gasto, nomeDa: (String) -> String) {
+        val situacao = listOf(g.tipo, situacao(g, nomeDa)).filter { it.isNotEmpty() }.joinToString(" · ").replaceFirstChar { it.uppercase() }
         val valor = (if (g.entrou) "+ " else "") + TextosGastos.reais(g.centavos)
         val nomes = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -113,11 +112,11 @@ class TelaLista : TelaDeTextos() {
         conteudo.addView(View(this).apply { setBackgroundColor(Cores.LINHA) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, p.dp(1)))
     }
 
-    private fun situacao(g: Gasto): String = when {
+    private fun situacao(g: Gasto, nomeDa: (String) -> String): String = when {
         g.categoria.isEmpty() && g.segue.isNotEmpty() -> "Acompanha a compra, que está sem categoria"
         g.categoria.isEmpty() -> "Sem categoria"
-        else -> Categorias.rotulo(g.categoria) +
-            (if (g.reembolsoDe.isNotEmpty()) " de ${g.reembolsoDe}" else "") +
+        else -> nomeDa(g.categoria) +
+            (if (g.reembolsoDe.isNotEmpty()) " de ${nomeDa(g.reembolsoDe)}" else "") +
             when {
                 g.segue.isNotEmpty() -> " · acompanha a compra"
                 g.grupo -> " · junto com os outros"
@@ -166,16 +165,17 @@ class TelaLista : TelaDeTextos() {
     // ---------- lugares lembrados ----------
 
     private fun mostrarLugares() {
-        val lugares = Livro.ler(this).lugares
+        val livro = Livro.ler(this)
+        val lugares = livro.lugares
         if (lugares.isEmpty()) return
         AlertDialog.Builder(this)
             .setTitle("Toque num lugar para o app esquecer")
-            .setItems(lugares.map { nomeDoLugar(it) }.toTypedArray()) { _, i -> confirmarEsquecer(lugares[i]) }
+            .setItems(lugares.map { nomeDoLugar(it, livro::nomeDa) }.toTypedArray()) { _, i -> confirmarEsquecer(lugares[i]) }
             .setNegativeButton("Fechar", null)
             .show()
     }
 
-    private fun nomeDoLugar(l: Lugar) = NomeDoLugar.bonito(l.nome) + ": " + if (l.sempre) "pergunta sempre" else Categorias.rotulo(l.categoria)
+    private fun nomeDoLugar(l: Lugar, nomeDa: (String) -> String) = NomeDoLugar.bonito(l.nome) + ": " + if (l.sempre) "pergunta sempre" else nomeDa(l.categoria)
 
     private fun confirmarEsquecer(l: Lugar) {
         AlertDialog.Builder(this)

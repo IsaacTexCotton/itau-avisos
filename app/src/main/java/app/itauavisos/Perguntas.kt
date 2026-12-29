@@ -8,7 +8,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import app.itauavisos.core.Categorias
 import app.itauavisos.core.Gasto
 import app.itauavisos.core.LivroCategorias
 import app.itauavisos.core.TextosDosCards
@@ -50,10 +49,10 @@ object Perguntas {
         val perguntas = novos.filter { it.id in esperam && agoraMs - it.ms <= LivroCategorias.VALE_PERGUNTAR_MS }
         if (perguntas.isEmpty()) return
         criarCanal(ctx)
-        perguntas.forEach { gerente(ctx).notify(it.id, ID_PERGUNTA, pergunta(ctx, it, livro.palpites(it))) }
+        perguntas.forEach { gerente(ctx).notify(it.id, ID_PERGUNTA, pergunta(ctx, it, livro.palpites(it), livro::nomeDa)) }
     }
 
-    private fun pergunta(ctx: Context, g: Gasto, palpites: List<String>): Notification {
+    private fun pergunta(ctx: Context, g: Gasto, palpites: List<String>, nomeDa: (String) -> String): Notification {
         val b = Notification.Builder(ctx, CANAL)
             .setSmallIcon(R.drawable.ic_canhoto_notificacao)
             .setContentTitle(TextosGastos.reais(g.centavos) + " · " + g.resumo)
@@ -64,7 +63,7 @@ object Perguntas {
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_STATUS)
             .setVisibility(Notification.VISIBILITY_SECRET)
-        palpites.forEach { c -> b.addAction(botao(Categorias.rotulo(c), escolher(ctx, g.id, c))) }
+        palpites.forEach { c -> b.addAction(botao(nomeDa(c), escolher(ctx, g.id, c))) }
         return b.addAction(botao("Outra", abrirCards(ctx, g.id))).build()
     }
 
@@ -107,8 +106,10 @@ object Perguntas {
         }
         arrumar(ctx)
         // A resposta vale para este gasto. Os antigos do mesmo lugar continuam no card deles.
-        val antigos = Livro.ler(ctx).esperamComo(gasto)
-        val texto = "Foi para ${Categorias.rotulo(categoria)}. " + when (antigos) {
+        val livro = Livro.ler(ctx)
+        val antigos = livro.esperamComo(gasto)
+        // Para onde ele foi, e não o que o botão dizia: num botão velho, o de uma categoria que já saiu segue para outra.
+        val texto = "Foi para ${livro.nomeDa(mudanca.gastoQueFoi.categoria)}. " + when (antigos) {
             0 -> "Para trocar, toque aqui."
             1 -> "Há mais 1 ${TextosDosCards.daqui(gasto)} esperando no app."
             else -> "Há mais $antigos ${TextosDosCards.daqui(gasto)} esperando no app."

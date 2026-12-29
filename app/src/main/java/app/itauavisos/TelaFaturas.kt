@@ -331,6 +331,8 @@ class TelaDigitarFatura : TelaDeTextos() {
 
     private fun montar(velha: SituacaoFatura?) {
         nome = null
+        // Com esta tela aberta, ele pode ter apagado a categoria: vale para onde ela foi.
+        categoria = Livro.ler(this).destinoDe(categoria)
         if (soTotal && velha != null) {
             texto("Fatura do ${velha.nome}, vence em ${TextosGuardado.curto(velha.fatura.vence)}. Os pagamentos ficam como estão.")
             total = campo(R.id.campo_total, "Total da fatura agora", "R$ 0,00", aoMudar = ::conferir)
@@ -340,7 +342,7 @@ class TelaDigitarFatura : TelaDeTextos() {
             total = campo(R.id.campo_total, "Total da fatura", "R$ 0,00", aoMudar = ::conferir)
             if (velha != null && total.text.isEmpty()) total.setText(paraCampo(velha.fatura.total))
             rotulado("Vence em", vence?.let { TextosGuardado.curto(it) + "/" + it.take(4) } ?: "Escolher o dia", ::pedirVencimento)
-            rotulado("Conta como gasto em", categoria, ::pedirCategoria)
+            rotulado("Conta como gasto em", Livro.ler(this).nomeDa(categoria), ::pedirCategoria)
             perguntarResto()
         }
         aviso = p.rotulo("", 15f, Cores.TINTA_CLARA).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
@@ -425,7 +427,9 @@ class TelaDigitarFatura : TelaDeTextos() {
     internal fun escolherVencimento(d: LocalDate) { vence = d.toString(); remontar() }
 
     private fun pedirCategoria() {
-        AlertDialog.Builder(this).setTitle("Conta como gasto em").setItems(Categorias.SAIDA.toTypedArray()) { _, i -> categoria = Categorias.SAIDA[i]; remontar() }.setNegativeButton("Cancelar", null).show()
+        val livro = Livro.ler(this)
+        val saidas = livro.saidas
+        AlertDialog.Builder(this).setTitle("Conta como gasto em").setItems(saidas.map { livro.nomeDa(it) }.toTypedArray()) { _, i -> categoria = saidas[i]; remontar() }.setNegativeButton("Cancelar", null).show()
     }
 
     private fun salvar() {
@@ -436,7 +440,7 @@ class TelaDigitarFatura : TelaDeTextos() {
         if (!soTotal && comResto == null) anterior()?.let { cartao = it.nome; nome = null; return remontar() }
         val feito = Livro.tentar(this) { l ->
             val c = if (soTotal && velha != null) l.guardarFatura(codigo, velha.nome, velha.fatura.vence, centavos, velha.fatura.comResto, velha.fatura.categoria, TelaGastos.agora())
-            else l.guardarFatura(codigo, nomeLido(), vence!!, centavos, comResto == true && (codigo != null || anterior() != null), categoria, TelaGastos.agora())
+            else l.guardarFatura(codigo, nomeLido(), vence!!, centavos, comResto == true && (codigo != null || anterior() != null), l.destinoDe(categoria), TelaGastos.agora())
             if (c != null && paga.isNotEmpty()) l.pagarFatura(paga, c)
             listOfNotNull(c)
         }

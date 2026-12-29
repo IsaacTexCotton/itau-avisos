@@ -37,7 +37,7 @@ internal class OutrasDevolucoes(private val tela: Activity) {
         val janela = AlertDialog.Builder(tela)
             // Com letra grande, o título comum da janela sairia cortado.
             .setCustomTitle(p.titulo("Algum destes também foi devolução?").apply { setPadding(p.dp(24), p.dp(20), p.dp(24), p.dp(8)) })
-            .setMultiChoiceItems(outras.map { linha(it) }.toTypedArray(), marcadas) { d, i, marcada -> marcadas[i] = marcada; contar(d as AlertDialog, marcadas.count { it }) }
+            .setMultiChoiceItems(outras.map { linha(it, livro::nomeDa) }.toTypedArray(), marcadas) { d, i, marcada -> marcadas[i] = marcada; contar(d as AlertDialog, marcadas.count { it }) }
             .setNegativeButton("Nenhum", null)
             .setPositiveButton(PASSAR) { _, _ -> passar(outras.filterIndexed { i, _ -> marcadas[i] }.map { it.id }) }
             .setOnDismissListener {
@@ -57,10 +57,10 @@ internal class OutrasDevolucoes(private val tela: Activity) {
     }
 
     /** Duas linhas: o valor, e embaixo o dia e onde está. */
-    private fun linha(g: Gasto): CharSequence = SpannableStringBuilder(TextosGastos.reais(g.centavos)).apply {
+    private fun linha(g: Gasto, nomeDa: (String) -> String): CharSequence = SpannableStringBuilder(TextosGastos.reais(g.centavos)).apply {
         setSpan(StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         val valor = length
-        append("\n").append(TextosGuardado.curto(Horas.dia(g.ms))).append(" · está em ").append(Categorias.rotulo(g.categoria))
+        append("\n").append(TextosGuardado.curto(Horas.dia(g.ms))).append(" · está em ").append(nomeDa(g.categoria))
         setSpan(ForegroundColorSpan(Cores.TINTA_CLARA), valor, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         setSpan(RelativeSizeSpan(0.85f), valor, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }

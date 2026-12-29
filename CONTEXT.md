@@ -17,6 +17,14 @@ _Avoid_: transação, lançamento (lançamento é o que se faz à mão, na aba L
 Onde o dinheiro foi (Mercado, Lazer, Transporte...) ou de onde veio (Salário, Outras entradas). O Isaac escolhe uma por movimento, no app. É o que ele chama de "tipo".
 _Avoid_: tipo, classe
 
+**Categoria própria**:
+Uma categoria que o Isaac criou dentro de Outros, como Presentes. Na tela é "sua categoria". O nome fica só no celular; o script e a planilha veem um código.
+_Avoid_: subcategoria (ela conta separada de Outros), etiqueta, categoria personalizada
+
+**Juntar** e **apagar** (uma categoria própria):
+A mesma ação: os gastos dela vão para a categoria que ele disser, e ela sai das listas. Nenhum gasto é apagado, e não há Desfazer.
+_Avoid_: excluir, mesclar
+
 **Lugar**:
 A loja (ou a pessoa, num Pix) de um movimento, pelo nome que o aviso traz. O app lembra a categoria de um lugar no cartão; Pix pergunta sempre.
 _Avoid_: estabelecimento, favorecido

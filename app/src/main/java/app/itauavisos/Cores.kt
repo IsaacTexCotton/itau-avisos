@@ -1,6 +1,7 @@
 package app.itauavisos
 
 import android.graphics.Color
+import app.itauavisos.core.Proprias
 
 /**
  * As cores do Canhoto (docs/superpowers/specs/2026-12-23-canhoto-visual-design.md). O app só tem tema claro. O sentido nunca depende só
@@ -47,6 +48,9 @@ internal object VisualDaCategoria {
         "Outros" to Visual(R.drawable.cat_outros, Color.parseColor("#E2E3E4")),
     )
 
-    /** Null para o que não é categoria de gasto ("É meu", "Ignorar") e para um nome que o app não conhece. */
-    fun de(nome: String): Visual? = VISUAIS[nome]
+    /** A etiqueta é de todas as que ele criou: o que as separa é o nome. */
+    private val PROPRIA = Visual(R.drawable.cat_propria, Color.parseColor("#E9E0F5"))
+
+    /** Pelo que está no gasto: das dele, o código, e não o nome. Null para o que não é categoria de gasto ("É meu", "Ignorar") e para um nome que o app não conhece. */
+    fun de(nome: String): Visual? = VISUAIS[nome] ?: if (Proprias.ehCodigo(nome)) PROPRIA else null
 }

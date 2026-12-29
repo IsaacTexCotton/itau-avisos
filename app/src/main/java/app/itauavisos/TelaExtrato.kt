@@ -356,7 +356,7 @@ class TelaExtrato : Activity() {
         else -> when (x.gasto.categoria) {
             Categorias.E_MEU -> "entre contas suas, não conta como gasto"
             "" -> ""
-            else -> Categorias.rotulo(x.gasto.categoria)
+            else -> Livro.ler(this).nomeDa(x.gasto.categoria)
         }
     }
 

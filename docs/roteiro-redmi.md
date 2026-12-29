@@ -227,3 +227,18 @@ O script não muda.
 | Desfazer | Noutro Pix enviado, arraste até Divisão e toque em "Desfazer" | O card volta |
 | A próxima | Quando fizer a próxima devolução para a mesma pessoa, olhe a notificação | Divisão é o primeiro botão, e nada entra sozinho |
 | Letra | Olhe a linha de quatro e a janela com a letra que você usa | Nada cortado |
+
+## 15. Suas categorias (app 0.19.0)
+
+| Caso | O que fazer | Esperado |
+|---|---|---|
+| Abrir | Instale por cima e abra o app | Tudo como antes: as nove categorias na grade, e os mesmos números |
+| Só Outros | Ponha um card em Outros e pegue o próximo card | O app pergunta "Quer dar um nome?", e as nove voltam sem você responder |
+| Criar | Ponha outro card em Outros, toque em Criar, digite um nome e marque o que mais entra nela | O gasto e os marcados vão para a nova. A frase aparece com Desfazer |
+| Desfazer | Repita com outro card, escolhendo a que você criou, e toque em "Desfazer" | O card volta de uma vez, sem passar por Outros. A categoria continua existindo |
+| Arrastar | Arraste um card até Outros e dê o nome | Igual ao toque |
+| Onde foi | Espere uns 5 minutos e toque em Atualizar | A categoria tem uma linha, com o desenho de etiqueta. O total do mês é o mesmo; só Outros baixou |
+| Mudar o nome | Toque na linha dela em Onde foi e em "Mudar o nome" | O nome muda em todas as telas, e nenhum número muda |
+| Juntar ou apagar | Crie uma só para o teste, com um gasto. Em Onde foi, toque nela, em "Juntar com outra ou apagar" e escolha Outros | O app diz quantos gastos são e avisa que não dá para desfazer. Depois de uns 5 minutos, o valor aparece em Outros e o total não muda |
+| O próximo Pix | Quando fizer outro Pix para a mesma pessoa, olhe a notificação | A sua categoria aparece num botão, e nada entra sozinho |
+| Letra | Olhe a grade, a janela de Criar e Onde foi com a letra que você usa | Nenhum nome cortado |

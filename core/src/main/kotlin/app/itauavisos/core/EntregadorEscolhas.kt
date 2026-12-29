@@ -10,13 +10,16 @@ import java.io.IOException
 object ContratoEscolhas {
     const val FORMATO = 1
     const val LOTE_MAXIMO = 50
+    /** Quantos nomes de categoria o script aceita num pedido (CATEGORIAS_APP_MAXIMO). */
+    const val CATEGORIAS_MAXIMO = 40
 
-    fun montarPedido(chave: String, gastos: List<Gasto>): String {
+    /** [categorias]: as que o script precisa conhecer ([LivroCategorias.categoriasParaOScript]). Das que ele criou vai só o código. */
+    fun montarPedido(chave: String, gastos: List<Gasto>, categorias: List<String> = Categorias.SAIDA): String {
         require(gastos.size <= LOTE_MAXIMO) { "lote com mais de $LOTE_MAXIMO escolhas" }
         return "{" + listOf(
             "\"formato_escolhas\":$FORMATO",
             "\"chave\":" + Json.texto(chave),
-            "\"categorias\":" + Categorias.SAIDA.joinToString(",", "[", "]") { Json.texto(it) },
+            "\"categorias\":" + categorias.joinToString(",", "[", "]") { Json.texto(it) },
             "\"escolhas\":" + gastos.joinToString(",", "[", "]") { escolha(it) },
         ).joinToString(",") + "}"
     }
@@ -83,11 +86,12 @@ class EntregadorEscolhas(private val transporte: Transporte, private val lotesPo
     private fun enviarTudo(guarda: GuardaLivro, chave: String, deveParar: () -> Boolean): Resultado {
         repeat(lotesPorVez) {
             if (deveParar()) return Resultado.TENTAR_DEPOIS
-            val lote = guarda.ler().paraEnviar(ContratoEscolhas.LOTE_MAXIMO)
+            val livro = guarda.ler()
+            val lote = livro.paraEnviar(ContratoEscolhas.LOTE_MAXIMO)
             if (lote.isEmpty()) return Resultado.TUDO_ENTREGUE
             // A trava não fica presa durante a rede.
             val corpo = try {
-                transporte.enviar(ContratoEscolhas.montarPedido(chave, lote))
+                transporte.enviar(ContratoEscolhas.montarPedido(chave, lote, livro.categoriasParaOScript(lote)))
             } catch (e: IOException) {
                 guarda.mudar { it.anotarErro("rede") }
                 return Resultado.TENTAR_DEPOIS

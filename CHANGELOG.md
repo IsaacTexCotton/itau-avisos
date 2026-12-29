@@ -8,6 +8,24 @@ Segue o formato Keep a Changelog e versões SemVer.
 - **O GitHub publica o script sozinho** quando a mudança entra na main, no mesmo endereço, sem copiar e colar. Confere antes e depois, e volta à
   versão anterior se algo falhar. A autorização é feita uma vez (`docs/publicar-script.md`).
 
+## [0.19.0] - 2026-12-29
+
+### Adicionado (app 0.19.0, suas categorias)
+- **Criar as suas categorias, dentro de Outros**: ao pôr um card em Outros, ele já fica guardado, e o app pergunta se você quer dar um nome. Escolha uma
+  das suas ou toque em Criar. Se não quiser, não precisa fazer nada: pegue o próximo card, e as nove voltam. Um Desfazer só volta tudo.
+- **O que já estava em Outros pode ir junto**: ao criar, o app mostra esses gastos, com os do mesmo nome primeiro e nada marcado. Você marca quais
+  também entram, e os meses de antes se acertam.
+- **As suas valem em tudo**: ganham uma linha em Onde foi, e aparecem na Lista de gastos, no reembolso, na fatura de outro cartão e nos botões da notificação.
+- **Mudar o nome, juntar com outra ou apagar**: em Onde foi, toque na categoria. Mudar o nome não mexe em nenhum número. Juntar e apagar levam os gastos
+  para onde você disser, e o total do mês não muda; isso não dá para desfazer, e a confirmação avisa.
+- São até 20, com nomes de até 24 letras. O app não aceita um nome que já existe, e avisa quando ele é parecido com outro.
+- **O Pix pergunta sempre**: se você pôs um Pix numa das suas, o próximo para o mesmo nome não entra sozinho. Compra no cartão continua sendo lembrada pelo lugar.
+
+### Alterado (app 0.19.0)
+- Uma categoria nova, e Outros junto, só voltam à comparação com o mês passado quando o mês passado inteiro já tinha a categoria.
+- O nome fica só no celular: na planilha a categoria aparece com um código, como `cat-abc234`. Num celular novo ela aparece como "Sua categoria", com os
+  mesmos números, e você pode dar o nome de novo.
+
 ## [0.18.0] - 2026-12-29
 
 ### Adicionado (app 0.18.0, Divisão)

@@ -32,12 +32,13 @@ object TextosDosCards {
 
     private const val SAI_DO_RECEBI = "Não contam no Gastei e saem do Recebi."
 
-    fun depois(c: CardDeGastos, categoria: String, reembolsoDe: String, aprendeu: Boolean): String = buildString {
+    /** O que mudou. [nomeDa]: o nome para a tela ([LivroCategorias.nomeDa]); sem ele, uma das suas sairia com o código. */
+    fun depois(c: CardDeGastos, categoria: String, reembolsoDe: String, aprendeu: Boolean, nomeDa: (String) -> String = Categorias::rotulo): String = buildString {
         // O nome que entra em Divisão passa a perguntar sempre: "entra sozinho" seria falso.
         if (categoria == Categorias.DIVISAO) return "${if (c.quantos == 1) reais(c.soma) else quantos(c)} foram para ${Categorias.rotulo(categoria)}. $SAI_DO_RECEBI"
         if (c.quantos == 1) append(reais(c.soma)).append(" foi para ") else append(quantos(c)).append(" foram para ")
-        append(Categorias.rotulo(categoria))
-        if (reembolsoDe.isNotEmpty()) append(" de ").append(reembolsoDe)
+        append(nomeDa(categoria))
+        if (reembolsoDe.isNotEmpty()) append(" de ").append(nomeDa(reembolsoDe))
         append('.')
         if (aprendeu) append(" Da próxima vez, este lugar entra sozinho.")
     }

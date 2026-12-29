@@ -53,7 +53,9 @@ object TextosGastos {
  */
 data class LinhaCategoria(val nome: String, val valor: Long, val fracao: Float, val marca: Float?, val semCategoria: Boolean = false,
     /** O valor do traço em palavras, para o leitor de tela. */
-    val antes: String? = null)
+    val antes: String? = null,
+    /** O que o script chama de categoria (de uma das dele, o código): é por ela que a tela abre e desenha, e nunca pelo nome. */
+    val chave: String = nome)
 
 /** O gasto somado dia a dia: este mês até hoje e o mês passado inteiro. [maximo] é o topo do gráfico (sempre 1 ou mais). */
 data class Ritmo(
@@ -145,9 +147,14 @@ object ConstrutorPainel {
     /**
      * [esperamNoApp]: quantos movimentos esperam categoria no celular. [escolhas]: se há escolha que as barras ainda não mostram, e se
      * ela está indo ou parada (sem internet, chave recusada). [devolvi]: quanto foi para Divisão neste mês, que o Recebi do script já
-     * descontou.
+     * descontou. [nomeDa]: o nome para a tela de cada categoria do script. [foraDaComparacao]: as que não se comparam com o mês passado.
+     * [destinoDe]: para onde foi a categoria que ele juntou a outra ou apagou. Os três vêm do caderno ([LivroCategorias]).
      */
-    fun montar(g: Gastos, agoraMs: Long, esperamNoApp: Int = 0, escolhas: Escolhas = Escolhas.NENHUMA, devolvi: Long = 0): PainelGastos {
+    fun montar(
+        recebido: Gastos, agoraMs: Long, esperamNoApp: Int = 0, escolhas: Escolhas = Escolhas.NENHUMA, devolvi: Long = 0,
+        nomeDa: (String) -> String = { it }, foraDaComparacao: Set<String> = emptySet(), destinoDe: (String) -> String = { it },
+    ): PainelGastos {
+        val g = recebido.copy(porCategoria = noDestino(recebido.porCategoria, destinoDe))
         val atual = g.meses.firstOrNull { it.mes == g.mesAtual } ?: g.meses.firstOrNull()
         val pos = if (atual == null) 0 else g.meses.indexOf(atual)
         // O script deixa de fora o mês sem lançamentos. Se o próximo da lista não é o mês imediatamente anterior, não há
@@ -167,7 +174,7 @@ object ConstrutorPainel {
         val recebi = atual?.recebi ?: 0L
 
         val ritmo = if (atual == null || anterior == null || !completo || g.diasMesAnterior.isEmpty()) null else ritmo(g, atual, anterior, inteiro)
-        val (categorias, maior) = categorias(g, pos, atual, if (sabeHoje) ateHoje else null, anterior, inteiro != null)
+        val (categorias, maior) = categorias(g, pos, atual, if (sabeHoje) ateHoje else null, anterior, inteiro != null, nomeDa, foraDaComparacao)
         val vale = valorDoQuadrado(maior)
         val (frase, sentido) = frase(g, atual, vizinho, ateHoje, inteiro)
         val temMarca = categorias.any { it.marca != null }
@@ -204,7 +211,7 @@ object ConstrutorPainel {
             fraseCategorias = when {
                 !temAteHoje(g) && gastei > ateHoje -> "Inclui o que ainda vence neste mês."
                 anterior == null -> null
-                else -> maiorAlta(g, TextosGastos.mes(anterior.mes).lowercase())
+                else -> maiorAlta(g, TextosGastos.mes(anterior.mes).lowercase(), nomeDa, foraDaComparacao)
             },
             legendaMarca = if (temMarca && anterior != null) TextosGastos.mes(anterior.mes) + ateQuando(inteiro != null) else null,
             esperamCategoria = listOfNotNull(
@@ -310,11 +317,21 @@ object ConstrutorPainel {
         }
     }
 
+    /** As que foram para o mesmo lugar viram uma linha só, com a soma: a que ele apagou some na hora, também dos meses que já não estão no celular. */
+    private fun noDestino(categorias: List<GastoCategoria>, destinoDe: (String) -> String): List<GastoCategoria> =
+        categorias.groupBy { destinoDe(it.categoria) }.map { (destino, l) ->
+            // O script manda "até hoje" de todas ou de nenhuma: se faltar em uma, a soma não vale.
+            fun soma(valor: (GastoCategoria) -> Long?): Long? = l.mapNotNull(valor).takeIf { it.size == l.size }?.sum()
+            GastoCategoria(destino, l[0].valores.indices.map { i -> l.sumOf { it.valores.getOrElse(i) { 0L } } }, soma { it.ateHoje }, soma { it.ateOMesmoPonto })
+        }
+
     /** As linhas e o valor que enche a barra maior. */
-    private fun categorias(g: Gastos, pos: Int, atual: MesGasto?, ateHoje: Long?, anterior: MesGasto?, inteiro: Boolean): Pair<List<LinhaCategoria>, Long> {
-        class Item(val nome: String, val valor: Long, val antes: Long)
+    private fun categorias(
+        g: Gastos, pos: Int, atual: MesGasto?, ateHoje: Long?, anterior: MesGasto?, inteiro: Boolean, nomeDa: (String) -> String, fora: Set<String>,
+    ): Pair<List<LinhaCategoria>, Long> {
+        class Item(val chave: String, val valor: Long, val antes: Long)
         val itens = g.porCategoria.map { c ->
-            Item(c.categoria, c.ateHoje.takeIf { ateHoje != null } ?: c.valores.getOrNull(pos) ?: 0L, if (anterior != null) c.ateOMesmoPonto ?: 0L else 0L)
+            Item(c.categoria, c.ateHoje.takeIf { ateHoje != null } ?: c.valores.getOrNull(pos) ?: 0L, if (anterior != null && c.categoria !in fora) c.ateOMesmoPonto ?: 0L else 0L)
         }.filter { it.valor != 0L || it.antes > 0L }.sortedByDescending { it.valor }
         val semNoMes = atual?.semCategoria ?: 0L
         // O sem categoria do mês também inclui parcela que ainda vence. Até hoje, ele é o que falta para as categorias somarem os dias.
@@ -323,8 +340,8 @@ object ConstrutorPainel {
         val maior = maxOf(itens.maxOfOrNull { maxOf(it.valor, it.antes) } ?: 0L, sem, 1L)
         val nomeAntes = TextosGastos.mes(anterior?.mes ?: "").lowercase()
         val linhas = itens.map {
-            LinhaCategoria(it.nome, it.valor, proporcao(it.valor, maior), if (it.antes > 0L) proporcao(it.antes, maior) else null,
-                antes = if (it.antes > 0L) TextosGastos.reais(it.antes) + " em $nomeAntes" + ateQuando(inteiro) else null)
+            LinhaCategoria(nomeDa(it.chave), it.valor, proporcao(it.valor, maior), if (it.antes > 0L) proporcao(it.antes, maior) else null,
+                antes = if (it.antes > 0L) TextosGastos.reais(it.antes) + " em $nomeAntes" + ateQuando(inteiro) else null, chave = it.chave)
         }
         return (if (sem == 0L) linhas else linhas + LinhaCategoria(SEM_CATEGORIA, sem, proporcao(sem, maior), null, semCategoria = true)) to maior
     }
@@ -333,13 +350,13 @@ object ConstrutorPainel {
     private fun temAteHoje(g: Gastos): Boolean = g.porCategoria.all { it.ateHoje != null }
 
     /** A categoria que mais subiu até o mesmo dia; null se nenhuma subiu ou se o script não mandou a comparação. */
-    private fun maiorAlta(g: Gastos, nomeAntes: String): String? {
-        val (nome, alta) = g.porCategoria.mapNotNull { c ->
+    private fun maiorAlta(g: Gastos, nomeAntes: String, nomeDa: (String) -> String, fora: Set<String>): String? {
+        val (categoria, alta) = g.porCategoria.filter { it.categoria !in fora }.mapNotNull { c ->
             val hoje = c.ateHoje
             val antes = c.ateOMesmoPonto
             if (hoje == null || antes == null) null else c.categoria to hoje - antes
         }.maxByOrNull { it.second } ?: return null
-        return if (alta <= 0) null else "$nome foi o que mais subiu: ${TextosGastos.reais(alta)} a mais que em $nomeAntes."
+        return if (alta <= 0) null else "${nomeDa(categoria)} foi o que mais subiu: ${TextosGastos.reais(alta)} a mais que em $nomeAntes."
     }
 
     /** Os dias do mês anterior vêm logo antes dos deste mês, então as duas semanas podem atravessar a virada. */

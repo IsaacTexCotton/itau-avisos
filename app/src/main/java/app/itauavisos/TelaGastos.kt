@@ -21,7 +21,6 @@ import app.itauavisos.Pecas.Companion.MATCH
 import app.itauavisos.Pecas.Companion.WRAP
 import app.itauavisos.core.AlertaGastos
 import app.itauavisos.core.BuscaGastos
-import app.itauavisos.core.Categorias
 import app.itauavisos.core.ConstrutorPainel
 import app.itauavisos.core.Escolhas
 import app.itauavisos.core.FaltaFatura
@@ -35,6 +34,7 @@ import app.itauavisos.core.PainelGastos
 import app.itauavisos.core.PainelGuardado
 import app.itauavisos.core.PainelLivre
 import app.itauavisos.core.PainelWidget
+import app.itauavisos.core.Proprias
 import app.itauavisos.core.SemanaCalendario
 import app.itauavisos.core.Sentido
 import app.itauavisos.core.TextosDosCards
@@ -64,6 +64,7 @@ class TelaGastos : Activity() {
     private lateinit var organizar: BlocoOrganizar
     private lateinit var painel: LinearLayout
     private val correcao = CorrecaoDeGasto(this, mudar = ::corrigir)
+    private val cuidar by lazy { CuidarDaCategoria(this, ::desenhar) }
 
     private var copia: Gastos? = null
     /** Quando a cópia foi buscada. Não serve o geradoEmMs: o script só o renova quando um total muda. */
@@ -262,7 +263,7 @@ class TelaGastos : Activity() {
         val livro = Livro.ler(this)
         val g = copia
         val esperam = livro.cards(inicioDoMes()).size
-        val dados = g?.let { ConstrutorPainel.montar(it, agora(), esperam, escolhas(livro), devolvi(it, livro)) }
+        val dados = g?.let { ConstrutorPainel.montar(it, agora(), esperam, escolhas(livro), devolvi(it, livro), livro::nomeDa, foraDaComparacao(it, livro), livro::destinoDe) }
         segurarCategorias()
         // No mesmo lugar da hora: começar e terminar a busca não empurra o resto da tela.
         situacao.mudar(if (buscando) "Atualizando..." else dados?.atualizadoEm ?: "Sem números ainda")
@@ -349,6 +350,11 @@ class TelaGastos : Activity() {
         if (g.meses.none { it.mes == g.mesAtual } || !livro.numerosJaTem(copiaMs)) return 0L
         return runCatching { Horas.inicioDoDia(g.inicioMesAtual) }.getOrNull()?.let { livro.devolvido(it, agora()) } ?: 0L
     }
+
+    /** As dele criadas depois que o mês passado começou, e Outros junto, se alguma já tem gasto: vazia, ela não tirou nada de Outros. O mês passado é o que vem na lista depois do mostrado, como em [ConstrutorPainel.montar]. */
+    private fun foraDaComparacao(g: Gastos, livro: LivroCategorias): Set<String> =
+        g.meses.getOrNull(g.meses.indexOfFirst { it.mes == g.mesAtual }.coerceAtLeast(0) + 1)?.let { livro.foraDaComparacao(it.inicio) }.orEmpty()
+            .takeIf { fora -> fora.any { c -> Proprias.ehCodigo(c) && (g.porCategoria.any { it.categoria == c } || livro.resumoDaPropria(c).first > 0) } }.orEmpty()
 
     /** O script tira os apagados aos poucos: até lá, o total ainda os conta. */
     private fun avisoApagando(livro: LivroCategorias): String? =
@@ -521,7 +527,7 @@ class TelaGastos : Activity() {
         val toca = !c.semCategoria || esperam > 0
         gravity = Gravity.CENTER_VERTICAL
         // Um nome que o app não conhece fica com o desenho de "Outros".
-        addView(p.desenho(if (c.semCategoria) R.drawable.cat_sem else VisualDaCategoria.de(c.nome)?.desenho ?: R.drawable.cat_outros, 24))
+        addView(p.desenho(if (c.semCategoria) R.drawable.cat_sem else VisualDaCategoria.de(c.chave)?.desenho ?: R.drawable.cat_outros, 24))
         addView(p.coluna().apply {
             // Com letra grande a seta sai, para o nome caber numa linha.
             addView(par(c.nome, TextosGastos.reais(c.valor), seta = if (letraGrande()) null else toca), LinearLayout.LayoutParams(MATCH, WRAP))
@@ -535,34 +541,41 @@ class TelaGastos : Activity() {
         background = p.tocavel(null)
         p.comFoco(this)
         accessibilityDelegate = Pecas.comoBotao(if (c.semCategoria) "organizar" else "ver os gastos")
-        setOnClickListener { if (c.semCategoria) organizar.porNaVista() else abrirCategoria(c.nome) }
+        setOnClickListener { if (c.semCategoria) organizar.porNaVista() else abrirCategoria(c.chave) }
     }
 
     // ---------- os gastos de uma categoria ----------
 
     /**
      * O que entrou na categoria neste mês, no que o celular tem. A soma pode não ser a da barra (o script conta cada parcela no mês da
-     * fatura dela, e tem o que veio antes do app), e a janela diz por quê.
+     * fatura dela, e tem o que veio antes do app), e a janela diz por quê. [chave]: a [LinhaCategoria.chave], e não o nome da tela.
+     * Numa categoria dele, embaixo dos gastos fica o que ele pode fazer com ela ([CuidarDaCategoria]).
      */
-    private fun abrirCategoria(nome: String) {
+    private fun abrirCategoria(chave: String) {
         val livro = Livro.ler(this)
         val desde = inicioDoMes()
         // A fatura que só vence depois deste mês conta no mês dela.
         val ate = java.time.LocalDate.parse(Horas.dia(desde)).plusMonths(1).toString()
-        val dela = livro.daCategoria(nome, desde, ate)
+        val dela = livro.daCategoria(chave, desde, ate)
+        val sua = Proprias.ehCodigo(chave)
         val explica = when {
-            nome !in Categorias.SAIDA -> if (dela.isEmpty()) "Nada chegou neste mês por aviso ou extrato." else "Toque num para trocar a categoria."
+            sua && chave !in livro.saidas -> "É uma categoria sua, mas o nome dela não está neste celular. Dar um nome não mexe em nenhum número."
+            chave !in livro.saidas -> if (dela.isEmpty()) "Nada chegou neste mês por aviso ou extrato." else "Toque num para trocar a categoria."
             dela.isEmpty() -> "Nenhuma compra deste mês chegou por aviso ou extrato neste celular. Parcela de compra de outro mês conta na barra, mas não aparece aqui."
-            else -> TextosGastos.reais(livro.totais(desde, ate)[nome] ?: 0L) + " no que chegou por aviso ou extrato neste celular, sem as parcelas de " +
+            // Com letra grande a frase curta: os gastos e os dois botões de baixo precisam caber.
+            sua && letraGrande() -> TextosGastos.reais(livro.totais(desde, ate)[chave] ?: 0L) + " no que chegou por aviso ou extrato neste celular."
+            else -> TextosGastos.reais(livro.totais(desde, ate)[chave] ?: 0L) + " no que chegou por aviso ou extrato neste celular, sem as parcelas de " +
                 "compras de outros meses. Toque num gasto para trocar a categoria."
         }
         val cabeca = p.coluna().apply {
             setPadding(p.dp(24), p.dp(20), p.dp(24), p.dp(8))
-            addView(p.titulo(Categorias.rotulo(nome) + ", neste mês"))
+            addView(p.titulo(livro.nomeDa(chave) + ", neste mês"))
             addView(p.rotulo(explica, 15f, Cores.TINTA_CLARA), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = p.dp(4) })
         }
-        AlertDialog.Builder(this)
+        var janela: AlertDialog? = null
+        janela = AlertDialog.Builder(this)
             .setCustomTitle(cabeca)
+            .setView(if (sua) cuidar.acoes(chave) { janela?.dismiss() } else null)
             .setItems(dela.map { g ->
                 // De uma compra parcelada, a soma conta uma parcela.
                 val valor = if (g.parcelas > 1) TextosGastos.reais(g.total / g.parcelas) + " por mês" else TextosGastos.reais(g.centavos)
@@ -572,6 +585,8 @@ class TelaGastos : Activity() {
             }
             .setNegativeButton("Fechar", null)
             .show()
+        // Com muitos gastos é a lista que encolhe e rola, e não os botões de baixo.
+        if (sua) janela.listView.parent.let { it as View }.let { v -> v.layoutParams = (v.layoutParams as? LinearLayout.LayoutParams)?.apply { weight = 1f } ?: v.layoutParams }
     }
 
     private fun corrigir(frase: (Mudanca) -> String, acao: (LivroCategorias) -> Mudanca?) {

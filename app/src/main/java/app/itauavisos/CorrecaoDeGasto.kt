@@ -22,18 +22,19 @@ internal class CorrecaoDeGasto(
     private val mudar: (frase: (Mudanca) -> String, acao: (LivroCategorias) -> Mudanca?) -> Unit,
 ) {
     fun abrir(g: Gasto) {
-        if (Livro.ler(tela).ehRepetido(g.id)) return explicarRepetido(g)
-        val opcoes = opcoesPara(g).filter {
+        val livro = Livro.ler(tela)
+        if (livro.ehRepetido(g.id)) return explicarRepetido(g)
+        val opcoes = opcoesPara(g, livro.saidas).filter {
             when (it) {
-                Categorias.FATURA -> Livro.ler(tela).podePagarFatura(listOf(g.id))
-                Categorias.DIVISAO -> Livro.ler(tela).podeSerDevolucao(listOf(g.id))
+                Categorias.FATURA -> livro.podePagarFatura(listOf(g.id))
+                Categorias.DIVISAO -> livro.podeSerDevolucao(listOf(g.id))
                 else -> true
             }
         }
         val devolver = if (g.categoria.isNotEmpty() && !g.manual) listOf("Voltar para os cards, sem categoria") else emptyList()
         AlertDialog.Builder(tela)
             .setTitle(TextosGastos.reais(g.centavos) + " · " + g.resumo)
-            .setItems((opcoes.map { nomeNaLista(it) } + devolver).toTypedArray()) { _, i ->
+            .setItems((opcoes.map { nomeNaLista(it, livro::nomeDa) } + devolver).toTypedArray()) { _, i ->
                 val c = opcoes.getOrNull(i)
                 when {
                     c == null -> mudar({ "Voltou para os cards." }) { it.devolver(g.id) }
@@ -69,10 +70,12 @@ internal class CorrecaoDeGasto(
     }
 
     fun escolherReembolso(g: Gasto) {
+        val livro = Livro.ler(tela)
+        val saidas = livro.saidas
         AlertDialog.Builder(tela)
             .setTitle("Reembolso de quê? Desconta desta categoria:")
-            .setItems(Categorias.SAIDA.toTypedArray()) { _, i ->
-                mudar(TextosDosCards::corrigido) { it.corrigir(g.id, Categorias.REEMBOLSO, Categorias.SAIDA[i], Alcance.SO_ESTE) }
+            .setItems(saidas.map { livro.nomeDa(it) }.toTypedArray()) { _, i ->
+                mudar(TextosDosCards::corrigido) { it.corrigir(g.id, Categorias.REEMBOLSO, saidas[i], Alcance.SO_ESTE) }
             }
             .setNegativeButton("Fechar", null)
             .show()
@@ -87,7 +90,7 @@ internal class CorrecaoDeGasto(
         val outros = Livro.ler(tela).osQueACorrecaoLeva(g).size
         val nomes = arrayOf("Só este", "Este e os próximos $quem" + (if (outros == 0) "" else if (outros == 1) " (e mais 1 que já está aqui)" else " (e mais $outros que já estão aqui)"), if (g.especie == Especie.COMPRA) "Este, e perguntar sempre neste lugar" else "Este, e perguntar sempre desta pessoa")
         AlertDialog.Builder(tela)
-            .setTitle(Categorias.rotulo(categoria) + ": vale para quais?")
+            .setTitle(Livro.ler(tela).nomeDa(categoria) + ": vale para quais?")
             .setItems(nomes) { _, i ->
                 mudar(TextosDosCards::corrigido) { it.corrigir(g.id, categoria, "", Alcance.entries[i]) }
             }
@@ -96,21 +99,21 @@ internal class CorrecaoDeGasto(
     }
 
     companion object {
-        /** As categorias que servem para este gasto. Sem saber se entrou ou saiu, aparecem todas. */
-        internal fun opcoesPara(g: Gasto): List<String> = when {
+        /** As categorias que servem para este gasto. Sem saber se entrou ou saiu, aparecem todas. [saidas]: as nove e as dele ([LivroCategorias.saidas]). */
+        internal fun opcoesPara(g: Gasto, saidas: List<String> = Categorias.SAIDA): List<String> = when {
             g.manual -> listOf(Categorias.SALARIO, Categorias.OUTRAS_ENTRADAS, Categorias.IGNORAR)
             g.pedeEntrada -> Categorias.ENTRADA + Categorias.SISTEMA
-            g.sinal == ResumoAviso.Sinal.NENHUM -> Categorias.SAIDA + Categorias.ENTRADA + Categorias.SISTEMA
-            else -> Categorias.SAIDA + Categorias.SISTEMA
+            g.sinal == ResumoAviso.Sinal.NENHUM -> saidas + Categorias.ENTRADA + Categorias.SISTEMA
+            else -> saidas + Categorias.SISTEMA
         }
 
-        private fun nomeNaLista(c: String) = when (c) {
+        private fun nomeNaLista(c: String, nomeDa: (String) -> String) = when (c) {
             Categorias.E_MEU -> "É meu (entre contas minhas)"
             Categorias.IGNORAR -> "Ignorar (não conta)"
             Categorias.REEMBOLSO -> "Reembolso (desconta de um gasto)"
             Categorias.FATURA -> "Fatura (pagou outro cartão)"
             Categorias.DIVISAO -> "Divisão (devolvi a parte de alguém)"
-            else -> c
+            else -> nomeDa(c)
         }
     }
 }

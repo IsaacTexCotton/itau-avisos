@@ -29,6 +29,9 @@ class GuardaGastos(private val arquivo: File) {
         (ContratoConsulta.lerResposta(texto) as? ContratoConsulta.Resposta.Ok)?.gastos
     }
 
+    /** Quando a cópia foi gravada, pelo relógio do celular; 0 se não há cópia. */
+    fun gravadaEm(): Long = synchronized(trava) { arquivo.lastModified() }
+
     /** Devolve false se não conseguiu gravar (disco cheio, pasta sumiu): a cópia anterior fica como estava. */
     fun gravar(gastos: Gastos): Boolean = synchronized(trava) {
         val tmp = File(arquivo.parentFile, arquivo.name + ".tmp")

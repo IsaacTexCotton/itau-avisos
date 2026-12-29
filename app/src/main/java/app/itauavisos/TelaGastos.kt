@@ -37,6 +37,7 @@ import app.itauavisos.core.PainelLivre
 import app.itauavisos.core.PainelWidget
 import app.itauavisos.core.SemanaCalendario
 import app.itauavisos.core.Sentido
+import app.itauavisos.core.TextosDosCards
 import app.itauavisos.core.TextosGastos
 import app.itauavisos.core.TextosLivre
 import app.itauavisos.core.TransporteOkHttp
@@ -65,6 +66,8 @@ class TelaGastos : Activity() {
     private val correcao = CorrecaoDeGasto(this, mudar = ::corrigir)
 
     private var copia: Gastos? = null
+    /** Quando a cópia foi buscada. Não serve o geradoEmMs: o script só o renova quando um total muda. */
+    private var copiaMs = 0L
     private var buscando = false
     private var problema: String? = null
     private var semRede = false
@@ -145,6 +148,8 @@ class TelaGastos : Activity() {
     override fun onResume() {
         super.onResume()
         Partida.aoMostrar(this)
+        // A hora antes da cópia: se uma busca gravar no meio, a hora fica velha para ela, e nunca nova para a anterior.
+        copiaMs = guarda(this).gravadaEm()
         copia = guarda(this).ler()
         organizar.recomecarVisita()
         atualizar()
@@ -183,6 +188,7 @@ class TelaGastos : Activity() {
         buscando = true                     // o problema anterior fica à vista até a resposta chegar
         desenharNumeros()
         val contexto = applicationContext
+        val pedidaMs = agora()                 // o que ele escolher daqui até a resposta pode não estar nela
         executar {
             val resultado = try {
                 val busca = buscador
@@ -199,6 +205,7 @@ class TelaGastos : Activity() {
                 semRede = resultado == BuscaGastos.Resultado.SemRede
                 if (novo != null) {
                     copia = novo
+                    copiaMs = pedidaMs
                     problema = if (gravou == false) "Não consegui guardar a cópia para abrir sem internet." else null
                 } else {
                     problema = explicarBusca(resultado, temCopia = copia != null)
@@ -255,7 +262,7 @@ class TelaGastos : Activity() {
         val livro = Livro.ler(this)
         val g = copia
         val esperam = livro.cards(inicioDoMes()).size
-        val dados = g?.let { ConstrutorPainel.montar(it, agora(), esperam, escolhas(livro)) }
+        val dados = g?.let { ConstrutorPainel.montar(it, agora(), esperam, escolhas(livro), devolvi(it, livro)) }
         segurarCategorias()
         // No mesmo lugar da hora: começar e terminar a busca não empurra o resto da tela.
         situacao.mudar(if (buscando) "Atualizando..." else dados?.atualizadoEm ?: "Sem números ainda")
@@ -337,6 +344,12 @@ class TelaGastos : Activity() {
         }, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
+    /** Quanto ele devolveu no mês dos números, se o Recebi da cópia já desconta. Sem o mês atual na resposta, a tela mostra outro mês, e a soma não seria dele. */
+    private fun devolvi(g: Gastos, livro: LivroCategorias): Long {
+        if (g.meses.none { it.mes == g.mesAtual } || !livro.numerosJaTem(copiaMs)) return 0L
+        return runCatching { Horas.inicioDoDia(g.inicioMesAtual) }.getOrNull()?.let { livro.devolvido(it, agora()) } ?: 0L
+    }
+
     /** O script tira os apagados aos poucos: até lá, o total ainda os conta. */
     private fun avisoApagando(livro: LivroCategorias): String? =
         if (livro.apagandoNosTotais(agora())) "Estes números ainda podem contar o que você apagou. Com internet, eles se acertam em até uma hora: toque em Atualizar." else null
@@ -398,13 +411,23 @@ class TelaGastos : Activity() {
         por(p.rotulo(d.gastei, 38f, forte = true).apply { maxLines = 1; p.encolher(this, 18, 38) }, topo = 0, altura = p.sp(48f))
         if (d.sentido == null) texto(d.frase, topo = 2) else por(comparacao(d.frase, d.sentido!!), topo = 4)
         d.recebi?.let { valor ->
-            if (letraGrande()) por(par("Recebi", valor), topo = 6) else por(p.coluna().apply {
+            if (letraGrande()) por(recebiNumaLinha(valor, d.notaRecebi, Cores.TINTA), topo = 6) else por(p.coluna().apply {
                 addView(p.rotulo(valor, 15f, forte = true))
                 addView(p.rotulo("Recebi", 13f))
-                numaParadaSo("Recebi: $valor")
+                d.notaRecebi?.let { addView(p.rotulo(it, 13f)) }
+                numaParadaSo(recebiFalado(valor, d.notaRecebi))
             }, topo = 10)
         }
         d.semEntrada?.let { texto(it, tamanho = 13f, topo = 8) }
+    }
+
+    private fun recebiFalado(valor: String, nota: String?) = "Recebi: $valor" + if (nota == null) "" else ". $nota"
+
+    /** O nome e o valor numa linha, com a nota da devolução embaixo. */
+    private fun recebiNumaLinha(valor: String, nota: String?, cor: Int): View = if (nota == null) par("Recebi", valor) else p.coluna().apply {
+        por(par("Recebi", valor), topo = 0)
+        texto(nota, tamanho = 13f, cor = cor, topo = 0)
+        numaParadaSo(recebiFalado(valor, nota))
     }
 
     private fun comparacao(t: String, sentido: Sentido): View {
@@ -443,7 +466,7 @@ class TelaGastos : Activity() {
         if (temLivre || d.ritmo != null || d.mesmoPonto.isNotEmpty()) secao("Ritmo do mês", null)
         // Com o Livre no alto, o que recebeu e a comparação com o mês passado descem para cá.
         if (temLivre) {
-            d.recebi?.let { por(par("Recebi", it), topo = 8) }
+            d.recebi?.let { por(recebiNumaLinha(it, d.notaRecebi, Cores.TINTA_CLARA), topo = 8) }
             por(par(d.rotuloGastei, d.gastei), topo = 4)
             d.contraRecebi?.let { t -> d.sentidoRecebi.let { s -> if (s == null) texto(t, topo = 6) else por(comparacao(t, s), topo = 6) } }
             d.semEntrada?.let { texto(it, tamanho = 13f, cor = Cores.TINTA_CLARA, topo = 6) }
@@ -552,12 +575,17 @@ class TelaGastos : Activity() {
     }
 
     private fun corrigir(frase: (Mudanca) -> String, acao: (LivroCategorias) -> Mudanca?) {
+        mudar(frase, acao)?.let { feita -> OutrasDevolucoes(this).perguntar(feita) { ids -> mudar(TextosDosCards::passaram) { it.passarParaDivisao(ids) } } }
+    }
+
+    private fun mudar(frase: (Mudanca) -> String, acao: (LivroCategorias) -> Mudanca?): Mudanca? {
         val antes = Livro.quantosEsperam(this)
         val feito = Livro.tentar(this) { listOfNotNull(acao(it)) }
         Toast.makeText(this, if (feito == null) Livro.SEM_GRAVAR else feito.firstOrNull()?.let(frase) ?: "Este gasto mudou. Confira de novo.", Toast.LENGTH_SHORT).show()
         Envio.pedirSeFalta(this)
         desenhar()
         if (Livro.quantosEsperam(this) > antes) organizar.porNaVista()
+        return feito?.firstOrNull()
     }
 
     /** O mês dos números (que vira no Salário), se a cópia é recente; senão, o do calendário. */

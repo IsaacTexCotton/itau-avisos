@@ -102,12 +102,14 @@ data class PainelGastos(
     val sentido: Sentido?,
     val ritmo: Ritmo?,
     val mesmoPonto: List<BarraMes>,
-    /** Null (os três) quando não há entrada no mês; [semEntrada] diz. */
+    /** Null quando não há entrada no mês, e [semEntrada] diz. "- R$ 600,00" quando ele devolveu mais do que recebeu, e [notaRecebi] diz. */
     val recebi: String?,
     /** O que gastei até hoje contra o que recebi, em palavras. Não é o saldo: ele está no alto ([PainelLivre]). */
     val contraRecebi: String?,
     val sentidoRecebi: Sentido?,
     val semEntrada: String?,
+    /** O que ele devolveu de parte de alguém (Divisão), embaixo do Recebi: o valor já vem do script com o desconto. */
+    val notaRecebi: String?,
     val categorias: List<LinhaCategoria>,
     /** A barra de "Onde foi" é feita de quadradinhos: quanto cada um vale, em centavos, e quantos cabem na maior barra. */
     val valorDoQuadrado: Long,
@@ -142,9 +144,10 @@ object ConstrutorPainel {
 
     /**
      * [esperamNoApp]: quantos movimentos esperam categoria no celular. [escolhas]: se há escolha que as barras ainda não mostram, e se
-     * ela está indo ou parada (sem internet, chave recusada).
+     * ela está indo ou parada (sem internet, chave recusada). [devolvi]: quanto foi para Divisão neste mês, que o Recebi do script já
+     * descontou.
      */
-    fun montar(g: Gastos, agoraMs: Long, esperamNoApp: Int = 0, escolhas: Escolhas = Escolhas.NENHUMA): PainelGastos {
+    fun montar(g: Gastos, agoraMs: Long, esperamNoApp: Int = 0, escolhas: Escolhas = Escolhas.NENHUMA, devolvi: Long = 0): PainelGastos {
         val atual = g.meses.firstOrNull { it.mes == g.mesAtual } ?: g.meses.firstOrNull()
         val pos = if (atual == null) 0 else g.meses.indexOf(atual)
         // O script deixa de fora o mês sem lançamentos. Se o próximo da lista não é o mês imediatamente anterior, não há
@@ -177,7 +180,11 @@ object ConstrutorPainel {
             sentido = sentido,
             ritmo = ritmo,
             mesmoPonto = if (ritmo != null || atual == null || anterior == null) emptyList() else mesmoPonto(g, atual, ateHoje),
-            recebi = if (recebi > 0) TextosGastos.reais(recebi) else null,
+            recebi = when {
+                recebi > 0 -> TextosGastos.reais(recebi)
+                recebi < 0 -> "- " + TextosGastos.reais(-recebi)
+                else -> null
+            },
             contraRecebi = when {
                 recebi <= 0 -> null
                 ateHoje > recebi -> "Gastei ${TextosGastos.reais(ateHoje - recebi)} a mais do que recebi."
@@ -185,7 +192,12 @@ object ConstrutorPainel {
                 else -> "Gastei o mesmo que recebi."
             },
             sentidoRecebi = if (recebi <= 0 || ateHoje == recebi) null else if (ateHoje > recebi) Sentido.A_MAIS else Sentido.A_MENOS,
-            semEntrada = if (recebi > 0) null else "Nenhuma entrada registrada neste mês ainda.",
+            semEntrada = if (recebi != 0L) null else "Nenhuma entrada registrada neste mês ainda.",
+            notaRecebi = when {
+                recebi < 0 -> "Devolvi ${TextosGastos.reais(-recebi)} a mais do que recebi neste mês"
+                recebi > 0 && devolvi > 0 -> "Já sem ${TextosGastos.reais(devolvi)} que devolvi"
+                else -> null
+            },
             categorias = categorias,
             valorDoQuadrado = vale,
             quadradosNaMaior = maior.toFloat() / vale,
@@ -370,7 +382,8 @@ object ConstrutorPainel {
                 nome = TextosGastos.mes(m.mes), fracao = proporcao(gastei, maior), marca = if (m.recebi > 0) proporcao(m.recebi, maior) else null,
                 situacao = when {
                     m == atual -> "até agora"
-                    m.recebi <= 0 -> "sem entradas registradas"
+                    m.recebi < 0 -> "devolvi " + TextosGastos.reais(-m.recebi) + " a mais do que recebi"
+                    m.recebi == 0L -> "sem entradas registradas"
                     m.sobrou < 0 -> "faltou " + TextosGastos.reais(-m.sobrou)
                     else -> "sobrou " + TextosGastos.reais(m.sobrou)
                 },

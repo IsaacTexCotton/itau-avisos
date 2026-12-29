@@ -283,7 +283,9 @@ internal class BlocoOrganizar(
                 emLinhas(Categorias.SAIDA.map { alvo(it) })
                 val semSinal = (g?.let { listOf(it) } ?: esperam.take(CARDS_NA_TELA).map { it.primeiro }).any { it.sinal == ResumoAviso.Sinal.NENHUM }
                 emLinhas(listOfNotNull(
-                    alvo(Categorias.E_MEU, "minhas contas"), alvoFatura(), alvo(Categorias.IGNORAR, "não conta"),
+                    alvo(Categorias.E_MEU, "minhas contas"), alvoFatura(),
+                    // Um Pix que ele enviou é sempre dinheiro que saiu: Ignorar dá o lugar, e a linha não cresce. Ele continua na Lista.
+                    if (g?.especie == Especie.PIX_ENVIADO) alvoDivisao() else alvo(Categorias.IGNORAR, "não conta"),
                     if (semSinal) alvo(ENTROU, "salário e outros") else null, depoisSeServe(),
                 ))
             }
@@ -305,7 +307,7 @@ internal class BlocoOrganizar(
     private fun depoisSeServe(): View? = if (esperam.size > 1) alvo(DEPOIS, "fim da fila") else null
 
     /**
-     * Três por linha; com letra muito grande, duas, para o nome caber inteiro. As quatro de baixo (É meu, Fatura, Ignorar e Depois) vão numa linha só
+     * Três por linha; com letra muito grande, duas, para o nome caber inteiro. As quatro de baixo (É meu, Fatura, Ignorar ou Divisão, e Depois) vão numa linha só
      * quando cabem: com mais uma linha, o total do mês sairia da tela.
      */
     private fun porLinha(quantos: Int): Int = tela.resources.configuration.let {
@@ -344,6 +346,9 @@ internal class BlocoOrganizar(
         pintarAlvo(this, nome, false)
         alvos.add(this to nome)
     }
+
+    /** Na tela cabe só "devolvi"; o leitor de tela diz inteiro. */
+    private fun alvoDivisao(): View = alvo(Categorias.DIVISAO, "devolvi").apply { contentDescription = "Divisão, devolvi a parte de alguém" }
 
     /** O lugar Fatura mostra o progresso da que está aberta. O espaço da barra fica sempre: a linha não muda de altura. */
     private fun alvoFatura(): View {
@@ -415,7 +420,7 @@ internal class BlocoOrganizar(
         }
         marcar(c)
         PagarFatura(tela).perguntar(c.gastos) { codigo ->
-            if (guardar({ it.pagarFatura(c.ids, codigo) }) { PagarFatura.frase(tela, c.gastos, codigo) }) focarPrimeiroCard()
+            if (guardar({ it.pagarFatura(c.ids, codigo) }) { PagarFatura.frase(tela, c.gastos, codigo) } != null) focarPrimeiroCard()
         }
     }
 
@@ -439,7 +444,7 @@ internal class BlocoOrganizar(
     private fun confirmarQueSai(c: CardDeGastos, nome: String) {
         val (titulo, explica) = TextosDosCards.confirmar(c, nome)
         AlertDialog.Builder(tela).setTitle(titulo).setMessage(explica)
-            .setPositiveButton(if (nome == Categorias.E_MEU) "Marcar como É meu" else "Ignorar") { _, _ -> guardarEscolha(c, nome, "") }
+            .setPositiveButton(when (nome) { Categorias.E_MEU -> "Marcar como É meu"; Categorias.DIVISAO -> "Foram devolução"; else -> "Ignorar" }) { _, _ -> guardarEscolha(c, nome, "") }
             .setNegativeButton("Cancelar", null)
             .show()
     }
@@ -484,19 +489,25 @@ internal class BlocoOrganizar(
         val conhecia = livro.lugares.any { it.chave == chave }
         // Quando o aviso não diz se entrou ou saiu, as opções em que ele tocou dizem.
         val disse = if (c.primeiro.id == entrouId) ResumoAviso.Sinal.ENTRADA else ResumoAviso.Sinal.SAIDA
-        val guardou = guardar({ it.escolherCard(c.ids, categoria, reembolsoDe, disse) }) {
+        val feita = guardar({ it.escolherCard(c.ids, categoria, reembolsoDe, disse) }) {
             TextosDosCards.depois(c, categoria, reembolsoDe, aprendeu = !conhecia && Livro.ler(tela).lugares.any { it.chave == chave })
         }
-        if (guardou) focarPrimeiroCard()
+        if (feita != null) { focarPrimeiroCard(); perguntarDasOutras(feita) }
     }
+
+    /** Foi devolução: outros Pix para o mesmo nome também podem ter sido. Os que ele passar são um passo a mais no Desfazer. */
+    private fun perguntarDasOutras(feita: Mudanca) = OutrasDevolucoes(tela).perguntar(feita, aoFechar = {
+        // O que a janela já mostrou fica no caderno: sem isto, a tela se veria desatualizada e apagaria a frase que conta o que mudou.
+        if (desatualizado()) { desenhar(dica.text.toString()); focarPrimeiroCard() }
+    }) { ids -> guardar({ it.passarParaDivisao(ids) }, TextosDosCards::passaram) }
 
     /** Um gasto saiu do card. A frase diz para onde ele foi, com o Desfazer do lado; os outros continuam juntos no card. */
     private fun guardarSeparado(acao: (LivroCategorias) -> Mudanca?) {
-        guardar(acao) { m -> m.gastoQueFoi.let { TextosDosCards.depois(CardDeGastos.de(it), it.categoria, it.reembolsoDe, aprendeu = false) } + " Os outros continuam juntos." }
+        guardar(acao) { m -> m.gastoQueFoi.let { TextosDosCards.depois(CardDeGastos.de(it), it.categoria, it.reembolsoDe, aprendeu = false) } + " Os outros continuam juntos." }?.let { perguntarDasOutras(it) }
     }
 
-    /** Muda o caderno, guarda o passo para o Desfazer e redesenha. A ação devolve null quando o gasto já não aceita a mudança. */
-    private fun guardar(acao: (LivroCategorias) -> Mudanca?, frase: (Mudanca) -> String): Boolean {
+    /** Muda o caderno, guarda o passo para o Desfazer e redesenha. Devolve o que mudou; a ação devolve null quando o gasto já não aceita a mudança. */
+    private fun guardar(acao: (LivroCategorias) -> Mudanca?, frase: (Mudanca) -> String): Mudanca? {
         val feito = Livro.tentar(tela) { listOfNotNull(acao(it)) }
         val m = feito?.firstOrNull()
         if (m != null) {
@@ -508,7 +519,7 @@ internal class BlocoOrganizar(
         // Ele fica na mesma tela para olhar os números: cada escolha vai na hora, sem esperar a tela fechar. O Desfazer manda de novo.
         if (m != null) Envio.pedirSeFalta(tela)
         aoMudar()
-        return m != null
+        return m
     }
 
     private fun recomecarEscolha() {

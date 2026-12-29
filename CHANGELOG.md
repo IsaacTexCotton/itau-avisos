@@ -8,6 +8,21 @@ Segue o formato Keep a Changelog e versões SemVer.
 - **O GitHub publica o script sozinho** quando a mudança entra na main, no mesmo endereço, sem copiar e colar. Confere antes e depois, e volta à
   versão anterior se algo falhar. A autorização é feita uma vez (`docs/publicar-script.md`).
 
+## [0.18.0] - 2026-12-29
+
+### Adicionado (app 0.18.0, Divisão)
+- **O lugar Divisão**, para o Pix em que você devolve a parte de alguém: ele não conta no Gastei e sai do Recebi. Com um Pix enviado na mão,
+  Divisão aparece na linha de É meu, no lugar de Ignorar, que continua nos outros cards e na Lista de gastos.
+- **Embaixo do Recebi, "Já sem R$ X que devolvi"**, quando os números já descontaram. Se você devolveu mais do que recebeu no mês, o Recebi aparece
+  negativo e a tela diz por quê.
+- **As devoluções antigas**: depois de uma escolha de Divisão, o app mostra os outros Pix para o mesmo nome e onde cada um está. Você marca quais
+  também foram, e os meses de antes se acertam. Vários Pix num card só pedem confirmação.
+- **O app sugere, e não põe sozinho**: quem já teve uma devolução passa a ter Divisão no primeiro botão da notificação, e o nome passa a perguntar sempre.
+
+### Alterado (app 0.18.0)
+- Na planilha não muda nada: a devolução vai como Outras entradas, com valor negativo. Os totais do mês saem certos, mas "Gastei hoje" e "Gastei nos
+  últimos 7 dias" da planilha ainda a contam, porque olham só o tipo da linha.
+
 ## [0.17.0] - 2026-12-28
 
 ### Adicionado (app 0.17.0, Livre para gastar)

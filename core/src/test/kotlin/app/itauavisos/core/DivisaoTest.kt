@@ -515,4 +515,55 @@ class DivisaoTest {
         assertEquals(antes, conteudo())
         assertEquals(listOf(a), outras(x), "não sabe que ele já viu: pergunta")
     }
+
+    // ---------- o que a revisão achou ----------
+
+    @Test fun `desfazer uma devolucao nao faz o nome entrar sozinho se outra ficou`() {
+        val a = pix("Beltrana Exemplo", "48,00", "2027-03-01T09:00")
+        livro.corrigir(pix("Beltrana Exemplo", "10,00", "2027-03-01T09:10"), Categorias.E_MEU, "", Alcance.PROXIMOS)
+        livro.devolver(a)
+        val m = livro.escolherCard(listOf(a), Categorias.DIVISAO)!!
+        val b = pix("Beltrana Exemplo", "600,00", "2027-03-02T10:00")
+        assertNotNull(livro.escolher(b, Categorias.DIVISAO))
+        assertTrue(livro.desfazer(m))
+        reabrir()
+        assertEquals("" to Categorias.DIVISAO, livro.gasto(a)!!.categoria to livro.gasto(b)!!.categoria)
+        assertEquals("", livro.gasto(pix("Beltrana Exemplo", "580,00", "2027-04-02T09:00"))!!.categoria, "a próxima tem de perguntar")
+    }
+
+    @Test fun `desfazer a unica devolucao devolve o que o nome lembrava`() {
+        val a = pix("Beltrana Exemplo", "48,00", "2027-03-01T09:00")
+        livro.corrigir(pix("Beltrana Exemplo", "10,00", "2027-03-01T09:10"), Categorias.E_MEU, "", Alcance.PROXIMOS)
+        livro.devolver(a)
+        assertTrue(livro.desfazer(livro.escolherCard(listOf(a), Categorias.DIVISAO)!!))
+        assertEquals(Categorias.E_MEU, livro.gasto(pix("Beltrana Exemplo", "580,00", "2027-04-02T09:00"))!!.categoria)
+    }
+
+    @Test fun `apagar o extrato de uma devolucao com o nome cortado deixa o aviso nos cards`() {
+        livro.corrigir(pix("Beltrana Exemplo Inventada", "10,00", "2027-02-20T09:00"), Categorias.E_MEU, "", Alcance.PROXIMOS)
+        em("2027-03-05T08:00")
+        extrato(500000, l("2027-03-02", "PIX ENVIADO", "BELTRANA EXEMPLO INV", -60000))
+        livro.escolher(doExtrato("BELTRANA EXEMPLO INV").id, Categorias.DIVISAO)
+        val aviso = Apoio.id(77)
+        livro.acompanhar(listOf(Aviso(aviso, "com.itau", ms("2027-03-02T09:00"), ms("2027-03-02T09:00"), "Feito. Pix enviado", "Você enviou R$ 600,00 para Beltrana Exemplo Inventada.")), agora)
+        assertTrue(livro.ehRepetido(aviso))
+        livro.apagar(false, agoraMs = agora)
+        assertEquals("", livro.gasto(aviso)!!.categoria, "entraria calado em É meu")
+        livro.desfazerApagar(agora)
+        assertTrue(livro.ehRepetido(aviso)); assertEquals(60000L, emDivisao())
+        assertNotNull(livro.contarTambem(aviso))
+        assertEquals("", livro.gasto(aviso)!!.categoria, "são dois gastos: o segundo também pergunta")
+    }
+
+    @Test fun `so Pix enviado aparece entre as antigas`() {
+        em("2027-03-02T08:00")
+        extrato(500000, l("2027-02-12", "PAGAMENTO", "BELTRANA EXEMPLO", -4000), l("2027-02-13", "PIX ENVIADO", "BELTRANA EXEMPLO", -7000))
+        val outro = livro.todos.single { it.centavos == 4000L }; val antiga = livro.todos.single { it.centavos == 7000L }
+        assertFalse(outro.especie == Especie.PIX_ENVIADO)
+        assertNotNull(livro.escolher(outro.id, "Casa")); assertNotNull(livro.escolher(antiga.id, "Casa"))
+        val a = pix("Beltrana Exemplo", "600,00", "2027-03-02T09:00")
+        livro.escolher(a, Categorias.DIVISAO)
+        assertEquals(listOf(antiga.id), livro.outrasParaDivisao(listOf(a)).map { it.id })
+        assertNull(livro.passarParaDivisao(listOf(outro.id)))
+    }
 }

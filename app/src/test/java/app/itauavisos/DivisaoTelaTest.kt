@@ -395,6 +395,14 @@ class DivisaoTelaTest {
         foto("76-divisao-recebi-no-alto", t)
     }
 
+    @Test fun `a nota so soma o que ele devolveu depois que o mes comecou`() {
+        // Nos números inventados, março começou no dia 05.
+        antiga("250,00", "Casa", "2027-03-04").let { g -> Livro.guarda(app).mudar { it.escolher(g.id, Categorias.DIVISAO) } }
+        devolvida()
+        val x = textos(cards())
+        assertEquals(x.toString(), listOf(jaSem), x.filter { "devolvi" in it })
+    }
+
     @Test fun `com o saldo digitado a nota fica no Ritmo do mes`() {
         digitarSaldo(); devolvida()
         val t = cards()

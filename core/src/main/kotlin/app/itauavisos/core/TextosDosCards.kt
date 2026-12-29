@@ -30,7 +30,11 @@ object TextosDosCards {
         }
     }
 
+    private const val SAI_DO_RECEBI = "Não contam no Gastei e saem do Recebi."
+
     fun depois(c: CardDeGastos, categoria: String, reembolsoDe: String, aprendeu: Boolean): String = buildString {
+        // O nome que entra em Divisão passa a perguntar sempre: "entra sozinho" seria falso.
+        if (categoria == Categorias.DIVISAO) return "${if (c.quantos == 1) reais(c.soma) else quantos(c)} foram para ${Categorias.rotulo(categoria)}. $SAI_DO_RECEBI"
         if (c.quantos == 1) append(reais(c.soma)).append(" foi para ") else append(quantos(c)).append(" foram para ")
         append(Categorias.rotulo(categoria))
         if (reembolsoDe.isNotEmpty()) append(" de ").append(reembolsoDe)
@@ -38,11 +42,15 @@ object TextosDosCards {
         if (aprendeu) append(" Da próxima vez, este lugar entra sozinho.")
     }
 
-    /** É meu e Ignorar tiram do total: num grupo, ele confirma antes. */
-    fun confirmar(c: CardDeGastos, categoria: String): Pair<String, String> =
-        (if (categoria == Categorias.E_MEU) "Marcar ${os(c)} ${c.quantos} como É meu?" else "Ignorar ${os(c)} ${c.quantos}?") to
-            "São ${quantos(c)} ${ligacao(c.primeiro)} ${c.primeiro.nome}, ${reais(c.soma)} no total. " +
-            (if (categoria == Categorias.E_MEU) "É dinheiro entre contas suas" else "Não é gasto nem dinheiro que entrou") + ", então deixa de contar nos seus números."
+    /** É meu, Divisão e Ignorar tiram do total: num grupo, ele confirma antes. */
+    fun confirmar(c: CardDeGastos, categoria: String): Pair<String, String> {
+        val (titulo, explica) = when (categoria) {
+            Categorias.E_MEU -> "Marcar ${os(c)} ${c.quantos} como É meu?" to "É dinheiro entre contas suas, então deixa de contar nos seus números."
+            Categorias.DIVISAO -> "Os ${c.quantos} foram devolução?" to SAI_DO_RECEBI
+            else -> "Ignorar ${os(c)} ${c.quantos}?" to "Não é gasto nem dinheiro que entrou, então deixa de contar nos seus números."
+        }
+        return titulo to "São ${quantos(c)} ${ligacao(c.primeiro)} ${c.primeiro.nome}, ${reais(c.soma)} no total. $explica"
+    }
 
     private fun ligacao(g: Gasto) = when (g.especie) { Especie.PIX_ENVIADO -> "para"; Especie.PIX_RECEBIDO -> "de"; else -> "em" }
 

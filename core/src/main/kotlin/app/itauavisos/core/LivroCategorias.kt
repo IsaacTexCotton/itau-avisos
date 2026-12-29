@@ -13,10 +13,12 @@ object Categorias {
     const val IGNORAR = "Ignorar (não é movimento)"
     /** O que pagou a fatura de um cartão de outro banco. Só existe no app: o script recebe [E_MEU]. */
     const val FATURA = "Fatura"
+    /** A parte de alguém que ele devolveu: não é gasto, desconta do que ele recebeu. Só existe no app: o script recebe [OUTRAS_ENTRADAS] com saída. */
+    const val DIVISAO = "Divisão"
 
     /** As de dinheiro que entra, na ordem dos botões. */
     val ENTRADA = listOf(SALARIO, OUTRAS_ENTRADAS, REEMBOLSO)
-    val SISTEMA = listOf(E_MEU, FATURA, IGNORAR)
+    val SISTEMA = listOf(E_MEU, FATURA, DIVISAO, IGNORAR)
     val TODAS = SAIDA + ENTRADA + SISTEMA
 
     /** O nome curto que cabe num botão. */
@@ -529,18 +531,18 @@ class LivroCategorias {
         return aplicar(g.copy(disse = disse), categoria, reembolsoDe, ensina = ate == Alcance.PROXIMOS, pergunta = ate == Alcance.SEMPRE_PERGUNTAR, outros = outros)
     }
 
-    /** Os outros que "este e os próximos" muda. O aviso que o extrato já trazia fica de fora: com categoria, ele contaria em dobro. O que pagou uma fatura também: foi ele quem disse. */
+    /** Os outros que "este e os próximos" muda. O aviso que o extrato já trazia fica de fora: com categoria, ele contaria em dobro. O que pagou uma fatura e o que foi devolução também: foi ele quem disse. */
     fun osQueACorrecaoLeva(g: Gasto): List<Gasto> = chaveDe(g).let { chave ->
         if (chave.isEmpty()) emptyList()
-        else gastos.values.filter { o -> o.id != g.id && !o.manual && o.id !in repetidos && o.origem != Origem.VOCE && o.categoria != Categorias.FATURA && chaveDe(o) == chave }
+        else gastos.values.filter { o -> o.id != g.id && !o.manual && o.id !in repetidos && o.origem != Origem.VOCE && o.categoria != Categorias.FATURA && o.categoria != Categorias.DIVISAO && chaveDe(o) == chave }
     }
 
     /**
      * Só compra e Pix com nome são lembrados, e nunca como Salário ou Reembolso. Nos outros avisos o nome é o título
-     * ("Débito automático"), igual para contas diferentes.
+     * ("Débito automático"), igual para contas diferentes. Nem como Divisão: pelo nome, uma devolução e a metade de um jantar são iguais.
      */
     fun podeLembrar(g: Gasto, categoria: String): Boolean =
-        chaveDe(g).isNotEmpty() && g.especie in LEMBRAVEIS && categoria != Categorias.SALARIO && categoria != Categorias.REEMBOLSO && categoria != Categorias.FATURA
+        chaveDe(g).isNotEmpty() && g.especie in LEMBRAVEIS && categoria != Categorias.SALARIO && categoria != Categorias.REEMBOLSO && categoria != Categorias.FATURA && categoria != Categorias.DIVISAO
 
     /**
      * [junto]: os que foram no mesmo card. [outros]: os do lugar que uma correção arruma; a origem deles não muda, para o que ele já
@@ -559,18 +561,23 @@ class LivroCategorias {
         val lugarAntes = memoria[chave]
         fun por(x: Gasto, origem: Origem, grupo: Boolean) {
             antes[x.id] = gastos.getValue(x.id)
-            gastos[x.id] = mudou(x.copy(categoria = categoria, reembolsoDe = reembolsoDe, origem = origem, segue = "", grupo = grupo, fatura = fatura))
+            // Devolução é dinheiro que saiu, mesmo que o aviso não diga: sem o sinal, o script somaria no Recebi.
+            val disse = if (categoria == Categorias.DIVISAO && x.sinal == ResumoAviso.Sinal.NENHUM) ResumoAviso.Sinal.SAIDA else x.disse
+            gastos[x.id] = mudou(x.copy(categoria = categoria, reembolsoDe = reembolsoDe, origem = origem, segue = "", grupo = grupo, fatura = fatura, disse = disse))
         }
         if (junto.isEmpty()) por(g, Origem.VOCE, false) else (listOf(g) + junto.map { it.copy(disse = g.disse) }).forEach { por(it, Origem.APP, true) }
         outros.forEach { por(it, Origem.APP, it.grupo) }
-        if (chave.isNotEmpty() && pergunta) memoria[chave] = Lugar(chave, g.quem, "", sempre = true)
+        // Quem já recebeu uma devolução passa a perguntar sempre: o próximo Pix pode ser outra coisa.
+        val devolveu = categoria == Categorias.DIVISAO && g.especie == Especie.PIX_ENVIADO
+        if (chave.isNotEmpty() && (pergunta || devolveu)) memoria[chave] = Lugar(chave, g.quem, "", sempre = true)
         if (chave.isNotEmpty() && ensina) memoria[chave] = Lugar(chave, g.quem, categoria, sempre = false)
         antes.keys.toList().forEach { seguirCompra(it, antes) }
         return mudanca(antes, chave, lugarAntes, junto.size + outros.size)
     }
 
-    /** Dinheiro que saiu não é Salário nem Reembolso, e o que entrou não é Mercado. Estorno desconta de um gasto. */
+    /** Dinheiro que saiu não é Salário nem Reembolso, e o que entrou não é Mercado nem devolução. Estorno desconta de um gasto. */
     private fun combina(g: Gasto, categoria: String): Boolean = when {
+        categoria == Categorias.DIVISAO -> saiuDaConta(g)
         categoria in Categorias.SISTEMA || g.sinal == ResumoAviso.Sinal.NENHUM -> true
         else -> (categoria in Categorias.ENTRADA) == g.pedeEntrada
     }
@@ -638,14 +645,15 @@ class LivroCategorias {
         return true
     }
 
-    /** As duas categorias mais prováveis para os botões da notificação: a última daquela pessoa ou lugar, depois as mais usadas. */
+    /** As duas categorias mais prováveis para os botões da notificação: Divisão, se já devolveu a esta pessoa; a última daquela pessoa ou lugar; depois as mais usadas. */
     fun palpites(g: Gasto): List<String> {
         val opcoes = if (g.pedeEntrada) listOf(Categorias.OUTRAS_ENTRADAS, Categorias.SALARIO) else Categorias.SAIDA
         val chave = chaveDe(g)
         val ultima = todos.firstOrNull { it.id != g.id && it.eleEscolheu && chaveDe(it) == chave && chave.isNotEmpty() && it.categoria in opcoes }
+        val devolveu = chave.isNotEmpty() && gastos.values.any { it.id != g.id && it.categoria == Categorias.DIVISAO && it.especie == Especie.PIX_ENVIADO && chaveDe(it) == chave }
         val usos = gastos.values.groupingBy { it.categoria }.eachCount()
         // sortedByDescending mantém a ordem dos botões quando há empate.
-        return (listOfNotNull(ultima?.categoria) + opcoes.sortedByDescending { usos[it] ?: 0 }).distinct().take(2)
+        return (listOfNotNull(Categorias.DIVISAO.takeIf { devolveu }, ultima?.categoria) + opcoes.sortedByDescending { usos[it] ?: 0 }).distinct().take(2)
     }
 
     // ---------- perguntas e lembrete ----------
@@ -916,9 +924,13 @@ class LivroCategorias {
         else g.copy(categoria = "", fatura = "", origem = Origem.NINGUEM, grupo = false)
 
     /** Só o que saiu da conta paga fatura. Compra no cartão não: a fatura iria a zero sem nada sair. */
-    fun podePagarFatura(ids: List<String>): Boolean = ids.isNotEmpty() && ids.all { id ->
-        gastos[id]?.let { it.id !in repetidos && !it.manual && it.sinal != ResumoAviso.Sinal.ENTRADA && it.especie != Especie.COMPRA && it.especie != Especie.ESTORNO } == true
-    }
+    fun podePagarFatura(ids: List<String>): Boolean = ids.isNotEmpty() && ids.all { id -> gastos[id]?.let { saiuDaConta(it) } == true }
+
+    /** Só o que saiu da conta é devolução ([Categorias.DIVISAO]): uma compra no cartão tiraria do Recebi um dinheiro que não foi a ninguém. */
+    fun podeSerDevolucao(ids: List<String>): Boolean = ids.isNotEmpty() && ids.all { id -> gastos[id]?.let { saiuDaConta(it) } == true }
+
+    private fun saiuDaConta(g: Gasto): Boolean =
+        g.id !in repetidos && !g.manual && g.sinal != ResumoAviso.Sinal.ENTRADA && g.especie != Especie.COMPRA && g.especie != Especie.ESTORNO
 
     /**
      * As que [ids] podem estar pagando: as abertas e, se algum é de antes de ele digitar a seguinte, a que passou o resto para ela.
@@ -1004,7 +1016,7 @@ class LivroCategorias {
         val f = faturas().firstOrNull { it.fatura.codigo == codigo && it.aberta } ?: return emptyList()
         val nomes = quemPagaFatura()
         return todos.filter { g ->
-            g.especie == Especie.PIX_ENVIADO && g.categoria != Categorias.FATURA && podePagarFatura(listOf(g.id)) && ehDoTempoDe(g, f.fatura) &&
+            g.especie == Especie.PIX_ENVIADO && g.categoria != Categorias.FATURA && g.categoria != Categorias.DIVISAO && podePagarFatura(listOf(g.id)) && ehDoTempoDe(g, f.fatura) &&
                 (nomes.isEmpty() || chaveDe(g) in nomes || g.categoria == Categorias.E_MEU || g.centavos == f.falta)
         }
     }

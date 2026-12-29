@@ -215,3 +215,15 @@ O script não muda.
 | Extrato | Uns dias depois, coloque um extrato novo | "Na conta" fica igual ao saldo do Itaú. Se o app perguntar de um Pix, responda |
 | Comparar | Abra o Itaú e compare o saldo com "Na conta" | Igual. Se não for, veja se houve boleto, débito automático ou tarifa sem aviso, e toque em "Conferir com o Itaú" |
 | Letra e arraste | Arraste até Fatura com a letra que você usa | O lugar não muda de tamanho, e nada sai cortado |
+
+## 14. Divisão (app 0.18.0)
+
+| Caso | O que fazer | Esperado |
+|---|---|---|
+| Abrir | Instale por cima e abra o app | Tudo como antes; sem card na mão, a última linha ainda mostra Ignorar |
+| Devolver | Toque num Pix que você enviou para devolver a parte de alguém, e em Divisão. Sem card desses, toque no Pix na Lista de gastos e escolha "Divisão (devolvi a parte de alguém)" | Nos cards, Divisão aparece no lugar de Ignorar. A frase diz "Não contam no Gastei e saem do Recebi" |
+| As antigas | Se aparecer "Algum destes também foi devolução?", marque só os que foram e toque em "Passar" | Só os marcados mudam. Sem outro Pix para o mesmo nome, a janela não aparece |
+| Recebi | Espere uns 5 minutos e toque em Atualizar | O Recebi baixa pelo que você devolveu neste mês, com "Já sem R$ ... que devolvi" embaixo. O Livre para gastar não muda |
+| Desfazer | Noutro Pix enviado, arraste até Divisão e toque em "Desfazer" | O card volta |
+| A próxima | Quando fizer a próxima devolução para a mesma pessoa, olhe a notificação | Divisão é o primeiro botão, e nada entra sozinho |
+| Letra | Olhe a linha de quatro e a janela com a letra que você usa | Nada cortado |

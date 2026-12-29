@@ -371,6 +371,7 @@ class DivisaoTelaTest {
             v.measure(View.MeasureSpec.makeMeasureSpec(m.widthPixels * 9 / 10, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(m.heightPixels * 9 / 10, View.MeasureSpec.AT_MOST))
             v.layout(0, 0, v.measuredWidth, v.measuredHeight); ShadowLooper.idleMainLooper()
         }
+        v.jumpDrawablesToCurrentState()                                         // o visto entra com uma animação, e o relógio do teste está parado
         val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b))
         File("build/fotos-gastos").apply { mkdirs() }.resolve("$nome.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         todas(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.forEach { cabemOsTextos(it) }

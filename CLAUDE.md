@@ -33,6 +33,10 @@ de lançamentos do Itaú"; este arquivo é o resumo para quem implementa.
   saldo. Na dúvida o número fica baixo e o app pergunta. O que paga a fatura de outro cartão vai para a categoria Fatura, só por `pagarFatura`.
   `LivreSorteioTest` sorteia histórias e exige que o Livre nunca fique alto por erro do app (`-Dhistorias=3000 -Dsemente=11`); mudança na regra
   precisa passar nele (`docs/superpowers/specs/2026-12-28-livre-para-gastar-design.md`).
+  Divisão (`Categorias.DIVISAO`, `OutrasDevolucoes`; regras em `core`, `LivroCategorias.kt`): o Pix em que ele devolve a parte de alguém. Não é gasto e sai do
+  Recebi; o script recebe Outras entradas com saída. Só vale para o que saiu da conta, nunca é lembrada pelo nome e fica fora de `Categorias.ENTRADA`,
+  senão somaria no Livre. O "Já sem" só aparece se os números foram buscados depois do envio (`numerosJaTem`)
+  (`docs/superpowers/specs/2026-12-29-divisao-design.md`).
   Tela Gastos (`TelaGastos`), a única dos gastos: números, cards para organizar (`BlocoOrganizar`) e gráficos
   (`docs/superpowers/specs/2026-12-23-tela-unica-gastos-design.md`). Abre com a última cópia (`GuardaGastos`, `filesDir/gastos.json`), busca o resumo no script
   (`BuscaGastos`, consulta `gastos` com a mesma chave, `docs/contrato.md`) e mostra o ritmo do mês, categorias, calendário e meses (desenho em

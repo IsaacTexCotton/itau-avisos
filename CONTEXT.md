@@ -45,6 +45,11 @@ _Avoid_: livre, guardado
 O que falta pagar de um cartão de crédito. A do Itaú é digitada em Conferir com o Itaú. A de outro banco tem total, vencimento e categoria, conta como gasto no mês em que vence, e é também o nome da categoria para onde vai o Pix que a paga.
 _Avoid_: boleto, extrato
 
+**Divisão**:
+A categoria do Pix em que o Isaac devolve a parte de alguém. Não é gasto: sai do que ele recebeu. O app sugere pelo nome, e nunca põe sozinho. Só existe
+no app; na planilha é uma linha de Outras entradas com valor negativo.
+_Avoid_: reembolso (é dinheiro que volta para ele e desconta de um gasto), passagem, É meu
+
 **Passagem**:
 Dinheiro que muda de lugar entre contas do próprio Isaac (conta, cofrinho, pagamento de fatura). Não é gasto nem entrada.
 _Avoid_: transferência

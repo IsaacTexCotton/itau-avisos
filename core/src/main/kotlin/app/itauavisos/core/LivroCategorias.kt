@@ -269,8 +269,9 @@ class LivroCategorias {
             return gastos[lido.id]
         }
         // A linha que o trouxe está apagada: ele conta, mas se o Desfazer a devolver volta a ser repetido.
-        apagamentos.asReversed().firstNotNullOfOrNull { a -> linhaQueJaTrouxe(lido, a.gastos, a.repetidos)?.let { a.repetidos[lido.id] = it.id } }
-        val g = categorizar(lido, if (l.especie == Especie.ESTORNO) compraDoEstorno(lido) else null)
+        val apagada = apagamentos.asReversed().firstNotNullOfOrNull { a -> linhaQueJaTrouxe(lido, a.gastos, a.repetidos)?.also { a.repetidos[lido.id] = it.id } }
+        // A apagada era uma devolução: pergunta, como em [voltaAContar].
+        val g = if (apagada != null && ehDevolucao(apagada)) lido else categorizar(lido, if (l.especie == Especie.ESTORNO) compraDoEstorno(lido) else null)
         gastos[g.id] = if (g.categoria.isNotEmpty()) mudou(g) else g
         return gastos[g.id]
     }
@@ -641,8 +642,9 @@ class LivroCategorias {
         voltam.forEach { gastos[it.id] = mudou(semFaturaPerdida(it)) }
         // O estorno que chegou depois da escolha acompanha a compra de volta.
         voltam.forEach { seguirCompra(it.id) }
-        // Se outra devolução do mesmo nome ficou, ele continua perguntando sempre: a próxima não pode entrar sozinha.
-        m.lugares.filter { (chave, l) -> l.first != l.second && memoria[chave] == l.second && !(l.second?.sempre == true && jaDevolveu(chave)) }.forEach { (chave, l) ->
+        // Se outra devolução do mesmo nome, feita depois desta, ficou, ele continua perguntando sempre: a próxima não pode entrar sozinha.
+        val destaVez = m.depois.values.maxOf { it.vez }
+        m.lugares.filter { (chave, l) -> l.first != l.second && memoria[chave] == l.second && !(l.second?.sempre == true && jaDevolveu(chave) { it.vez > destaVez }) }.forEach { (chave, l) ->
             l.first.let { if (it == null) memoria.remove(chave) else memoria[chave] = it }
             // O que chegou nesse meio-tempo e entrou pela memória desfeita também volta, e o estorno vai com a compra.
             gastos.values.filter { chaveDe(it) == chave && it.id !in m.doLugar && it.origem == Origem.APP && !it.grupo && it.id !in repetidos }.forEach {
@@ -676,7 +678,7 @@ class LivroCategorias {
 
     private fun ehDevolucao(g: Gasto): Boolean = g.categoria == Categorias.DIVISAO && g.especie == Especie.PIX_ENVIADO
 
-    private fun jaDevolveu(chave: String, menos: String = ""): Boolean = gastos.values.any { it.id != menos && ehDevolucao(it) && chaveDe(it) == chave }
+    private fun jaDevolveu(chave: String, vale: (Gasto) -> Boolean): Boolean = gastos.values.any { ehDevolucao(it) && chaveDe(it) == chave && vale(it) }
 
     private fun podePassarParaDivisao(g: Gasto): Boolean =
         g.especie == Especie.PIX_ENVIADO && g.categoria.isNotEmpty() && g.categoria != Categorias.DIVISAO && g.categoria != Categorias.FATURA && saiuDaConta(g)
@@ -699,7 +701,7 @@ class LivroCategorias {
         val opcoes = if (g.pedeEntrada) listOf(Categorias.OUTRAS_ENTRADAS, Categorias.SALARIO) else Categorias.SAIDA
         val chave = chaveDe(g)
         val ultima = todos.firstOrNull { it.id != g.id && it.eleEscolheu && chaveDe(it) == chave && chave.isNotEmpty() && it.categoria in opcoes }
-        val devolveu = chave.isNotEmpty() && jaDevolveu(chave, menos = g.id)
+        val devolveu = chave.isNotEmpty() && jaDevolveu(chave) { it.id != g.id }
         val usos = gastos.values.groupingBy { it.categoria }.eachCount()
         // sortedByDescending mantém a ordem dos botões quando há empate.
         return (listOfNotNull(Categorias.DIVISAO.takeIf { devolveu }, ultima?.categoria) + opcoes.sortedByDescending { usos[it] ?: 0 }).distinct().take(2)

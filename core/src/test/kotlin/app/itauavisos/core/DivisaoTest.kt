@@ -539,6 +539,38 @@ class DivisaoTest {
         assertEquals(Categorias.E_MEU, livro.gasto(pix("Beltrana Exemplo", "580,00", "2027-04-02T09:00"))!!.categoria)
     }
 
+    @Test fun `desfazer nao esquece a regra que ele deu depois de uma devolucao antiga`() {
+        livro.escolher(pix("Beltrana Exemplo", "48,00", "2027-02-20T09:00"), Categorias.DIVISAO)
+        livro.corrigir(pix("Beltrana Exemplo", "10,00", "2027-02-21T09:00"), Categorias.E_MEU, "", Alcance.PROXIMOS)
+        val c = pix("Beltrana Exemplo", "70,00", "2027-03-01T09:00"); livro.devolver(c)
+        val antes = livro.lugares
+        assertTrue(livro.desfazer(livro.escolherCard(listOf(c), Categorias.DIVISAO)!!))
+        assertEquals(antes, livro.lugares)
+        assertEquals(Categorias.E_MEU, livro.gasto(pix("Beltrana Exemplo", "80,00", "2027-03-02T09:00"))!!.categoria)
+    }
+
+    @Test fun `desfazer a antiga e depois a nova devolve o que o nome lembrava`() {
+        em("2027-02-27T08:00"); extrato(500000, l("2027-02-12", "PIX ENVIADO", "BELTRANA EXEMPLO", -7000))
+        val antiga = doExtrato("BELTRANA EXEMPLO").id; livro.escolher(antiga, Categorias.E_MEU)
+        livro.corrigir(pix("Beltrana Exemplo", "10,00", "2027-02-28T09:00"), Categorias.E_MEU, "", Alcance.PROXIMOS)
+        val a = pix("Beltrana Exemplo", "48,00", "2027-03-01T09:00"); livro.devolver(a)
+        val antes = conteudo()
+        val nova = livro.escolherCard(listOf(a), Categorias.DIVISAO)!!; val passou = livro.passarParaDivisao(listOf(antiga))!!
+        assertTrue(livro.desfazer(passou)); reabrir(); assertTrue(livro.desfazer(nova))
+        assertEquals(antes, conteudo())
+    }
+
+    @Test fun `o aviso que chega depois de apagar o extrato da devolucao tambem pergunta`() {
+        livro.corrigir(pix("Beltrana Exemplo Inventada", "10,00", "2027-02-20T09:00"), Categorias.E_MEU, "", Alcance.PROXIMOS)
+        em("2027-03-05T08:00")
+        extrato(500000, l("2027-03-02", "PIX ENVIADO", "BELTRANA EXEMPLO INV", -60000))
+        livro.escolher(doExtrato("BELTRANA EXEMPLO INV").id, Categorias.DIVISAO)
+        livro.apagar(false, agoraMs = agora)
+        val aviso = Apoio.id(77)
+        livro.acompanhar(listOf(Aviso(aviso, "com.itau", ms("2027-03-02T09:00"), ms("2027-03-02T09:00"), "Feito. Pix enviado", "Você enviou R$ 600,00 para Beltrana Exemplo Inventada.")), agora)
+        assertEquals("", livro.gasto(aviso)!!.categoria)
+    }
+
     @Test fun `apagar o extrato de uma devolucao com o nome cortado deixa o aviso nos cards`() {
         livro.corrigir(pix("Beltrana Exemplo Inventada", "10,00", "2027-02-20T09:00"), Categorias.E_MEU, "", Alcance.PROXIMOS)
         em("2027-03-05T08:00")

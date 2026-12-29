@@ -1225,11 +1225,12 @@ class LivroCategorias {
 
     /**
      * O que está em Outros no celular, menos os [ids], do mais novo ao mais velho, com os do mesmo nome primeiro: ele marca quais também vão para
-     * a que acabou de criar. O estorno que acompanha uma compra fica de fora: ele vai com ela.
+     * a que acabou de criar. O estorno que acompanha uma compra fica de fora, também se a lista já a esqueceu: um não pode ir sem o outro.
      */
     fun emOutros(ids: List<String>): List<Gasto> {
         val dele = ids.mapNotNull { gastos[it] }
-        return todos.filter { it.categoria == Categorias.OUTROS && it.id !in ids && it.id !in repetidos && it.segue !in gastos }
+        val saiu = esquecidos.map { it.id }.toSet()
+        return todos.filter { it.categoria == Categorias.OUTROS && it.id !in ids && it.id !in repetidos && it.segue !in gastos && it.segue !in saiu }
             .sortedByDescending { o -> dele.any { mesmoNome(it, o) } }
     }
 

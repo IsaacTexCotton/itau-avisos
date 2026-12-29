@@ -387,6 +387,15 @@ class PropriasTest {
 
     // ---------- dar nome ao que foi para Outros ----------
 
+    @Test fun `o estorno de uma compra que a lista ja esqueceu nao vai sozinho para a nova`() {
+        val a = comprou("LOJA EXEMPLO", "50,00", "2027-03-01T09:00"); livro.escolher(a, "Outros")
+        val e = estornou("LOJA EXEMPLO", "50,00", "2027-04-20T09:00")
+        assertEquals("Outros", categoria(e))
+        livro.marcarEnviadas(livro.paraEnviar(50)); livro.limpar(Horas.paraMs("2027-05-10T08:00:00-03:00")); reabrir()
+        assertNull(livro.gasto(a)); assertNotNull(livro.gasto(e))
+        assertEquals(emptyList(), livro.emOutros(emptyList()))
+    }
+
     @Test fun `em Outros, os do mesmo nome vem primeiro, sem os que ele acabou de por`() {
         val longe = comprou("LOJA EXEMPLO", "10,00", "2027-03-01T09:00")
         livro.escolher(longe, "Outros")

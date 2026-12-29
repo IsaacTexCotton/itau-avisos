@@ -238,6 +238,8 @@ class TelaExtrato : Activity() {
     /** Uma linha por lançamento, com o título do dia antes. A lista recicla as linhas: um extrato de meses tem centenas. */
     private inner class Linhas(itens: List<ItemExtrato>, private val conferido: ConferenciaExtrato.Conferido) : BaseAdapter() {
         private val tudo: List<Any> = itens.groupBy { Horas.dia(it.gasto.ms) }.toSortedMap(reverseOrder()).flatMap { (dia, dele) -> listOf(dia) + dele }
+        /** Lido uma vez só: a lista passa por aqui a cada linha que aparece. */
+        private val nomeDa: (String) -> String = Livro.ler(this@TelaExtrato)::nomeDa
 
         override fun getCount() = tudo.size
         override fun getItem(i: Int) = tudo[i]
@@ -248,7 +250,7 @@ class TelaExtrato : Activity() {
         override fun isEnabled(i: Int) = false          // o toque é da própria linha
 
         override fun getView(i: Int, antiga: View?, pai: ViewGroup): View = when (val x = tudo[i]) {
-            is ItemExtrato -> (antiga as? LinhaDoExtrato ?: LinhaDoExtrato()).apply { mostrar(x) }
+            is ItemExtrato -> (antiga as? LinhaDoExtrato ?: LinhaDoExtrato()).apply { mostrar(x, nomeDa) }
             else -> trechoDe(x as String).let { t -> if (t == null) (antiga as? TextView ?: titulo()).apply { text = tituloDoDia(x) } else (antiga as? DiaAberto ?: DiaAberto()).apply { mostrar(x, t) } }
         }
 
@@ -327,10 +329,10 @@ class TelaExtrato : Activity() {
             }
         }
 
-        fun mostrar(x: ItemExtrato) {
+        fun mostrar(x: ItemExtrato, nomeDa: (String) -> String) {
             val g = x.gasto
             val quanto = (if (g.entrou) "+ " else "") + TextosGastos.reais(g.centavos)
-            val explica = explicar(x)
+            val explica = explicar(x, nomeDa)
             nome.text = g.resumo
             valor.text = quanto
             detalhe.text = explica
@@ -349,14 +351,14 @@ class TelaExtrato : Activity() {
         }
     }
 
-    private fun explicar(x: ItemExtrato): String = if (x.fecha == false && Horas.dia(x.gasto.ms) !in liberados) "não entra: a conta deste dia não bate" else when (x.situacao) {
+    private fun explicar(x: ItemExtrato, nomeDa: (String) -> String): String = if (x.fecha == false && Horas.dia(x.gasto.ms) !in liberados) "não entra: a conta deste dia não bate" else when (x.situacao) {
         SituacaoItem.JA_AVISADO -> "já chegou por aviso"
         SituacaoItem.PARECE -> x.parecido?.let { "parece com " + TextosGastos.reais(it.centavos) + ", " + it.resumo + ", " + curto(Horas.dia(it.ms)) } ?: ""
         SituacaoItem.DEIXADO -> "você deixou de fora antes"
         else -> when (x.gasto.categoria) {
             Categorias.E_MEU -> "entre contas suas, não conta como gasto"
             "" -> ""
-            else -> Livro.ler(this).nomeDa(x.gasto.categoria)
+            else -> nomeDa(x.gasto.categoria)
         }
     }
 

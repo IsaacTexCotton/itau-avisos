@@ -175,6 +175,8 @@ class LivroCategorias {
     private var regras = REGRAS
     /** Quando o script confirmou a última ordem. */
     private var ordemMs = 0L
+    /** Quando o script aceitou a última escolha: a que ficou horas sem internet só entra nos números depois daqui. */
+    private var envioMs = 0L
     private var guardado = EstadoGuardado()
     private var saldo = EstadoSaldo()
     /** O que o script tem de cada fatura de outro cartão ([acertarFaturas]). */
@@ -736,8 +738,8 @@ class LivroCategorias {
      */
     fun escolhaACaminho(agoraMs: Long): Boolean = apagandoNosTotais(agoraMs) || (gastos.values + esquecidos + linhasDeFatura.values).any { !it.enviada || (it.vez > 0 && agoraMs - it.vez < DEMORA_MS) }
 
-    /** Os números buscados em [buscadaMs] já contam tudo o que ele escolheu e apagou. */
-    fun numerosJaTem(buscadaMs: Long): Boolean = !escolhaACaminho(buscadaMs)
+    /** Os números buscados em [buscadaMs] já contam tudo o que ele escolheu e apagou. Os minutos do script contam da escolha ou do envio, o que veio por último. */
+    fun numerosJaTem(buscadaMs: Long): Boolean = !escolhaACaminho(buscadaMs) && (envioMs == 0L || buscadaMs - envioMs >= DEMORA_MS)
 
     /** Os números do script podem ainda contar o que foi apagado. */
     fun apagandoNosTotais(agoraMs: Long): Boolean = ordens.isNotEmpty() || (ordemMs > 0 && agoraMs - ordemMs < DEMORA_MS)
@@ -1102,6 +1104,7 @@ class LivroCategorias {
 
     /** Só marca o que não mudou desde que foi mandado: uma escolha feita durante o envio continua esperando. */
     fun marcarEnviadas(mandados: List<Gasto>) {
+        if (mandados.isNotEmpty()) envioMs = relogio()
         mandados.forEach {
             if (gastos[it.id] == it) gastos[it.id] = it.copy(enviada = true)
             if (linhasDeFatura[it.id] == it) linhasDeFatura[it.id] = it.copy(enviada = true)
@@ -1183,6 +1186,7 @@ class LivroCategorias {
         esquecidos.forEach { saido("", it) }
         gastos.values.forEach { gasto("gasto", it) }
         if (ordemMs > 0) linha("ordem-ms", ordemMs)
+        if (envioMs > 0) linha("envio-ms", envioMs)
         ordens.values.forEach { gasto("ordem", it) }
         naoVoltam.forEach { (id, ms) -> linha("nao-volta", id, ms) }
         escolhidas.forEach { (marca, e) -> linha("escolhida", marca, b64(e.categoria), b64(e.reembolsoDe), e.grupo, e.fatura) }
@@ -1315,6 +1319,7 @@ class LivroCategorias {
                 "saido" -> esquecidos.add(lerGasto(c))
                 "gasto" -> lerGasto(c).let { gastos[it.id] = it }
                 "ordem-ms" -> ordemMs = c[1].toLong()
+                "envio-ms" -> envioMs = c[1].toLong()
                 "ordem" -> lerGasto(c).let { ordens[it.id] = it }
                 "nao-volta" -> naoVoltam[c[1]] = c[2].toLong()
                 "escolhida" -> escolhidas[c[1]] = Escolhida(de64(c[2]), de64(c[3]), c.getOrNull(4) == "true", c.getOrNull(5) ?: "")

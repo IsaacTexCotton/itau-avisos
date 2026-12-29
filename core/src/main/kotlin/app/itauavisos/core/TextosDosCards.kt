@@ -42,6 +42,9 @@ object TextosDosCards {
         if (aprendeu) append(" Da próxima vez, este lugar entra sozinho.")
     }
 
+    /** As antigas que ele marcou também foram ([LivroCategorias.passarParaDivisao]). */
+    fun passaram(m: Mudanca): String = depois(CardDeGastos(m.depois.values.toList()), Categorias.DIVISAO, "", aprendeu = false)
+
     /** É meu, Divisão e Ignorar tiram do total: num grupo, ele confirma antes. */
     fun confirmar(c: CardDeGastos, categoria: String): Pair<String, String> {
         val (titulo, explica) = when (categoria) {

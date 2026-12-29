@@ -455,6 +455,26 @@ class DivisaoTest {
         assertTrue(livro.numerosJaTem(agora + 10 * minuto + 1), "cada mudança do mesmo instante tem a sua vez, 1 ms depois da outra")
     }
 
+    @Test fun `escolhida sem internet, os numeros buscados antes do envio nao tem a escolha`() {
+        em("2027-03-01T08:00")
+        livro.escolher(pix("Beltrana Exemplo", "600,00", "2027-03-01T08:00"), Categorias.DIVISAO)
+        em("2027-03-01T09:05"); mandar(); reabrir()
+        assertFalse(livro.numerosJaTem(ms("2027-03-01T09:00")), "a busca foi antes do envio")
+        assertFalse(livro.numerosJaTem(ms("2027-03-01T09:14")), "o script ainda leva uns minutos")
+        assertTrue(livro.numerosJaTem(ms("2027-03-01T09:15")))
+        em("2027-03-01T10:00"); livro.marcarEnviadas(emptyList()); reabrir()
+        assertTrue(livro.numerosJaTem(ms("2027-03-01T10:00")), "um envio em que nada foi aceito não muda a conta")
+        assertTrue("envio-ms\t${ms("2027-03-01T09:05")}\n" in livro.paraTexto())
+    }
+
+    @Test fun `a frase das antigas diz para onde foram e o que muda`() {
+        val a = pix("Beltrana Exemplo", "550,00", "2027-02-10T09:00"); livro.escolher(a, Categorias.E_MEU)
+        val b = pix("Beltrana Exemplo", "48,00", "2027-02-11T09:00"); livro.escolher(b, "Restaurante")
+        val c = pix("Beltrana Exemplo", "50,00", "2027-02-12T09:00"); livro.escolher(c, "Restaurante")
+        assertEquals("R$ 550,00 foram para Divisão. Não contam no Gastei e saem do Recebi.", TextosDosCards.passaram(livro.passarParaDivisao(listOf(a))!!))
+        assertEquals("2 Pix foram para Divisão. Não contam no Gastei e saem do Recebi.", TextosDosCards.passaram(livro.passarParaDivisao(listOf(b, c))!!))
+    }
+
     @Test fun `devolvido conta o que ja saiu da lista aos 60 dias, e nao conta o de fora do periodo`() {
         val a = pix("Beltrana Exemplo", "100,00", "2027-03-01T00:00"); livro.escolher(a, Categorias.DIVISAO)
         val b = pix("Beltrana Exemplo", "200,00", "2027-03-31T09:00"); livro.escolher(b, Categorias.DIVISAO)

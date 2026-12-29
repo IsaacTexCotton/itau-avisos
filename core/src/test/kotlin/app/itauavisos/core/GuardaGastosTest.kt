@@ -24,6 +24,16 @@ class GuardaGastosTest {
         assertFalse(File(pasta, "gastos.json.tmp").exists(), "a gravação atômica não deixa o temporário")
     }
 
+    @Test fun `a copia diz quando foi gravada`() {
+        val g = GuardaGastos(arquivo)
+        assertEquals(0L, g.gravadaEm(), "sem cópia")
+        val antes = System.currentTimeMillis() - 2_000       // há disco que arredonda a hora
+        g.gravar(gastos())
+        assertTrue(g.gravadaEm() in antes..System.currentTimeMillis() + 2_000, "${g.gravadaEm()}")
+        arquivo.setLastModified(1_000_000L)
+        assertEquals(1_000_000L, GuardaGastos(arquivo).gravadaEm())
+    }
+
     @Test fun `gravar de novo troca a copia inteira`() {
         val g = GuardaGastos(arquivo)
         g.gravar(gastos())

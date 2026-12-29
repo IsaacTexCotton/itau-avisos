@@ -18,9 +18,11 @@ import app.itauavisos.core.Gasto
 import app.itauavisos.core.Horas
 import app.itauavisos.core.LivroCategorias
 import app.itauavisos.core.Lugar
+import app.itauavisos.core.Mudanca
 import app.itauavisos.core.NomeDoLugar
 import app.itauavisos.core.Origem
 import app.itauavisos.core.PodeDesfazer
+import app.itauavisos.core.TextosDosCards
 import app.itauavisos.core.TextosGastos
 import java.io.IOException
 import java.security.SecureRandom
@@ -33,7 +35,7 @@ import java.time.LocalDate
 class TelaLista : TelaDeTextos() {
     /** Um extrato traz centenas de gastos: montar todos de uma vez deixaria a tela lenta. */
     private var mostrando = DE_CADA_VEZ
-    private val correcao = CorrecaoDeGasto(this) { frase, acao -> mudar(acao = { l -> acao(l)?.let(frase) }) }
+    private val correcao = CorrecaoDeGasto(this, mudar = ::corrigir)
     /** A linha que abriu a janela de categoria: o leitor de tela volta para ela. */
     private var tocada = -1
     /** Voltou de apagar: o leitor de tela começa pela frase do Desfazer. */
@@ -224,6 +226,12 @@ class TelaLista : TelaDeTextos() {
     }
 
     // ---------- miudezas ----------
+
+    private fun corrigir(frase: (Mudanca) -> String, acao: (LivroCategorias) -> Mudanca?) {
+        var feita: Mudanca? = null
+        mudar { l -> acao(l)?.also { feita = it }?.let(frase) }
+        feita?.let { f -> OutrasDevolucoes(this).perguntar(f) { ids -> mudar { l -> l.passarParaDivisao(ids)?.let(TextosDosCards::passaram) } } }
+    }
 
     /** A ação devolve a frase do que mudou, ou null se o gasto já não aceita a mudança. */
     private fun mudar(acao: (LivroCategorias) -> String?) {

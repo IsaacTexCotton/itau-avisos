@@ -302,6 +302,8 @@ class TelaGastos : Activity() {
                 }, if (embaixo) LinearLayout.LayoutParams(MATCH, WRAP) else LinearLayout.LayoutParams(0, WRAP, 1f).apply { if (i > 0) marginStart = p.dp(10) })
             }
         }, topo = 8)
+        // Outra frase ganhou o alto: a fatura que espera não pode sumir por isso.
+        TextosLivre.espera(l)?.takeIf { it != frase }?.let { texto(it, tamanho = 13f, topo = 8) }
         if (d == null && !buscando) texto("O que você gastou aparece quando os números chegarem.", tamanho = 13f, topo = 8)
     }
 

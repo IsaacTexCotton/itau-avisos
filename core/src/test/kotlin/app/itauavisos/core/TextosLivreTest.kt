@@ -110,4 +110,47 @@ class TextosLivreTest {
         assertEquals(12000L, Dinheiro.lerComSinal("120")); assertEquals(0L, Dinheiro.lerComSinal("0"))
         assertNull(Dinheiro.lerComSinal("-")); assertNull(Dinheiro.lerComSinal("12-0"))
     }
+
+    // ---------- a fatura que ainda não desconta ----------
+
+    private val doItau = FaturaQueEspera("", "2027-05-10", 11000)
+    private fun azul(c: Long) = FaturaQueEspera("a", "2027-04-10", c)
+
+    @Test fun `o alto avisa da fatura que ainda nao descontou`() {
+        assertEquals(Triple("Livre para gastar", "R$ 640,00", "A fatura de R$ 110,00 vence em 10/05 e ainda não descontei."), TextosLivre.topo(p(64000, 11000).copy(esperam = listOf(doItau)), hoje))
+        val duas = p(64000, 11000, 30000).copy(esperam = listOf(azul(30000), doItau))
+        assertEquals("R$ 410,00 de faturas vencem a partir de 10/04 e ainda não descontei.", TextosLivre.topo(duas, hoje).third)
+        assertEquals("R$ 410,00 de faturas vencem em 10/04 e ainda não descontei.", TextosLivre.espera(duas.copy(esperam = listOf(azul(30000), doItau.copy(vence = "2027-04-10")))))
+        // Outra frase mais importante no alto: o aviso continua, separado.
+        val pergunta = p(64000, 11000, perguntas = listOf(q)).copy(esperam = listOf(doItau))
+        assertEquals("1 para conferir. Toque aqui.", TextosLivre.topo(pergunta, hoje).third)
+        assertEquals("A fatura de R$ 110,00 vence em 10/05 e ainda não descontei.", TextosLivre.espera(pergunta))
+        assertNull(TextosLivre.espera(p(64000, 11000)))
+        assertEquals("Já descontei as faturas.", TextosLivre.topo(p(64000, 0).copy(esperam = listOf(doItau.copy(centavos = -500))), hoje).third, "a compra estornada ainda é cobrada agora")
+        assertNull(TextosLivre.espera(pergunta.copy(falta = FaltaFatura.ITAU_NOVA)), "o alto mostra Na conta")
+        assertNull(TextosLivre.espera(p(64000, 0).copy(esperam = listOf(doItau.copy(centavos = -500)))), "o estorno não é fatura")
+    }
+
+    @Test fun `de onde vem soma certo com uma fatura que espera`() {
+        fun num(v: String) = v.filter { it.isDigit() }.toLong() * if (v.startsWith("-")) -1 else 1
+        val partes = PartesDaConta(partida = 64000, partidaDia = "2027-03-18", itauDigitada = 10000, itauDepois = 1000)
+        fun x(vararg esperam: FaturaQueEspera) = p(64000, 11000, 30000).copy(partes = partes, esperam = esperam.toList())
+        fun linhas(p: PainelLivre) = TextosLivre.linhas(p, listOf(f(30000, 0))).also { l ->
+            val livre = l.indexOfFirst { it.nome == "Livre para gastar" }
+            assertEquals(num(l[livre].valor), l.subList(0, livre).filterNot { it.total }.sumOf { num(it.valor) }, "$l")
+        }.map { it.nome to it.valor }
+        val codigo = f(30000, 0).fatura.codigo
+        val azul = FaturaQueEspera(codigo, "2027-04-10", 30000)
+        assertEquals(listOf("Na conta" to "R$ 640,00", "Livre para gastar" to "R$ 640,00", "Ainda não descontei: Cartão Azul, vence em 10/04" to "R$ 300,00", "Ainda não descontei: Cartão do Itaú, vence em 10/05" to "R$ 110,00"), linhas(x(azul, doItau)).drop(1))
+        assertTrue("A parte que só vence em 10/05" to "+ R$ 40,00" in linhas(x(doItau.copy(centavos = 4000))))
+        assertTrue("Estorno que só vem na fatura de 10/05" to "- R$ 5,00" in linhas(x(doItau.copy(centavos = -500))))
+        val doisDoItau = linhas(x(azul, doItau.copy(centavos = 7000), doItau.copy(vence = "2027-06-10", centavos = 4000)))
+        assertEquals(listOf("Ainda não descontei: Cartão do Itaú, vence em 10/05" to "R$ 70,00", "Ainda não descontei: Cartão do Itaú, vence em 10/06" to "R$ 40,00"), doisDoItau.takeLast(2))
+        linhas(x(doItau.copy(centavos = 7000), doItau.copy(vence = "2027-06-10", centavos = -500)))
+        assertTrue("Cartão Azul, vence em 10/04" to "- R$ 100,00" in linhas(x(azul.copy(centavos = 20000))))
+        assertTrue("já pagou a fatura do Itaú" in TextosLivre.oQuePodeFaltar(x(doItau), emptyList()))
+        assertTrue("Compra à vista no cartão desconta na hora" in TextosLivre.oQuePodeFaltar(x(), emptyList()))
+        assertFalse("à vista" in TextosLivre.oQuePodeFaltar(x().copy(partes = partes.copy(itauDepois = 0)), emptyList()))
+        assertFalse("já pagou" in TextosLivre.oQuePodeFaltar(x(azul), emptyList()))
+    }
 }

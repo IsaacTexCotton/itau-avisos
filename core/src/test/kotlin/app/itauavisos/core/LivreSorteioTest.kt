@@ -13,7 +13,8 @@ import kotlin.test.assertTrue
  * A prova do Livre para gastar com o código de verdade. Cada história são cinco meses de conta, cartão do Itaú (com parcelas, estornos e
  * anuidade) e cartão de outro banco (pago por Pix, em partes, a mais, por boleto ou deixando resto), com avisos perdidos, extratos de vários
  * tamanhos, nomes diferentes no extrato, gasto em Ignorar, categoria errada corrigida dias depois, fatura esquecida, apagar, desfazer e a
- * limpeza dos 60 dias. O Livre pode ficar abaixo do que é de verdade; acima, só pelo que ninguém contou ao app. Tudo inventado.
+ * limpeza dos 60 dias. Alguém paga a fatura do Itaú antes de vencer, e o salário nem sempre está classificado. São duas provas: na conta menos todas as
+ * faturas, e o Livre, que só desconta as que vencem antes de o mês virar. Os dois podem ficar abaixo do que é de verdade; acima, só pelo que ninguém contou ao app. Tudo inventado.
  */
 class LivreSorteioTest {
     private enum class K { DEBITO, CREDITO, ANUIDADE, PIX_SAI, PIX_ENTRA, SALARIO, BOLETO, COFRINHO, TARIFA, FATURA, PIX_ML, BOLETO_ML }
@@ -44,10 +45,15 @@ class LivreSorteioTest {
 
     /** Olhadas, sem o Livre, exato, mais baixo, alto pelo que ninguém avisou. */
     private val conta = IntArray(5)
+    private val contaDoLivre = IntArray(5)
+    /** Olhadas em que alguma fatura esperava. */
+    private var diferentes = 0
     private val erros = ArrayList<String>()
 
     private fun historia(semente: Int) {
         val r = Random(semente)
+        // Outro sorteio, para as histórias de antes continuarem as mesmas.
+        val r2 = Random(semente + 1_000_003)
         fun quando() = inicio.plusMinutes(r.nextLong(dias * 1440))
         val vence = r.nextInt(5, 26)
         val movs = ArrayList<Mov>()
@@ -76,9 +82,11 @@ class LivreSorteioTest {
             }
             if (e != null && faturaDe(e) < fecham.size) cargas.add(Carga(faturaDe(e), -posto, e, m.id))
         }
+        val pagou = vencem.toMutableList()
         for ((i, x) in vencem.withIndex()) {
             val v = cargas.filter { it.fatura == i }.sumOf { it.v }
-            if (v > 0 && x < fim) por(x, K.FATURA, v)
+            if (v > 0 && r2.nextInt(4) == 0) pagou[i] = fecham[i].plusMinutes(r2.nextLong(60, ChronoUnit.MINUTES.between(fecham[i], x))).withSecond(0)
+            if (v > 0 && pagou[i] < fim) por(pagou[i], K.FATURA, v, fatura = i)
             else if (v < 0 && i + 1 < vencem.size) { cargas.add(Carga(i + 1, v, fecham[i], -1)); cargas.add(Carga(i, -v, fecham[i], -1)) }
         }
 
@@ -112,10 +120,16 @@ class LivreSorteioTest {
         fun sinal(m: Mov) = if (m.k in entram) m.v else -m.v
         val daConta = movs.filter { it.k in naConta }
         fun contaEm(t: LocalDateTime) = 300000 + daConta.filter { it.t <= t }.sumOf { sinal(it) }
-        fun itauEm(t: LocalDateTime) = cargas.filter { it.de <= t && vencem[it.fatura] > t }.sumOf { it.v }
-        fun itauFechada(t: LocalDateTime) = cargas.filter { it.de <= t && vencem[it.fatura] > t && fecham[it.fatura] <= t }.sumOf { it.v }
+        fun itauEm(t: LocalDateTime) = cargas.filter { it.de <= t && pagou[it.fatura] > t }.sumOf { it.v }
+        fun itauFechada(t: LocalDateTime) = cargas.filter { it.de <= t && pagou[it.fatura] > t && fecham[it.fatura] <= t }.sumOf { it.v }
         fun fechadaML(t: LocalDateTime) = ml.lastOrNull { it.fecha <= t }?.let { f -> maxOf(0, f.total - f.pagam.filter { it.t <= t }.sumOf { it.v }) } ?: 0L
         fun novasNoML(t: LocalDateTime) = novasML.filter { (q, i) -> q <= t && ml[i].fecha > t }.sumOf { ml[it.second].nova }
+        // Só o que vence antes de o mês virar, ou já venceu.
+        fun venceAntes(q: LocalDateTime, vira: String) = q.toLocalDate().toString() < vira
+        fun itauAgora(t: LocalDateTime, vira: String) = cargas.filter { it.de <= t && pagou[it.fatura] > t && venceAntes(vencem[it.fatura], vira) }.sumOf { it.v }
+        fun restoVencido(f: FaturaML, t: LocalDateTime, vira: String) = if (f.i > 0 && venceAntes(ml[f.i - 1].vence, vira)) maxOf(0, f.dentro - f.pagam.filter { it.t <= t }.sumOf { it.v }) else 0L
+        fun fechadaMLAgora(t: LocalDateTime, vira: String) = ml.lastOrNull { it.fecha <= t }?.let { f -> if (venceAntes(f.vence, vira)) fechadaML(t) else restoVencido(f, t, vira) } ?: 0L
+        fun novasNoMLAgora(t: LocalDateTime, vira: String) = novasML.filter { (q, i) -> q <= t && ml[i].fecha > t && venceAntes(ml[i].vence, vira) }.sumOf { ml[it.second].nova }
 
         val avisam = setOf(K.DEBITO, K.CREDITO, K.PIX_SAI, K.PIX_ENTRA, K.PIX_ML) + if (r.nextBoolean()) setOf(K.SALARIO) else emptySet()
         val avisados = movs.filter { it.k in avisam && r.nextInt(100) >= 3 }
@@ -143,6 +157,7 @@ class LivreSorteioTest {
             }
             livro.acompanhar(listOf(Aviso(m.aviso, "com.itau", ms(m.t), ms(m.t), titulo, texto)), ms(m.t))
         })
+        if (r2.nextInt(3) > 0) for (m in avisados.filter { it.k == K.SALARIO && r2.nextInt(100) < 90 }) acoes.add(m.t.plusMinutes(r2.nextLong(5, 5000)) to { livro.escolher(m.aviso, Categorias.SALARIO) })
         for (e in estornos.filter { it.mov in comAviso }) acoes.add(e.t to {
             livro.acompanhar(listOf(Aviso(Apoio.id(10_000 + e.mov), "com.itau", ms(e.t), ms(e.t), "Estorno", "Estorno de R$ ${reais(e.total)} no cartão final #a1b2, em ${nome(movs[e.mov - 1])}.")), ms(e.t))
         })
@@ -223,15 +238,22 @@ class LivreSorteioTest {
             livro = LivroCategorias.deTexto(livro.paraTexto()).also { l -> l.relogio = { ms(agora) } }
             // Dois acontecimentos no mesmo minuto: olha depois dos dois.
             if (n < emOrdem.lastIndex && emOrdem[n + 1].first.truncatedTo(ChronoUnit.MINUTES) == agora) continue
-            conferir(semente, agora, livro.livre(ms(agora)), digitou ?: continue) { base ->
-                // O que ninguém contou ao app.
-                val aindaNaoDigitada = ml.lastOrNull { it.fecha <= agora }?.takeIf { f -> livro.faturas().none { it.fatura.codigo == f.codigo } }
-                novasNoML(agora) + (if (aindaNaoDigitada != null) fechadaML(agora) else 0) +
-                    daConta.filter { m -> m.t <= agora && m.t > base && m.k !in entram && m.k != K.FATURA && !sabe(m.id) && m.id !in linhas &&
-                        !(m.k == K.BOLETO_ML && agora >= m.organiza!!) }.sumOf { it.v } +
-                    cargas.filter { it.v > 0 && it.mov > 0 && !sabe(it.mov) && it.de > digitou!! && it.de <= agora }.sumOf { it.v } to
-                    contaEm(agora) - itauEm(agora) - fechadaML(agora) - novasNoML(agora)
-            }
+            val painel = livro.livre(ms(agora))
+            val base = digitou ?: continue
+            // O que ninguém contou ao app.
+            val aindaNaoDigitada = ml.lastOrNull { it.fecha <= agora }?.takeIf { f -> livro.faturas().none { it.fatura.codigo == f.codigo } }
+            val semAviso = daConta.filter { m -> m.t <= agora && m.t > base && m.k !in entram && m.k != K.FATURA && !sabe(m.id) && m.id !in linhas && !(m.k == K.BOLETO_ML && agora >= m.organiza!!) }.sumOf { it.v }
+            fun semAvisoNoCartao(vale: (Carga) -> Boolean) = cargas.filter { it.v > 0 && it.mov > 0 && !sabe(it.mov) && it.de > digitou!! && it.de <= agora && vale(it) }.sumOf { it.v }
+            conferir("Na conta menos todas", semente, agora, painel, painel.livre?.let { painel.naConta - painel.faturas },
+                novasNoML(agora) + (if (aindaNaoDigitada != null) fechadaML(agora) else 0) + semAviso + semAvisoNoCartao { true },
+                contaEm(agora) - itauEm(agora) - fechadaML(agora) - novasNoML(agora), conta)
+            val vira = painel.viraEm
+            // Pagou antes do mês dela, e o Itaú não avisa: só o extrato conta ao app.
+            val pagouAntes = daConta.filter { it.k == K.FATURA && it.t <= agora && it.t > base && it.id !in linhas && !venceAntes(vencem[it.fatura], vira) }.sumOf { it.v }
+            conferir("Livre", semente, agora, painel, painel.livre,
+                novasNoMLAgora(agora, vira) + (if (aindaNaoDigitada != null) fechadaMLAgora(agora, vira) else 0) + semAviso + semAvisoNoCartao { venceAntes(vencem[it.fatura], vira) } + pagouAntes,
+                contaEm(agora) - itauAgora(agora, vira) - fechadaMLAgora(agora, vira) - novasNoMLAgora(agora, vira), contaDoLivre)
+            if (painel.livre != null && painel.livre != painel.naConta - painel.faturas) diferentes++
         }
 
         // No fim, tudo digitado e arrastado: o Gastei conta cada fatura uma vez, sem o resto da anterior.
@@ -245,13 +267,11 @@ class LivreSorteioTest {
     }
     private var completas = 0
 
-    private fun conferir(semente: Int, t: LocalDateTime, p: PainelLivre, digitou: LocalDateTime, verdade: (LocalDateTime) -> Pair<Long, Long>) {
+    private fun conferir(qual: String, semente: Int, t: LocalDateTime, p: PainelLivre, numero: Long?, cego: Long, real: Long, conta: IntArray) {
         conta[0]++
-        val livre = p.livre
-        if (livre == null) { conta[1]++; return }
-        val (cego, real) = verdade(digitou)
-        val erro = livre - real
-        if (erro > maxOf(cego, 0)) erros.add("história $semente em $t: Livre $livre, de verdade $real, ninguém avisou $cego, digitou em $digitou, $p")
+        if (numero == null) { conta[1]++; return }
+        val erro = numero - real
+        if (erro > maxOf(cego, 0)) erros.add("$qual, história $semente em $t: no app $numero, de verdade $real, ninguém avisou $cego, $p")
         else conta[if (erro == 0L) 2 else if (erro < 0) 3 else 4]++
     }
 
@@ -260,8 +280,9 @@ class LivreSorteioTest {
         val quantas = System.getProperty("historias")?.toInt() ?: 150
         repeat(quantas) { historia(semente + it) }
         val com = conta[0] - conta[1]
+        println("SÓ AS DO MÊS: exato ${contaDoLivre[2] * 100 / com}%, mais baixo ${contaDoLivre[3] * 100 / com}%, alto pelo que ninguém avisou ${contaDoLivre[4] * 100 / com}%; alguma fatura esperava em ${diferentes * 100 / com}%")
         println("LIVRE $quantas histórias, ${conta[0]} olhadas, ${conta[1]} só com Na conta; com o Livre: exato ${conta[2] * 100 / com}%, mais baixo ${conta[3] * 100 / com}%, alto pelo que ninguém avisou ${conta[4] * 100 / com}%, alto por erro ${erros.size}; fatura e Gastei conferidos no fim de $completas")
-        assertTrue(erros.isEmpty(), "${erros.size} vezes. " + erros.distinctBy { it.substringBefore(" em ") }.take(12).joinToString("\n"))
-        assertTrue(conta[2] > quantas && completas > quantas / 10, "o sorteio precisa passar pelos casos: ${conta.toList()} $completas")
+        assertTrue(erros.isEmpty(), "${erros.size} vezes. " + erros.distinctBy { it.substringBefore(" em 2") }.take(12).joinToString("\n"))
+        assertTrue(conta[2] > quantas && contaDoLivre[2] > quantas && diferentes > quantas && completas > quantas / 10, "o sorteio precisa passar pelos casos: ${conta.toList()} $completas")
     }
 }

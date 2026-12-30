@@ -3,7 +3,7 @@
 Pedido do Isaac em 28/12/2026: o app "não mostra quando eu tenho de saldo atualmente". Ele escolheu o número "Livre para gastar", com textos curtos,
 negativo quando a conta está no limite, o saldo digitado uma vez e conferido pelo extrato, e "um método que não gere divergências".
 
-**Livre = na conta − o que falta das faturas.** Nenhum total é guardado: tudo é refeito dos lançamentos cada vez. Conferir troca o ponto de partida, nunca
+**Livre = na conta − o que falta das faturas que vencem antes de o mês virar.** Nenhum total é guardado: tudo é refeito dos lançamentos cada vez. Conferir troca o ponto de partida, nunca
 soma um ajuste, então um erro acaba na conferência seguinte. Trocar uma categoria não muda o saldo.
 
 ## Regra principal
@@ -19,6 +19,18 @@ com o extrato ou ao conferir, e a tela diz isso.
 - O saldo vale da hora em que ele escreveu o número, e não da hora do Confirmar.
 - Entrada ignorada não soma; saída ignorada continua descontando.
 - Aviso de "entrou no Limite da Conta" com o app achando que há dinheiro: pede para conferir. Do aviso fica só a hora.
+
+## Qual fatura já desconta (29/12/2026)
+Pedido do Isaac: a fatura que só vence no mês seguinte baixava o Livre antes da hora. Ela passa a descontar só no mês em que vence.
+- **O mês vira** no próximo dia do salário (`MesDoLivre.vira`), pelo último Salário no app; sem Salário, no dia 1. Se ele atrasa, vira no dia esperado. A que vence
+  nesse dia já é do mês novo. A vencida desconta até ser paga.
+- **Resto de uma vencida** dentro da fatura seguinte continua descontando, e o que ele paga baixa esse resto primeiro.
+- **Do Itaú só se sabe o dia do mês.** Cada pedaço vai para a fatura mais cedo em que pode estar (ela fecha de 10 a 5 dias antes de vencer). Fechada em zero nesses
+  dias: a aberta pode ser deste vencimento, e desconta. Fechada digitada mais de 10 dias antes do vencimento já venceu, e desconta.
+- **Compra à vista** desconta na hora: o aviso não diz se foi no débito. Só espera quando um extrato que já a teria trazido não trouxe. Parcelada é sempre crédito.
+- **Estorno** que pode vir só na fatura seguinte não baixa a de agora. **Pagamento** no extrato baixa a fatura do vencimento dele, e nunca a compra que pode ser no débito.
+- **"Sobe para"** só aparece se o Pix baixa algo que já descontava.
+- **O aviso** da que espera aparece sempre: no lugar da frase do alto, ou embaixo dos três números quando outra frase é mais importante. "Faturas" mostra o total a pagar.
 
 ## Fatura do Itaú
 - Fechada e aberta são digitadas junto com o saldo, na mesma hora: uma sem a outra faria o Livre prometer a mais. Vazio é "não sei", nunca zero: sem elas o alto mostra "Na conta".
@@ -50,6 +62,10 @@ com o extrato ou ao conferir, e a tela diz isso.
 No caderno (`LivroCategorias`), linhas que começam com `saldo`. A versão anterior as ignora.
 
 ## O que a prova não cobre
+Fatura do Itaú paga antes do mês dela: o Itaú não avisa, e o Livre fica alto até o extrato ou a conferência. A tela do Livre diz isso.
+Fatura fechada que ficou mais de 20 dias sem pagar e foi digitada quando a seguinte já pode ter fechado: o app a toma pela seguinte.
+Dois Salários por mês a 20 dias ou mais um do outro: vale o dia do último.
+Estorno de uma compra parcelada com o mesmo total de outra, à vista, na mesma loja: o app pode tirar a errada (já era assim).
 Aviso de salário que chega depois de o dinheiro já estar no saldo digitado, sem ele ter lançado o salário: o app vai pela hora do aviso e soma de novo, até
 conferir ou colocar o extrato.
 Quem paga exatamente metade da fatura do Itaú num fim de semana e digita a outra metade antes de o banco lançar: o Livre fica alto até conferir de novo.

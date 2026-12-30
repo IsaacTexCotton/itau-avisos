@@ -903,15 +903,16 @@ class LivroCategorias {
 
     fun livre(agoraMs: Long): PainelLivre {
         val faturas = faturas()
-        return ContaLivre(saldo, paraConta(), repetidos, faturas).montar(agoraMs).copy(podeSubir = podeSubir(faturas))
+        return ContaLivre(saldo, paraConta(), repetidos, faturas).montar(agoraMs).copy(podeSubir = podeSubir(faturas, Horas.dia(agoraMs)))
     }
 
     /** Enquanto o Pix espera, ele desconta da conta e a fatura também: o Livre está baixo. Só diz quando não há dúvida de qual Pix e de qual fatura. */
-    private fun podeSubir(faturas: List<SituacaoFatura>): Long {
+    private fun podeSubir(faturas: List<SituacaoFatura>, hoje: String): Long {
         val aberta = faturas.filter { it.aberta }.singleOrNull() ?: return 0
         val soma = pendentes.filter { it.especie == Especie.PIX_ENVIADO && podePagarFatura(listOf(it.id)) && ehDoTempoDe(it, aberta.fatura) }
             .groupBy { chaveDoCard(it) }.values.singleOrNull()?.sumOf { it.centavos } ?: return 0
-        return if (soma <= aberta.falta) soma else 0
+        // A que só vence depois de o mês virar ainda não descontava: dar baixa nela não devolve nada.
+        return if (soma <= aberta.falta) minOf(soma, ContaFatura.descontam(faturas, MesDoLivre.vira(paraConta(), hoje)).getValue(aberta.fatura.codigo)) else 0
     }
 
     /** O que ele viu no app do Itaú. Saldo e fatura juntos: conferir só um deles faria o Livre prometer a mais. A conta recomeça daqui. */

@@ -132,7 +132,7 @@ class TelaLivreTest {
     @Test fun `depois de digitar, o alto mostra o livre, a conta, as faturas e o gastei`() {
         conta(290000, fechada = 60000, aberta = 12000); fatura(35900)
         val t = abrir<TelaGastos>()
-        assertEquals("Livre para gastar: R$ 1.821,00. Já descontei as faturas.", falado(t, "Livre para gastar")!!.contentDescription)
+        assertEquals("Livre para gastar: R$ 2.300,00. R$ 479,00 de faturas vencem em 10/04 e ainda não descontei.", falado(t, "Livre para gastar")!!.contentDescription)
         assertEquals("Na conta: R$ 2.900,00", falado(t, "Na conta")!!.contentDescription)
         assertEquals("Faturas: R$ 1.079,00", falado(t, "Faturas:")!!.contentDescription)
         assertFalse("Quer ver quanto está livre para gastar?" in textos(t))
@@ -140,6 +140,24 @@ class TelaLivreTest {
         foto(t, "51-inicio-livre")
         tocarFalado(t, "Livre para gastar"); assertEquals(TelaLivre::class.java.name, seguinte(t))
         tocarFalado(t, "Faturas:"); assertEquals(TelaFaturas::class.java.name, seguinte(t))
+    }
+
+    @Test fun `com a fatura deste mes o alto diz que ja descontou`() {
+        conta(290000, fechada = 60000); fatura(35900, "2027-03-28")
+        assertEquals("Livre para gastar: R$ 1.941,00. Já descontei as faturas.", falado(abrir<TelaGastos>(), "Livre para gastar")!!.contentDescription)
+    }
+
+    @Test fun `com outra frase no alto, a fatura que espera continua avisada`() {
+        conta(-15000); fatura(35900)
+        val t = abrir<TelaGastos>()
+        assertEquals("Livre para gastar: - R$ 150,00. A conta está no limite do Itaú.", falado(t, "Livre para gastar")!!.contentDescription)
+        assertEquals(1, textos(t).count { it == "A fatura de R$ 359,00 vence em 10/04 e ainda não descontei." })
+        foto(t, "53b-inicio-negativo-com-fatura")
+    }
+
+    @Test fun `sem outra frase, o aviso da fatura aparece uma vez so`() {
+        conta(290000); fatura(35900)
+        assertEquals(1, textos(abrir<TelaGastos>()).count { "ainda não descontei" in it })
     }
 
     @Test fun `sem uma das faturas, o alto mostra so o que ha na conta e leva a digitar`() {
@@ -161,7 +179,7 @@ class TelaLivreTest {
     // ---------- arrastar para Fatura ----------
 
     @Test fun `o Pix solto em Fatura baixa a fatura aberta, e desfazer volta tudo`() {
-        conta(290000); val c = fatura(35900); pix("Beltrana Exemplo", "77,00", 90); pix("Fulano Exemplo", "29,00")
+        conta(290000); val c = fatura(35900, "2027-03-28"); pix("Beltrana Exemplo", "77,00", 90); pix("Fulano Exemplo", "29,00")
         val antes = livre()
         val t = abrirCom<TelaGastos>(TelaGastos.paraOrganizar(app))
         assertEquals("Fatura do Cartão Azul, pagos R$ 0,00 de R$ 359,00, faltam R$ 359,00", falado(t, "Fatura do")!!.contentDescription)
@@ -239,7 +257,7 @@ class TelaLivreTest {
         conta(290000, fechada = 60000, aberta = 12000); fatura(35900); pix("Fulano Exemplo", "29,00")
         val t = abrir<TelaLivre>()
         val x = textos(t)
-        assertTrue(x.toString(), "R$ 1.792,00" in x && "Conferir com o Itaú" in x)
+        assertTrue(x.toString(), "R$ 2.271,00" in x && "Ainda não descontei: Cartão Azul, vence em 10/04" in x && "A parte que só vence em 10/04" in x && "Conferir com o Itaú" in x)
         foto(t, "56-livre")
         tocar(t, "Faturas"); assertEquals(TelaFaturas::class.java.name, seguinte(t))
     }
@@ -487,7 +505,7 @@ class TelaLivreTest {
         val lista = abrir<TelaLista>()
         assertTrue(textos(lista).any { it.startsWith("Você apagou o que tinha digitado.") })
         tocar(lista, "Desfazer")
-        assertEquals(254100L, livre().livre)
+        assertEquals(254100L, livre().let { it.naConta - it.faturas })
     }
 
     // ---------- letra grande ----------

@@ -38,6 +38,12 @@ data class PartesDaConta(
     val itauDigitada: Long = 0, val itauDepois: Long = 0, val itauPaga: Long = 0,
 )
 
+/**
+ * O que falta pagar e só vence depois de o mês virar: ainda não sai do Livre. [fatura]: o código dela, vazio na do Itaú, que pode ter uma por vencimento. [centavos] negativo: um estorno
+ * que só vem na fatura seguinte, e que não baixa a de agora.
+ */
+data class FaturaQueEspera(val fatura: String, val vence: String, val centavos: Long)
+
 /** Tudo o que a primeira tela e as telas do Livre mostram, ainda sem texto ([TextosLivre]). */
 data class PainelLivre(
     val digitado: SaldoDigitado? = null,
@@ -61,14 +67,52 @@ data class PainelLivre(
     val noFuturo: Boolean = false,
     /** O extrato trouxe um pagamento da fatura do Itaú que pode ser de antes de ele digitar. */
     val itauDuvidosa: Boolean = false,
+    /** Da que vence antes à que vence depois. */
+    val esperam: List<FaturaQueEspera> = emptyList(),
+    /** O dia em que o mês do Livre vira ([MesDoLivre]). */
+    val viraEm: String = "",
 ) {
+    /** Tudo o que falta pagar, até o que ainda não desconta. */
     val faturas: Long get() = (itau ?: 0) + outras
+    /** O que já sai do Livre: o que vence antes de o mês virar ([MesDoLivre]) e o que já venceu. */
+    val descontadas: Long get() = faturas - esperam.sumOf { it.centavos }
     /** Null: o alto mostra "Na conta". */
-    val livre: Long? get() = if (digitado == null || falta != null || itau == null) null else naConta - faturas
+    val livre: Long? get() = if (digitado == null || falta != null || itau == null) null else naConta - descontadas
     val confira: Boolean get() = perguntas.isNotEmpty() || limiteNaoBate || extratoSemUso || noFuturo || itauDuvidosa
 }
 
+/**
+ * Até quando vai o mês do Livre: a fatura que vence antes já desconta, e a que vence nesse dia ou depois espera (pedido do Isaac, 29/12/2026). Só esta
+ * função decide.
+ */
+internal object MesDoLivre {
+    /** O próximo dia do salário depois de [hoje]. Se ele atrasa, o mês vira no dia esperado: na dúvida, desconta. Sem salário no app, o dia 1. */
+    fun vira(gastos: Collection<Gasto>, hoje: String): String {
+        var ultimo: String? = null
+        // Como no script: um acerto a menos de 20 dias do salário não abre outro mês.
+        gastos.filter { it.categoria == Categorias.SALARIO }.map { Horas.dia(it.ms) }.filter { it <= hoje }.sorted().forEach { d -> if (ultimo.let { it == null || diasEntre(it, d) >= DIAS_ENTRE_SALARIOS }) ultimo = d }
+        return vencimentos(ultimo?.takeLast(2)?.toInt() ?: 1, hoje).first { it > hoje }
+    }
+
+    /** O dia [diaDoMes] em cada mês, do mês de [desde] em diante. No mês curto, o último dia. */
+    fun vencimentos(diaDoMes: Int, desde: String): Sequence<String> =
+        generateSequence(YearMonth.parse(desde.take(7))) { it.plusMonths(1) }.map { it.atDay(minOf(diaDoMes, it.lengthOfMonth())).toString() }
+
+    private const val DIAS_ENTRE_SALARIOS = 20
+}
+
 internal object ContaFatura {
+    /**
+     * Quanto de cada fatura ainda aberta já sai do Livre, pelo código. A que espera ([vira]) só desconta o resto de uma anterior que já descontava, e o
+     * que ele paga baixa esse resto primeiro.
+     */
+    fun descontam(faturas: List<SituacaoFatura>, vira: String): Map<String, Long> {
+        val devido = HashMap<String, Long>()
+        for (f in faturas.sortedBy { it.fatura.vence }) devido[f.fatura.codigo] =
+            if (f.fatura.vence < vira) f.resto else if (f.dentro == 0L) 0 else maxOf(0, minOf(devido[f.fatura.restoDe] ?: 0, f.dentro) - f.pago)
+        return faturas.filter { it.aberta }.associate { it.fatura.codigo to devido.getValue(it.fatura.codigo) }
+    }
+
     /** [gastos]: os que valem, sem os avisos repetidos. */
     fun montar(e: EstadoSaldo, gastos: Collection<Gasto>): List<SituacaoFatura> {
         if (e.faturas.isEmpty()) return emptyList()
@@ -102,6 +146,7 @@ internal class ContaLivre(private val e: EstadoSaldo, todos: Collection<Gasto>, 
     private val linhas = todos.filter { it.importadoMs > 0 }
     /** A hora certa das linhas do extrato que também tiveram aviso. */
     private val horaDaLinha = todos.filter { it.id in repetidos }.associate { repetidos.getValue(it.id) to it.ms }
+    private val salarios = todos.filter { it.categoria == Categorias.SALARIO }
     private val estornos = todos.filter { it.especie == Especie.ESTORNO && it.segue.isNotEmpty() }.associate { it.segue to it.ms }
 
     private class Conta(val naConta: Long, val partes: PartesDaConta)
@@ -109,15 +154,19 @@ internal class ContaLivre(private val e: EstadoSaldo, todos: Collection<Gasto>, 
     fun montar(agoraMs: Long): PainelLivre {
         val v = e.digitado ?: return PainelLivre()
         val hoje = Horas.dia(agoraMs)
-        val itau = faturaDoItau(agoraMs)
+        val vira = MesDoLivre.vira(salarios, hoje)
+        val itau = faturaDoItau(agoraMs, vira)
+        val descontam = ContaFatura.descontam(faturas, vira)
         // null é o saldo digitado.
         val partidas = if (e.extrato == null) listOf(null) else if (e.extrato.ate <= v.dia.maisDias(DIAS_PARA_CAIR)) listOf(e.extrato, null) else listOf(e.extrato)
         val conta = partidas.map { conta(it, agoraMs) }.minBy { it.naConta }
         val (falta, cartao) = faltaFatura(hoje)
         return PainelLivre(
-            digitado = v, conferidoEm = maxOf(v.dia, e.extrato?.ate.orEmpty()), naConta = conta.naConta, itau = itau?.first, outras = faturas.sumOf { it.falta }, falta = falta, cartao = cartao,
-            partes = conta.partes.let { p -> itau?.second?.let { p.copy(itauDigitada = it.itauDigitada, itauDepois = it.itauDepois, itauPaga = it.itauPaga) } ?: p },
-            perguntas = perguntas(agoraMs), limiteNaoBate = limiteNaoBate(partidas), extratoSemUso = e.extratoSemUso, noFuturo = v.ms > agoraMs, itauDuvidosa = pagamentoDuvidoso(hoje),
+            digitado = v, conferidoEm = maxOf(v.dia, e.extrato?.ate.orEmpty()), naConta = conta.naConta, itau = itau?.total, outras = faturas.sumOf { it.falta }, falta = falta, cartao = cartao,
+            partes = conta.partes.let { p -> itau?.let { p.copy(itauDigitada = it.digitada, itauDepois = it.depois, itauPaga = it.digitada + it.depois - it.total) } ?: p },
+            esperam = (itau?.esperam.orEmpty().map { (vence, c) -> FaturaQueEspera("", vence, c) } + faturas.filter { it.aberta }.map { FaturaQueEspera(it.fatura.codigo, it.fatura.vence, it.falta - descontam.getValue(it.fatura.codigo)) })
+                .filter { it.centavos != 0L }.sortedBy { it.vence },
+            perguntas = perguntas(agoraMs), limiteNaoBate = limiteNaoBate(partidas), extratoSemUso = e.extratoSemUso, noFuturo = v.ms > agoraMs, viraEm = vira, itauDuvidosa = pagamentoDuvidoso(hoje),
         )
     }
 
@@ -210,34 +259,95 @@ internal class ContaLivre(private val e: EstadoSaldo, todos: Collection<Gasto>, 
             if ((f.fechada ?: 0) > 0) it.centavos != f.fechada else it.centavos == f.aberta }
     }
 
+    /** [esperam]: o que do [total] só vence depois de o mês virar, por vencimento. */
+    private class DoItau(val total: Long, val digitada: Long, val depois: Long, val esperam: Map<String, Long>)
+    /** O que uma compra pôs na fatura, e quando cada parcela vence. [credito]: quando vem o estorno que ainda não baixa a de agora, e [preso] quanto ele é. */
+    private class Posto(val total: Long, val vencem: List<Pair<String, Long>>, val credito: String = "", val preso: Long = 0)
+
     /** O que ele digitou, mais as compras avisadas depois, menos os pagamentos que o extrato trouxe. */
-    private fun faturaDoItau(agoraMs: Long): Pair<Long, PartesDaConta>? {
+    private fun faturaDoItau(agoraMs: Long, vira: String): DoItau? {
         val f = e.itau ?: return null
         val digitada = f.total ?: return null
         val hoje = Horas.dia(agoraMs)
         val compras = avisos.filter { it.especie == Especie.COMPRA && it.ms <= agoraMs && !(it.parcelas == 1 && it.noDebito()) }
-        val depois = compras.sumOf { naFatura(it, f, hoje) }
+        val postas = compras.map { naFatura(it, f, hoje, vira) }
+        val depois = postas.sumOf { it.total }
+        // Nem crédito nem pagamento cobre a compra que pode ter saído da conta.
+        val naDuvida = compras.zip(postas).filter { (c, _) -> podeSerDebito(c) }.sumOf { (_, posto) -> posto.total }
+        val esperam = java.util.TreeMap<String, Long>()
+        for ((vence, c) in digitadaPorVencimento(f) + postas.flatMap { it.vencem }) if (vence >= vira && c != 0L) esperam.merge(vence, c, Long::plus)
+        fun tirar(quanto: Long) {
+            var falta = quanto
+            for (v in esperam.keys.toList()) { val x = minOf(maxOf(0, esperam.getValue(v)), maxOf(0, falta)); esperam[v] = esperam.getValue(v) - x; falta -= x }
+        }
+        val presos = postas.filter { it.preso > 0 }
+        var preso = presos.sumOf { it.preso }
         var total = digitada + depois
         for (p in linhas.filter { ehPagamentoDoItau(it) && pagoDepoisDeDigitar(it) > 0 && Horas.dia(it.ms) <= hoje }.sortedBy { it.ms }) {
             // Nunca baixa o que foi comprado depois do pagamento.
             val novas = compras.filter { Horas.dia(it.ms) >= Horas.dia(p.ms) && it.id !in estornos }.sumOf { it.total / it.parcelas }
-            total = maxOf(total - pagoDepoisDeDigitar(p), novas)
+            val pago = pagoDepoisDeDigitar(p)
+            val antes = total
+            total = maxOf(total - pago, novas)
+            // Pagou antes do mês dela: baixa a que esperava, e não o que já desconta.
+            if (paga(f, Horas.dia(p.ms)) >= vira) tirar(antes - total)
+            else (naDuvida + esperam.values.sum()).let { fora ->
+                // Pagou a de agora inteira, com a compra que depois foi estornada: o crédito não prende mais nada.
+                preso = (maxOf(0, antes - fora + preso - pago) - (total - fora)).coerceIn(0, preso)
+            }
         }
-        return total to PartesDaConta(itauDigitada = digitada, itauDepois = depois, itauPaga = digitada + depois - total)
+        // A de agora nunca fica menor que zero: o crédito que sobra só vem na seguinte.
+        val cabe = total - naDuvida + preso
+        tirar(esperam.values.sum() - cabe)
+        if (esperam.values.sum() > cabe) esperam.merge(vencimentos(f.diaQueVence, vira).first { it >= vira }, cabe - esperam.values.sum(), Long::plus)
+        if (preso > 0) esperam.merge(presos.minOf { it.credito }, -preso, Long::plus)
+        return DoItau(total, digitada, depois, esperam)
     }
 
-    private fun naFatura(c: Gasto, f: FaturaItau, hoje: String): Long {
+    /** O vencimento que um pagamento neste dia paga: o seguinte, se ela já pode ter fechado; senão, o que passou. */
+    private fun paga(f: FaturaItau, dia: String): String = vencimentos(f.diaQueVence, dia).first { it >= dia }.let { if (dia >= it.maisDias(-FECHA_ANTES)) it else dia }
+
+    /** Quando vence cada valor que ele digitou. */
+    private fun digitadaPorVencimento(f: FaturaItau): List<Pair<String, Long>> {
+        val dia = Horas.dia(f.ms)
+        val fechada = f.fechada ?: 0
+        val aberta = f.aberta ?: 0
+        val (este, seguinte) = vencimentos(f.diaQueVence, dia).filter { it >= dia }.take(2).toList()
+        val podeTerFechado = dia >= este.maisDias(-FECHA_ANTES)
+        // Longe do vencimento, a fechada que ainda não foi paga é a que já venceu. Fechada zero nos dias em que ela fecha: a aberta pode ser deste
+        // vencimento ou do seguinte, e vale o que deixa o Livre mais baixo.
+        val abertaESeguinte = podeTerFechado && (fechada > 0 || aberta < 0 || dia >= este.maisDias(-FECHA_ATE))
+        return listOf((if (podeTerFechado) este else dia) to fechada, (if (abertaESeguinte) seguinte else este) to aberta)
+    }
+
+    /**
+     * O aviso não diz se a compra à vista foi no débito. Se foi, o dinheiro já saiu da conta: ela desconta na hora, até um extrato que já teria trazido
+     * mostrar que não.
+     */
+    private fun podeSerDebito(c: Gasto) = c.parcelas == 1 && (e.extrato == null || e.extrato.podeNaoTer(Horas.dia(c.ms)) || e.pares[c.id]?.par == Par.TALVEZ)
+
+    private fun naFatura(c: Gasto, f: FaturaItau, hoje: String, vira: String): Posto {
         val estorno = estornos[c.id]
-        // O estorno só tira o que esta compra pôs desde que ele digitou.
-        if (estorno != null && estorno > f.ms) return 0
-        val parcela = c.total / c.parcelas
-        val agora = if (c.ms > f.ms) parcela else 0
-        if (c.parcelas == 1) return agora
         val dia = Horas.dia(c.ms)
-        // A fatura fecha entre 10 e 5 dias antes de vencer. Quem comprou nesses dias ganha uma parcela de folga.
-        val fecham = vencimentos(f.diaQueVence, dia).map { it.maisDias(-FECHA_ANTES) }.filter { dia < it.maisDias(FECHA_ANTES - FECHA_ATE) }
-        val folga = if (fecham.first() <= dia) 1 else 0
-        return agora + parcela * fecham.take(c.parcelas - 1 + folga).count { it <= hoje && it.maisDias(FECHA_ANTES - FECHA_ATE) > Horas.dia(f.ms) && (estorno == null || it <= Horas.dia(estorno)) }
+        val parcela = c.total / c.parcelas
+        // A fatura fecha entre 10 e 5 dias antes de vencer: a compra vai para a primeira que ainda pode estar aberta.
+        val vencem = vencimentos(f.diaQueVence, dia).filter { dia < it.maisDias(-FECHA_ATE) }
+        val cobradas = ArrayList<String>()
+        if (c.ms > f.ms) cobradas.add(vencem.first())
+        if (c.parcelas > 1) {
+            // Quem comprou nos dias em que ela fecha ganha uma parcela de folga. Cada uma entra quando a fatura fecha, e vence na seguinte.
+            val folga = if (vencem.first().maisDias(-FECHA_ANTES) <= dia) 1 else 0
+            vencem.zipWithNext().take(c.parcelas - 1 + folga).filter { (v, _) ->
+                val fecha = v.maisDias(-FECHA_ANTES)
+                fecha <= hoje && v.maisDias(-FECHA_ATE) > Horas.dia(f.ms) && (estorno == null || fecha <= Horas.dia(estorno))
+            }.mapTo(cobradas) { it.second }
+        }
+        // O estorno só tira o que esta compra pôs desde que ele digitou. Se o crédito pode vir depois de o mês virar, a de agora é cobrada inteira.
+        if (estorno != null && estorno > f.ms) {
+            val credito = Horas.dia(estorno).let { q -> vencimentos(f.diaQueVence, q).first { q < it.maisDias(-FECHA_ANTES) } }
+            return Posto(0, emptyList(), credito, if (credito < vira) 0 else parcela * cobradas.count { it < vira })
+        }
+        return Posto(parcela * cobradas.size, if (podeSerDebito(c)) emptyList() else cobradas.map { it to parcela })
     }
 
     // ---------- quando falta uma fatura ----------
@@ -252,9 +362,7 @@ internal class ContaLivre(private val e: EstadoSaldo, todos: Collection<Gasto>, 
         return if (velha == null) null to "" else FaltaFatura.OUTRA_NOVA to e.cartoes[velha.cartao].orEmpty()
     }
 
-    /** Os vencimentos do mês de [desde] em diante. No mês curto, o último dia. */
-    private fun vencimentos(diaDoMes: Int, desde: String): Sequence<String> =
-        generateSequence(YearMonth.parse(desde.take(7))) { it.plusMonths(1) }.map { it.atDay(minOf(diaDoMes, it.lengthOfMonth())).toString() }
+    private fun vencimentos(diaDoMes: Int, desde: String) = MesDoLivre.vencimentos(diaDoMes, desde)
 
     // ---------- o que o app pergunta ----------
 
@@ -313,6 +421,7 @@ object TextosLivre {
     /** O nome do número, o número e a frase embaixo dele: a que mais importa, uma só. */
     fun topo(p: PainelLivre, hoje: String): Triple<String, String, String> {
         val livre = p.livre
+        val espera = espera(p)
         val frase = when {
             p.noFuturo -> "O saldo foi conferido num dia que ainda não chegou. Confira a data do celular."
             p.falta == FaltaFatura.ITAU_VAZIA -> "Falta a fatura do Itaú para dizer o que está livre."
@@ -325,10 +434,20 @@ object TextosLivre {
             p.podeSubir > 0 && livre != null -> "Sobe para ${valor(livre + p.podeSubir)} se o Pix pagou a fatura."
             p.naConta < 0 -> "A conta está no limite do Itaú."
             p.conferidoEm < hoje.maisDias(-DIAS_CONFERIDO) -> "Saldo conferido em ${curto(p.conferidoEm)}."
-            p.faturas > 0 -> "Já descontei as faturas."
+            espera != null -> espera
+            p.faturas > 0 || p.descontadas > 0 -> "Já descontei as faturas."
             else -> "Nenhuma fatura para pagar."
         }
         return Triple(if (livre == null) NA_CONTA else LIVRE, valor(livre ?: p.naConta), frase)
+    }
+
+    /** A fatura que ainda não saiu do Livre, para não parecer que sobra dinheiro. Null se não há nenhuma, ou se o alto mostra "Na conta". */
+    fun espera(p: PainelLivre): String? {
+        val esperam = p.esperam.filter { it.centavos > 0 }
+        if (p.livre == null || esperam.isEmpty()) return null
+        val quanto = TextosGastos.reais(esperam.sumOf { it.centavos })
+        val dia = curto(esperam.first().vence)
+        return if (esperam.size == 1) "A fatura de $quanto vence em $dia e ainda não descontei." else "$quanto de faturas vencem ${if (esperam.all { it.vence == esperam.first().vence }) "em" else "a partir de"} $dia e ainda não descontei."
     }
 
     // ---------- faturas ----------
@@ -384,6 +503,7 @@ object TextosLivre {
 
     fun linhas(p: PainelLivre, faturas: List<SituacaoFatura>): List<LinhaDoLivre> {
         val x = p.partes
+        fun espera(codigo: String) = p.esperam.firstOrNull { it.fatura == codigo }?.centavos ?: 0
         fun se(c: Long, nome: String, soma: Boolean = false) = if (c == 0L) null else LinhaDoLivre(nome, if (soma) "+ " + TextosGastos.reais(c) else menos(c))
         return listOfNotNull(
             LinhaDoLivre(if (x.doExtrato) "Saldo do extrato até ${curto(x.partidaDia)}" else "Saldo que você digitou em ${curto(x.partidaDia)}", valor(x.partida)),
@@ -392,16 +512,30 @@ object TextosLivre {
             se(x.soNoExtrato, "Saiu, só no extrato"),
             se(x.porFora, "Já paguei, sem aviso"),
             LinhaDoLivre(NA_CONTA, valor(p.naConta), total = true),
-        ) + if (p.itau == null) emptyList() else listOfNotNull(
+        ) + doItau(p) + faturas.filter { it.aberta }.mapNotNull { f -> se(f.falta - espera(f.fatura.codigo), "${f.nome}, vence em ${curto(f.fatura.vence)}") } +
+            listOfNotNull(p.livre?.let { LinhaDoLivre(LIVRE, valor(it), total = true) }) +
+            p.esperam.filter { it.centavos > 0 && p.livre != null }.map { q ->
+                LinhaDoLivre("Ainda não descontei: ${faturas.firstOrNull { it.fatura.codigo == q.fatura }?.nome ?: "Cartão do Itaú"}, vence em ${curto(q.vence)}", TextosGastos.reais(q.centavos))
+            }
+    }
+
+    /** Só o que já desconta. Se a fatura inteira espera, nenhuma linha: ela aparece embaixo do Livre. */
+    private fun doItau(p: PainelLivre): List<LinhaDoLivre> {
+        val x = p.partes
+        val esperam = p.esperam.filter { it.fatura.isEmpty() }
+        if (p.itau == null || (esperam.isNotEmpty() && esperam.all { it.centavos > 0 } && esperam.sumOf { it.centavos } == p.itau)) return emptyList()
+        return listOfNotNull(
             LinhaDoLivre("Cartão do Itaú, que você digitou", menos(x.itauDigitada)),
-            se(x.itauDepois, "Compras avisadas depois"),
-            se(x.itauPaga, "Pagamento que o extrato trouxe", soma = true),
-        ) + faturas.filter { it.aberta }.map { LinhaDoLivre("${it.nome}, vence em ${curto(it.fatura.vence)}", menos(it.falta)) } +
-            listOfNotNull(p.livre?.let { LinhaDoLivre(LIVRE, valor(it), total = true) })
+            if (x.itauDepois == 0L) null else LinhaDoLivre("Compras avisadas depois", menos(x.itauDepois)),
+            if (x.itauPaga == 0L) null else LinhaDoLivre("Pagamento que o extrato trouxe", "+ " + TextosGastos.reais(x.itauPaga)),
+        ) + esperam.map { if (it.centavos > 0) LinhaDoLivre("A parte que só vence em ${curto(it.vence)}", "+ " + TextosGastos.reais(it.centavos)) else LinhaDoLivre("Estorno que só vem na fatura de ${curto(it.vence)}", menos(-it.centavos)) }
     }
 
     fun oQuePodeFaltar(p: PainelLivre, cartoes: List<String>): String =
         "Pode estar alto se depois de ${curto(p.conferidoEm)} saiu dinheiro sem aviso: boleto, débito automático, tarifa ou cofrinho." +
+            // O Itaú não avisa o pagamento da fatura dele. Enquanto ela não descontava, ninguém segurava esse dinheiro.
+            (if (p.livre != null && p.partes.itauDepois > 0) " Compra à vista no cartão desconta na hora: o aviso não diz se foi no débito, e o extrato resolve." else "") +
+            (if (p.livre != null && p.esperam.any { it.fatura.isEmpty() && it.centavos > 0 }) " Também se você já pagou a fatura do Itaú que ainda não descontei." else "") +
             if (cartoes.isEmpty()) "" else " Compras novas no ${cartoes.joinToString(" e no ")} só entram quando você digita a fatura."
 
     fun pergunta(q: PerguntaSaldo): String =

@@ -208,7 +208,7 @@ O script não muda.
 |---|---|---|
 | Antes | Instale por cima e abra o app | A primeira tela é a de antes, sem "Sobra", com "Quer ver quanto está livre para gastar?" embaixo das categorias |
 | Digitar | Toque em "Digitar" e copie do Itaú o saldo, a fatura fechada, a aberta e o dia em que vence | O app segue para Faturas; o alto passa a mostrar "Livre para gastar" |
-| Outro cartão | "Digitar a fatura de outro cartão": nome, total, vencimento e categoria | O Livre baixa pelo total. Em Gastei, ela entra no mês em que vence, depois de até 5 minutos |
+| Outro cartão | "Digitar a fatura de outro cartão": nome, total, vencimento e categoria | Se vence antes do próximo salário, o Livre baixa pelo total. Se vence depois, ele não muda, e um aviso diz o dia (app 0.20.0). Em Gastei, ela entra no mês em que vence, depois de até 5 minutos |
 | Em partes | Pague uma parte por Pix e arraste o card para Fatura | O lugar Fatura mostra "29 de 359", com a barra; o Livre não baixa duas vezes |
 | Desfazer | Toque em "Desfazer" logo depois | O card e o progresso voltam |
 | Mudar o total | Faturas → "Mudar o total" | Os pagamentos ficam; só o que falta muda |

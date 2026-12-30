@@ -8,6 +8,16 @@ Segue o formato Keep a Changelog e versões SemVer.
 - **O GitHub publica o script sozinho** quando a mudança entra na main, no mesmo endereço, sem copiar e colar. Confere antes e depois, e volta à
   versão anterior se algo falhar. A autorização é feita uma vez (`docs/publicar-script.md`).
 
+## [0.20.0] - 2026-12-30
+
+### Alterado (app 0.20.0, a fatura só no mês em que vence)
+- **O Livre para gastar só desconta a fatura no mês em que ela vence.** O mês vira no dia do seu salário, ou no dia 1 se não há salário no app. A que já
+  venceu continua descontando até você pagar.
+- **A fatura que espera fica avisada** embaixo do número: "A fatura de R$ 500,00 vence em 10/01 e ainda não descontei." Em Livre para gastar, ela aparece
+  depois do total.
+- Compra à vista no cartão do Itaú desconta na hora: o aviso não diz se foi no débito, e o dinheiro pode já ter saído. O extrato resolve.
+- Se você pagar a fatura do Itaú antes do mês dela, o Itaú não avisa: o Livre fica alto até você colocar o extrato ou conferir. A tela diz isso.
+
 ## [0.19.0] - 2026-12-29
 
 ### Adicionado (app 0.19.0, suas categorias)

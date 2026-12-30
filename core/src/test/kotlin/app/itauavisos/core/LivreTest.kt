@@ -21,6 +21,8 @@ class LivreTest {
     private fun reabrir() { livro = LivroCategorias.deTexto(livro.paraTexto()); livro.relogio = { agora } }
     private fun painel(): PainelLivre { reabrir(); return livro.livre(agora) }
     private fun livre() = painel().livre
+    /** Na conta menos todas as faturas, até as que só descontam quando o mês virar. */
+    private fun comTodas() = painel().let { p -> p.livre?.let { p.naConta - p.faturas } }
     private fun digita(saldo: Long, fechada: Long? = 0, aberta: Long? = 0, vence: Int? = 10) = livro.conferirConta(saldo, vence, fechada, aberta, agora)
 
     private fun chega(titulo: String, texto: String, q: String): String {
@@ -123,7 +125,7 @@ class LivreTest {
         assertTrue(livro.apagar(tudo = true, agoraMs = agora)!!.temSaldo)
         assertNull(painel().digitado)
         livro.desfazerApagar(agora)
-        assertEquals(89000L, livre())
+        assertEquals(89000L, comTodas())
     }
 
     @Test fun `so o saldo digitado ja e coisa para apagar`() {
@@ -279,10 +281,10 @@ class LivreTest {
     @Test fun `a fatura digitada e as compras avisadas depois tiram do Livre`() {
         compra("Padaria Exemplo", "10,00", "2027-03-01T07:00")
         em("2027-03-01T08:00"); digita(100000, 20000, 5000)
-        assertEquals(75000L, livre())
+        assertEquals(75000L, comTodas())
         compra("Padaria Exemplo", "30,00", "2027-03-02T07:00")
         val p = painel()
-        assertEquals(72000L, p.livre)
+        assertEquals(72000L, p.naConta - p.faturas)
         assertEquals(100000L to 28000L, p.naConta to p.faturas)
     }
 
@@ -310,7 +312,7 @@ class LivreTest {
     @Test fun `parcelada entra uma parcela agora e as outras 10 dias antes de cada vencimento`() {
         digita(100000)
         chega("Compra aprovada", "Compra de 3x de R$ 30,00 aprovada no cartão final #a1b2, em Loja Exemplo.", "2027-03-15T07:00")
-        assertEquals(97000L, livre())
+        assertEquals(97000L, comTodas())
         em("2027-04-01T12:00")
         assertEquals(6000L, livro.livre(agora).partes.itauDepois)
         em("2027-05-02T12:00")
@@ -327,7 +329,7 @@ class LivreTest {
         compra("Padaria Exemplo", "20,00", "2027-03-03T07:00")
         assertEquals(95000L, livre())
         chega("Estorno", "Estorno de R$ 20,00 no cartão final #a1b2, em Padaria Exemplo.", "2027-03-04T07:00")
-        assertEquals(97000L, livre())
+        assertEquals(97000L, comTodas())
     }
 
     @Test fun `a fatura do Itau paga no extrato baixa a conta e a fatura`() {
@@ -815,7 +817,7 @@ class LivreTest {
         assertTrue(livro.apagarFatura(c))
         assertEquals(70000L, livre())
         val certa = livro.guardarFatura(null, "Cartão Azul", "2027-04-12", 30000, false, "Compras", agora)!!
-        assertEquals(40000L, livre())
+        assertEquals(40000L, comTodas())
         assertEquals(listOf(p), livro.pagosSemFatura().map { it.id })
         assertTrue(livro.ligarJaPaguei(p, certa))
         assertEquals(70000L, livre())
@@ -856,17 +858,17 @@ class LivreTest {
         val (abril, maio) = livro.faturas()
         assertEquals(listOf(40000L, 3900L, 36100L), listOf(abril.fatura.total, abril.pago, maio.dentro))
         assertEquals(Categorias.FATURA, livro.gasto(p)!!.categoria)
-        assertEquals(40000L, livre())
+        assertEquals(40000L, comTodas())
     }
 
     @Test fun `apagar a fatura do meio nao faz a seguinte engolir o resto de outra`() {
         digita(1000000); fatura(5000, "2027-02-10"); val m = fatura(10000, "2027-03-10"); fatura(40000, "2027-04-10", comResto = true)
-        assertEquals(955000L, livre())
+        assertEquals(955000L, comTodas())
         livro.apagarFatura(m)
-        assertEquals(955000L, livre())
+        assertEquals(955000L, comTodas())
         // Mudar só o total depois não traz o resto de outra.
         livro.faturas().last().let { fatura(40000, it.fatura.vence, it.fatura.comResto, it.fatura.codigo) }
-        assertEquals(955000L, livre())
+        assertEquals(955000L, comTodas())
     }
 
     @Test fun `digitar uma fatura no meio nao troca de quem e o resto`() {
@@ -875,7 +877,7 @@ class LivreTest {
         assertEquals(5000L, faturaDe(abril).dentro)
         livro.guardarFatura(abril, "Cartão Azul", "2027-04-12", 45000, true, "Compras", agora)
         assertEquals(5000L, faturaDe(abril).dentro)
-        assertEquals(945000L, livre())
+        assertEquals(945000L, comTodas())
     }
 
     @Test fun `na lista do mes, a fatura so entra se vence nele`() {
@@ -951,9 +953,9 @@ class LivreTest {
 
     @Test fun `apagar a do meio de uma corrente passa o resto adiante`() {
         digita(1000000); fatura(100000, "2027-02-10"); val b = fatura(150000, "2027-03-10", comResto = true); fatura(200000, "2027-04-10", comResto = true)
-        assertEquals(800000L, livre())
+        assertEquals(800000L, comTodas())
         livro.apagarFatura(b)
-        assertEquals(800000L, livre())
+        assertEquals(800000L, comTodas())
         assertEquals(200000L, livro.faturas().sumOf { it.gasto })
     }
 
@@ -961,7 +963,7 @@ class LivreTest {
         digita(1000000); fatura(100000, "2027-03-10"); fatura(150000, "2027-04-10", comResto = true)
         livro.apagar(true, agoraMs = agora); em("2027-03-01T09:00"); digita(1000000); fatura(150000, "2027-04-10")
         em("2027-03-01T10:00"); livro.desfazerApagar(agora); reabrir()
-        assertEquals(850000L, livre())
+        assertEquals(850000L, comTodas())
         assertEquals(150000L, livro.faturas().sumOf { it.gasto })
     }
 
@@ -1018,17 +1020,17 @@ class LivreTest {
     @Test fun `mudar a data da anterior para depois nao conta o resto duas vezes, e um nao fica dentro do outro`() {
         digita(1000000); val a = fatura(100000, "2027-03-10"); val b = fatura(150000, "2027-04-10", comResto = true)
         fatura(100000, "2027-05-10", codigo = a)
-        assertEquals(850000L, livre())
+        assertEquals(850000L, comTodas())
         assertNull(livro.anteriorComResto(a, "Cartão Azul", "2027-05-10"), "o de b já traz o desta")
         fatura(100000, "2027-05-10", comResto = true, codigo = a)
-        assertEquals(850000L, livre()); assertTrue(faturaDe(b).fatura.comResto)
+        assertEquals(850000L, comTodas()); assertTrue(faturaDe(b).fatura.comResto)
     }
 
     @Test fun `o resto de duas faturas atras tambem e perguntado`() {
         digita(1000000); fatura(10000, "2027-02-10"); val b = fatura(5000, "2027-03-10"); livro.jaPaguei(b, "2027-03-01", 5000, false, agora)
         assertEquals("2027-02-10", livro.anteriorComResto(null, "Cartão Azul", "2027-04-10")?.fatura?.vence)
         fatura(40000, "2027-04-10", comResto = true)
-        assertEquals(960000L, livre())
+        assertEquals(960000L, comTodas())
     }
 
     @Test fun `gasto com parcela zero no arquivo nao trava o app`() {
@@ -1072,14 +1074,14 @@ class LivreTest {
         val p = livro.jaPaguei(a, "2027-03-01", 100000, false, agora)!!
         fatura(150000, "2027-04-10")
         livro.tirarJaPaguei(p)
-        assertEquals(850000L, livre())
+        assertEquals(850000L, comTodas())
     }
 
     @Test fun `digitar de novo a mesma fatura continua perguntando do resto`() {
         digita(1000000); fatura(100000, "2027-03-10"); val b = fatura(150000, "2027-04-10", comResto = true)
         assertEquals("2027-03-10", livro.anteriorComResto(null, "Cartão Azul", "2027-04-10")?.fatura?.vence)
         assertEquals(b, fatura(160000, "2027-04-10", comResto = true))
-        assertEquals(840000L, livre())
+        assertEquals(840000L, comTodas())
         assertEquals(160000L, livro.faturas().sumOf { it.gasto })
     }
 
@@ -1087,5 +1089,206 @@ class LivreTest {
         em("2027-03-07T12:00"); digita(100000, fechada = 0, aberta = 40000)
         em("2027-03-15T12:00"); extrato(100100, l("2027-03-09", "PAGAMENTO FATURA CARTAO ITAU", "", -40000), l("2027-03-15", "TARIFA", "X", -1))
         assertTrue(painel().itauDuvidosa)
+    }
+
+    // ---------- a fatura só desconta no mês em que vence ----------
+
+    private fun salario(q: String) { livro.escolher(recebe("Empresa Exemplo", "0,01", q), Categorias.SALARIO) }
+
+    @Test fun `a fatura do mes que vem espera, e desconta quando o mes vira`() {
+        salario("2027-03-05T08:00")
+        em("2027-03-06T08:00"); digita(100000)
+        fatura(35900, "2027-04-10"); livro.guardarFatura(null, "Cartão Verde", "2027-04-04", 20000, false, "Compras", agora)
+        // A de 04/04 vence antes do salário, e desconta já.
+        assertEquals(80000L, livre())
+        em("2027-04-04T23:00"); assertEquals(80000L, livre())
+        em("2027-04-05T08:00"); assertEquals(44100L, livre())
+        assertEquals(55900L, painel().outras)
+    }
+
+    @Test fun `a que vence no dia em que o mes vira ja e do mes novo`() {
+        salario("2027-03-05T08:00")
+        em("2027-03-06T08:00"); digita(100000); fatura(35900, "2027-04-05")
+        assertEquals(100000L, livre())
+        em("2027-04-05T00:01"); assertEquals(64100L, livre())
+    }
+
+    @Test fun `sem salario no app o mes vira no dia 1`() {
+        digita(100000); fatura(35900, "2027-04-01")
+        em("2027-03-31T23:59"); assertEquals(100000L, livre())
+        em("2027-04-01T00:01"); assertEquals(64100L, livre())
+    }
+
+    @Test fun `a vencida e nao paga continua descontando ate ser paga`() {
+        digita(100000); val f = fatura(35900, "2027-03-10")
+        assertEquals(64100L, livre())
+        em("2027-03-30T08:00"); assertEquals(64100L, livre())
+        val id = pix("Loja Virtual", "359,00", "2027-03-30T09:00")
+        assertEquals(28200L, livre())
+        livro.pagarFatura(listOf(id), f)
+        assertEquals(64100L, livre())
+    }
+
+    @Test fun `pagar adiantado baixa uma vez so, e nada muda quando o mes vira`() {
+        digita(100000); val f = fatura(35900, "2027-04-10")
+        val id = pix("Loja Virtual", "359,00", "2027-03-20T09:00")
+        assertEquals(64100L, livre())
+        assertEquals(0L, painel().podeSubir, "nada volta: ela ainda não descontava")
+        livro.pagarFatura(listOf(id), f)
+        assertEquals(64100L, livre())
+        em("2027-04-02T08:00"); assertEquals(64100L, livre())
+    }
+
+    @Test fun `o resto de uma vencida continua descontando dentro da seguinte`() {
+        em("2027-03-02T08:00"); digita(100000); val a = fatura(30000, "2027-03-10")
+        livro.pagarFatura(listOf(pix("Loja Virtual", "200,00", "2027-03-10T09:00")), a)
+        assertEquals(70000L, livre())
+        em("2027-03-25T08:00"); val b = fatura(50000, "2027-04-10", comResto = true)
+        assertEquals(70000L, livre(), "faltam 100 da vencida; os 400 novos esperam")
+        val id = pix("Loja Virtual", "150,00", "2027-03-26T09:00")
+        assertEquals(10000L, painel().podeSubir)
+        livro.pagarFatura(listOf(id), b)
+        assertEquals(65000L, livre(), "o que ele paga baixa primeiro a vencida")
+        em("2027-04-01T08:00"); assertEquals(30000L, livre())
+    }
+
+    @Test fun `a do Itau espera inteira, e no mes dela so a fechada desconta`() {
+        salario("2027-03-05T08:00")
+        em("2027-04-02T08:00"); digita(100000, fechada = 50000, aberta = 20000, vence = 10)
+        assertEquals(100000L, livre(), "o mês vira em 05/04, e ela vence em 10/04")
+        assertEquals(70000L, painel().itau)
+        em("2027-04-05T08:00"); assertEquals(50000L, livre(), "a aberta só vence em 10/05")
+    }
+
+    @Test fun `a fechada que ja venceu desconta`() {
+        em("2027-03-13T08:00"); digita(100000, fechada = 50000, aberta = 20000, vence = 10)
+        assertEquals(50000L, livre(), "a aberta vence em 10/04, no mês que vem")
+    }
+
+    @Test fun `a compra no credito vai para a fatura em que pode estar`() {
+        em("2027-03-13T08:00"); digita(100000, fechada = 0, aberta = 20000, vence = 20)
+        // Entre 10 e 5 dias antes de vencer, com a fechada em zero, não dá para saber de qual ela é: desconta.
+        assertEquals(80000L, livre())
+        compra("Loja A", "10,00", "2027-03-14T09:00"); assertEquals(79000L, livre())
+        compra("Loja B", "30,00", "2027-03-15T09:00"); assertEquals(76000L, livre(), "pode ter sido no débito")
+        em("2027-03-22T08:00")
+        extrato(100100, l("2027-03-22", "TARIFA", "PACOTE EXEMPLO", -100))
+        assertEquals(99900L - 21000, livre(), "o extrato não trouxe: foi no crédito, já tinha fechado, e vence em 20/04")
+        assertEquals(24000L, painel().itau)
+        em("2027-03-31T08:00"); assertEquals(99900L - 21000, painel().naConta - painel().descontadas)
+        em("2027-04-01T08:00"); assertEquals(99900L - 24000, painel().naConta - painel().descontadas)
+    }
+
+    @Test fun `a parcela seguinte vai para a fatura seguinte`() {
+        em("2027-03-02T08:00"); digita(100000, vence = 20)
+        chega("Compra aprovada", "Compra de 3x de R$ 100,00 aprovada no cartão final #a1b2, em Loja C.", "2027-03-03T09:00")
+        assertEquals(90000L, livre())
+        em("2027-03-11T08:00"); assertEquals(90000L, livre(), "a segunda parcela vence em 20/04")
+        assertEquals(20000L, painel().itau)
+        em("2027-04-01T08:00"); assertEquals(20000L, painel().descontadas, "o app já pede a fatura nova, mas a conta segue certa")
+    }
+
+    @Test fun `o estorno que so vem na fatura seguinte nao solta a de agora`() {
+        em("2027-03-02T08:00"); digita(100000, vence = 20)
+        compra("Loja D", "100,00", "2027-03-03T09:00")
+        assertEquals(90000L, livre())
+        chega("Estorno", "Estorno de R$ 100,00 no cartão final #a1b2, em Loja D.", "2027-03-17T09:00")
+        assertEquals(90000L, livre(), "a compra é cobrada em 20/03, e o crédito vem em 20/04")
+        assertEquals(0L, painel().itau)
+        em("2027-04-01T08:00"); assertEquals(0L, painel().descontadas)
+    }
+
+    @Test fun `o estorno antes de fechar solta na hora`() {
+        em("2027-03-02T08:00"); digita(100000, vence = 20)
+        compra("Loja D", "100,00", "2027-03-03T09:00")
+        chega("Estorno", "Estorno de R$ 100,00 no cartão final #a1b2, em Loja D.", "2027-03-05T09:00")
+        assertEquals(100000L, livre())
+    }
+
+    @Test fun `o pagamento que o extrato trouxe baixa a que desconta, e nao a que espera`() {
+        em("2027-03-02T08:00"); digita(100000, fechada = 30000, aberta = 20000, vence = 10)
+        assertEquals(70000L, livre())
+        em("2027-03-12T08:00")
+        extrato(100100, l("2027-03-10", "PAGAMENTO FATURA CARTAO ITAU", "", -30000))
+        val p = painel()
+        assertEquals(70000L, p.naConta); assertEquals(20000L, p.itau); assertEquals(70000L, p.livre)
+        em("2027-04-01T08:00"); assertEquals(50000L, painel().naConta - painel().faturas)
+    }
+
+    @Test fun `o pagamento adiantado do Itau baixa a que esperava, e nao a compra que pode ser no debito`() {
+        salario("2027-03-05T08:00")
+        em("2027-04-01T08:00"); digita(100000, fechada = 30000, aberta = 20000, vence = 10)
+        assertEquals(100000L, livre())
+        em("2027-04-03T08:00")
+        extrato(100100, l("2027-04-02", "PAGAMENTO FATURA CARTAO ITAU", "", -30000))
+        compra("Loja E", "10,00", "2027-04-03T09:00")
+        val p = painel()
+        assertEquals(70000L, p.naConta); assertEquals(21000L, p.itau)
+        assertEquals(69000L, p.livre)
+        em("2027-04-05T08:00"); assertEquals(69000L, livre(), "a aberta só vence em 10/05")
+    }
+
+    private fun esperam() = painel().esperam.map { it.vence to it.centavos }
+
+    @Test fun `a fechada e a aberta do Itau esperam cada uma o seu vencimento`() {
+        salario("2027-03-05T08:00")
+        em("2027-04-02T08:00"); digita(100000, fechada = 50000, aberta = 20000)
+        assertEquals(listOf("2027-04-10" to 50000L, "2027-05-10" to 20000L), esperam())
+        em("2027-04-04T08:00")
+        extrato(100100, l("2027-04-03", "PAGAMENTO FATURA CARTAO ITAU", "", -50000))
+        assertEquals(listOf("2027-05-10" to 20000L), esperam(), "pagou adiantado a fechada")
+        assertEquals(50000L, livre())
+    }
+
+    @Test fun `a aberta digitada depois de fechar vence no mes seguinte`() {
+        em("2027-03-31T08:00"); digita(100000, fechada = 0, aberta = 20000, vence = 5)
+        assertEquals(listOf("2027-05-05" to 20000L), esperam())
+    }
+
+    @Test fun `pagar a que espera nao baixa a vencida que ninguem viu ser paga`() {
+        salario("2027-03-05T08:00")
+        em("2027-03-05T09:00"); digita(100000, fechada = 30000, aberta = 20000)
+        em("2027-04-03T08:00")
+        extrato(100100, l("2027-04-02", "PAGAMENTO FATURA CARTAO ITAU", "", -20000))
+        assertEquals(80000L - 30000, livre())
+    }
+
+    @Test fun `a fatura paga com dias de atraso baixa a que venceu, e nao a que espera`() {
+        em("2027-03-02T08:00"); digita(100000, fechada = 30000, aberta = 20000)
+        em("2027-03-14T08:00")
+        extrato(100100, l("2027-03-12", "PAGAMENTO FATURA CARTAO ITAU", "", -30000))
+        assertEquals(70000L, livre()); assertEquals(listOf("2027-04-10" to 20000L), esperam())
+    }
+
+    @Test fun `depois de pagar a fatura, o estorno que vem na seguinte nao prende mais nada`() {
+        em("2027-03-02T08:00"); digita(500000, fechada = 0, aberta = 100000, vence = 20)
+        compra("Loja D", "100,00", "2027-03-03T09:00")
+        chega("Estorno", "Estorno de R$ 100,00 no cartão final #a1b2, em Loja D.", "2027-03-17T09:00")
+        assertEquals(390000L, livre())
+        em("2027-03-22T08:00")
+        extrato(500100, l("2027-03-20", "PAGAMENTO FATURA CARTAO ITAU", "", -110000), l("2027-03-22", "TARIFA", "PACOTE EXEMPLO", -100))
+        assertEquals(389900L, livre())
+    }
+
+    @Test fun `pagar so uma parte deixa o resto e a compra estornada descontando`() {
+        em("2027-03-02T08:00"); digita(500000, fechada = 0, aberta = 100000, vence = 20)
+        compra("Loja D", "100,00", "2027-03-03T09:00")
+        chega("Estorno", "Estorno de R$ 100,00 no cartão final #a1b2, em Loja D.", "2027-03-17T09:00")
+        em("2027-03-22T08:00")
+        extrato(500100, l("2027-03-20", "PAGAMENTO FATURA CARTAO ITAU", "", -50000), l("2027-03-22", "TARIFA", "PACOTE EXEMPLO", -100))
+        assertEquals(449900L - 60000, livre())
+    }
+
+    @Test fun `quando o mes vira`() {
+        fun vira(hoje: String, vararg dias: String) = MesDoLivre.vira(dias.map { Gasto(it, ms("${it}T08:00"), Especie.PIX_RECEBIDO, ResumoAviso.Sinal.ENTRADA, 100, "Empresa Exemplo", categoria = Categorias.SALARIO) }, hoje)
+        assertEquals("2027-04-01", vira("2027-03-01"), "sem salário, no dia 1")
+        assertEquals("2027-04-05", vira("2027-03-05", "2027-03-05"))
+        assertEquals("2027-04-05", vira("2027-04-04", "2027-03-05"))
+        assertEquals("2027-05-05", vira("2027-04-05", "2027-03-05"), "atrasou: vira no dia esperado")
+        assertEquals("2027-05-08", vira("2027-04-08", "2027-03-05", "2027-04-08"))
+        assertEquals("2027-04-05", vira("2027-03-16", "2027-03-05", "2027-03-15"), "um acerto dez dias depois não muda o dia")
+        assertEquals("2027-02-28", vira("2027-01-31", "2027-01-31"), "no mês curto, o último dia")
+        assertEquals("2027-03-31", vira("2027-02-28", "2027-01-31"))
+        assertEquals("2027-04-01", vira("2027-03-02", "2027-03-05"), "o salário de amanhã ainda não conta")
     }
 }
